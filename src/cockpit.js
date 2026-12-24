@@ -229,29 +229,53 @@ export function buildCockpit() {
       r.strokeStyle = 'rgba(98, 245, 200, 0.58)'; r.lineWidth = 2;
       r.beginPath(); r.moveTo(cx, cy); r.lineTo(cx + Math.cos(sw) * rad, cy + Math.sin(sw) * rad); r.stroke();
 
-      (tel.blips || []).forEach(b => {
-        const d = Math.min(1, Math.hypot(b.rx, b.rz) / 520);
+      const blips = tel.blips || [];
+      let maxD = 520;
+      blips.forEach(b => { const dd = Math.hypot(b.rx, b.rz); if (dd * 1.15 > maxD) maxD = dd * 1.15; });
+
+      // Subtle dashed bearing line directly to active objective blip!
+      const tgt = blips.find(b => b.target);
+      if (tgt) {
+        const td = Math.min(1, Math.hypot(tgt.rx, tgt.rz) / maxD);
+        const tang = Math.atan2(tgt.rz, tgt.rx);
+        r.save();
+        r.setLineDash([4, 4]);
+        r.strokeStyle = 'rgba(98, 245, 200, 0.78)'; r.lineWidth = 1.6;
+        r.beginPath(); r.moveTo(cx, cy); r.lineTo(cx + Math.cos(tang) * td * rad, cy + Math.sin(tang) * td * rad); r.stroke();
+        r.restore();
+      }
+
+      blips.forEach(b => {
+        const d = Math.min(0.98, Math.hypot(b.rx, b.rz) / maxD);
         const ang = Math.atan2(b.rz, b.rx);
         const bx = cx + Math.cos(ang) * d * rad;
         const by = cy + Math.sin(ang) * d * rad;
         r.fillStyle = b.color || '#ffd27a';
-        r.beginPath(); r.arc(bx, by, b.big ? 5 : 3.5, 0, Math.PI * 2); r.fill();
+        r.beginPath(); r.arc(bx, by, b.target ? 5.5 : (b.big ? 4.5 : 3.2), 0, Math.PI * 2); r.fill();
+        if (b.target) {
+          r.strokeStyle = '#ffffff'; r.lineWidth = 1.2;
+          r.beginPath(); r.arc(bx, by, 8.5, 0, Math.PI * 2); r.stroke();
+        }
         if (b.tag) {
-          r.fillStyle = '#dceeff'; r.font = '10px monospace'; r.textAlign = 'left';
-          r.fillText(b.tag, bx + 6, by + 3);
+          r.fillStyle = b.target ? '#62f5c8' : '#dceeff';
+          r.font = b.target ? 'bold 10px monospace' : '10px monospace';
+          r.textAlign = 'left';
+          r.fillText(b.tag, bx + 7, by + 3);
         }
       });
 
       r.textAlign = 'left'; r.fillStyle = '#8ad8ff'; r.font = 'bold 12px monospace';
-      r.fillText('SIG LOCK', 234, 40);
-      r.fillStyle = '#12222c'; r.fillRect(240, 52, 22, 134);
-      const sh = 134 * Math.max(0, Math.min(1, tel.signalAlign || 0));
+      r.fillText('SIG LOCK', 234, 34);
+      r.fillStyle = '#12222c'; r.fillRect(240, 44, 22, 124);
+      const sh = 124 * Math.max(0, Math.min(1, tel.signalAlign || 0));
       r.fillStyle = tel.signalAlign > 0.78 ? '#62f5c8' : '#ffb469';
-      r.fillRect(240, 186 - sh, 22, sh);
+      r.fillRect(240, 168 - sh, 22, sh);
       r.fillStyle = '#ecf4ff'; r.font = 'bold 12px monospace';
-      r.fillText(`${Math.round((tel.signalAlign || 0) * 100)}%`, 236, 206);
-      r.fillStyle = '#89b4cf'; r.font = '10px monospace';
-      r.fillText('[G] CHART', 232, 222);
+      r.fillText(`${Math.round((tel.signalAlign || 0) * 100)}%`, 236, 188);
+      r.fillStyle = '#89b4cf'; r.font = '9.5px monospace';
+      r.fillText(`R:${Math.round(maxD)}m`, 230, 206);
+      r.fillStyle = '#ffb469';
+      r.fillText('[T] SOS P2', 228, 222);
     }
     rdfTex.needsUpdate = true;
   }

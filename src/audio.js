@@ -125,21 +125,56 @@ export class DeadBandAudio {
     }
   }
 
-  speak(speaker, text) {
+  speak(speaker, text, mood = 'calm') {
     if (!this.enabled || !this.voiceEnabled) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       const s = window.speechSynthesis;
       s.cancel();
       const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', '));
-      if (speaker === 'COMMS' || speaker === 'TRAFFIC') { u.pitch = 0.85; u.rate = 1.04; }
-      else if (speaker === 'LOG' || speaker === 'PROBE-12') { u.pitch = 0.72; u.rate = 0.9; }
-      else { u.pitch = 0.94; u.rate = 0.98; } // Kael — quiet, grounded
-      u.volume = 0.82;
+      if (speaker === 'P2') {
+        u.pitch = 0.78; u.rate = 0.94;
+      } else if (speaker === 'COMMS' || speaker === 'TRAFFIC') {
+        u.pitch = 0.85; u.rate = 1.04;
+      } else if (speaker === 'LOG' || speaker === 'PROBE-12') {
+        u.pitch = 0.72; u.rate = 0.9;
+      } else if (speaker === 'RV-04') {
+        u.pitch = 1.32; u.rate = 1.12;
+      } else {
+        // Kael's voice genuinely shifts with emotion!
+        const m = {
+          calm:     [0.94, 0.96],
+          amazed:   [1.06, 0.92],
+          happy:    [1.13, 1.06],
+          confused: [0.87, 0.86],
+          scared:   [1.16, 1.12],
+          panic:    [1.24, 1.22]
+        }[mood] || [0.94, 0.96];
+        u.pitch = m[0]; u.rate = m[1];
+      }
+      u.volume = 0.86;
       const en = this.voices.filter(v => /^en/i.test(v.lang));
-      if (en.length >= 2) u.voice = speaker === 'KAEL' ? en[0] : en[1];
+      if (en.length >= 2) {
+        u.voice = speaker === 'KAEL' ? en[0] : speaker === 'P2' ? en[Math.min(2, en.length - 1)] : en[1];
+      }
       s.speak(u);
     } catch (_) {}
+  }
+
+  // Distress SOS radio ping sound!
+  sosPing() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [740, 1040, 740].forEach((f, i) => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = now + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.08, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      o.connect(g); g.connect(this.reverb || this.master);
+      o.start(t); o.stop(t + 0.35);
+    });
   }
 
   updateContinuous({ busOn, driveOn, commsOn, throttle, signalAlign, leaking, anomalyPull, now }) {

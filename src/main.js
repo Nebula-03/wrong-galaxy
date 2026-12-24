@@ -19,6 +19,9 @@ const actLabel = document.getElementById('act-label');
 const objLine = document.getElementById('obj-line');
 const switchTip = document.getElementById('switch-tip');
 const ctxPrompt = document.getElementById('ctx-prompt');
+const ctxLabel = document.getElementById('ctx-label');
+const ctxBarWrap = document.getElementById('ctx-bar-wrap');
+const ctxBar = document.getElementById('ctx-bar');
 const logBox = document.getElementById('log-box');
 const logSpeaker = document.getElementById('log-speaker');
 const logTime = document.getElementById('log-time');
@@ -148,8 +151,8 @@ spaceScene.add(shipRig);
 const audio = new DeadBandAudio();
 let logTimer = 0;
 const logQueue = [];
-function log(speaker, text, dur = 6.5, priority = false) {
-  const entry = { speaker, text, dur, time: new Date().toTimeString().slice(0, 5) };
+function log(speaker, text, dur = 6.5, priority = false, mood = 'calm') {
+  const entry = { speaker, text, dur, mood, time: new Date().toTimeString().slice(0, 5) };
   if (priority) { logQueue.length = 0; logTimer = 0; }
   logQueue.push(entry);
 }
@@ -161,12 +164,14 @@ function updateLogs(dt) {
   if (logTimer <= 0 && logQueue.length) {
     const e = logQueue.shift();
     logTimer = e.dur;
-    logSpeaker.textContent = e.speaker;
+    const isP2 = e.speaker === 'P2';
+    const label = isP2 ? 'P2 · UNKNOWN RADIO' : (e.speaker === 'KAEL' && e.mood !== 'calm' ? `KAEL · ${e.mood.toUpperCase()}` : e.speaker);
+    logSpeaker.textContent = label;
     logTime.textContent = e.time;
     logText.textContent = e.text;
-    logBox.classList.remove('hidden');
-    audio.logChime();
-    audio.speak(e.speaker, e.text);
+    logBox.className = isP2 ? 'mood-p2' : `mood-${e.mood || 'calm'}`;
+    if (isP2) audio.sosPing(); else audio.logChime();
+    audio.speak(e.speaker, e.text, e.mood);
   }
 }
 
@@ -183,6 +188,11 @@ let fuel = 100, o2 = 100, heat = 22, hull = 100, batt = 100;
 let leaking = false, gyroDrift = false, leakTriggered = false, patchedOnce = false;
 let buoyRead = false, wreckRead = false, probeRead = false, logsFound = 0, usedThrottle = false;
 let guideFromFlight = false;
+let p2Contacted = false, lostWarned = false, fuelWarned = false, anomWarned = false, p2HintCd = 0;
+// Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
+let fTask = null; // { id, label, prog, dur }
+let fBanner = null; // { text, cls, timer }
+function showBanner(text, cls = 'done', timer = 2.4) { fBanner = { text, cls, timer }; }
 let shake = 0, hurtFlash = 0, anomalyPull = 0, blackoutTimer = 0, shuntDone = false, hitCount = 0;
 let extTheta = 0.65, extPhi = 0.35, extDist = 14;
 let galTheta = 0.5, galPhi = 0.92, galR = 36;
@@ -197,8 +207,11 @@ function setSwitch(id, val, silent = false) {
   sw[id] = val;
   cockpit.switches[id].on = val;
   if (!silent) audio.switchClick(val);
-  if (id === 'bus' && val) audio.engineBoot();
-  if (id === 'drv' && val) audio.engineBoot();
+  if (id === 'bus' && val) { audio.engineBoot(); log('KAEL', "Okay… boards are waking up. Feels better with lights on.", 4.6, false, 'calm'); }
+  if (id === 'cool' && val && act === 1) log('KAEL', "Coolant loop humming. Reactor stays cool.", 3.8, false, 'calm');
+  if (id === 'drv' && val) { audio.engineBoot(); if (act === 1) log('KAEL', "Hear that? Old tug still has some kick to her.", 4.4, false, 'amazed'); }
+  if (id === 'com' && val && act === 1) log('KAEL', "There's that pulse again… prime numbers under static. Not natural. Amazing.", 5.6, false, 'amazed');
+  if (id === 'lgt' && val && act === 1) log('KAEL', "Floodlights on. Gives me chills seeing Buoy-07 just hanging in the dark.", 4.6, false, 'scared');
   if (id === 'shnt' && val) handleShuntOrPatch();
   if (act === 1 && sw.bus && sw.cool && sw.drv && sw.com && !buoyRead) {
     objLine.textContent = 'Systems online · Approach Buoy-07 ahead & press [F] to download log';
@@ -218,12 +231,14 @@ function handleShuntOrPatch() {
   if (act === 3 || leaking) {
     leaking = false; gyroDrift = false; patchedOnce = true;
     heat = Math.max(30, heat - 28);
-    log('KAEL', 'Coolant loop bypassed. Seal holding… gyro drift damped. Heading deeper toward Probe-12.', 5.5, true);
+    showBanner('✓ COOLANT BYPASSED · GYRO STABLE', 'done', 2.6);
+    log('KAEL', "Yes! Seal's holding… gyro drift damped. Okay. Breathe, Kael. You're still alive.", 5.8, true, 'happy');
     audio.logChime();
     setTimeout(() => setSwitch('shnt', false, true), 900);
     if (act === 3) setAct(4);
   } else if (anomalyPull > 0.22 && !shuntDone) {
     shuntDone = true;
+    showBanner('⚡ EMERGENCY SHUNT FIRED', 'done', 2.2);
     audio.shuntBlast();
     flashEl.style.background = '#d8eeff'; flashEl.style.opacity = '0.95';
     setTimeout(() => { flashEl.style.opacity = '0'; }, 240);
@@ -233,6 +248,7 @@ function handleShuntOrPatch() {
     hull = Math.max(42, hull - 18);
     setTimeout(() => triggerAct5(), 2600);
   } else {
+    log('KAEL', "Nothing to shunt right now. Better save that breaker for an emergency.", 4.2, true, 'confused');
     setTimeout(() => setSwitch('shnt', false, true), 500);
   }
 }
@@ -295,7 +311,8 @@ function enterGame() {
   fuel = 100; o2 = 100; heat = 22; hull = 100; batt = 100;
   leaking = false; gyroDrift = false; leakTriggered = false; patchedOnce = false;
   buoyRead = false; wreckRead = false; probeRead = false; logsFound = 0; usedThrottle = false;
-  blackoutTimer = 0; shuntDone = false; anomalyPull = 0; hitCount = 0; shake = 0; hurtFlash = 0;
+  blackoutTimer = 0; shuntDone = false; anomalyPull = 0; hitCount = 0; shake = 0; hurtFlash = 0; fTask = null; fBanner = null;
+  p2Contacted = false; lostWarned = false; fuelWarned = false; anomWarned = false; p2HintCd = 0;
   ['bus', 'cool', 'drv', 'com', 'lgt', 'shnt'].forEach(k => setSwitch(k, false, true));
   setAct(1); updateTrialUI();
   if (!audio.enabled) { audio.toggle(true); syncAudioUi(); }
@@ -390,6 +407,7 @@ window.addEventListener('keydown', e => {
     document.getElementById('btn-cam').textContent = camView === 'cockpit' ? 'Exterior [C]' : 'Cockpit [C]';
   }
   if (k === 'm') { audio.toggle(); syncAudioUi(); }
+  if (k === 't' && mode === 'play') triggerSOS();
   if (k === 'h' && mode === 'play') {
     if (guideModal.classList.contains('hidden')) openGuide(true);
     else guideModal.classList.add('hidden');
@@ -443,35 +461,126 @@ canvas.addEventListener('wheel', e => {
   else if (mode === 'play' && camView === 'exterior') { e.preventDefault(); extDist = Math.max(7, Math.min(34, extDist * Math.exp(e.deltaY * 0.001))); }
 }, { passive: false });
 
-// ---------- Interactions (Buoy-07, Wreck, Probe-12, Shunt) ----------
+// ---------- Interactions (Buoy-07, Wreck, Probe-12, Leak, Shunt) ----------
 function getNearbyTarget() {
   if (act === 5) return null;
-  if (anomalyPull > 0.22 && !shuntDone) return { id: 'shunt', label: '[F] / [6:SHNT] FIRE EMERGENCY SHUNT' };
-  if (shipPos.distanceTo(buoy07.grp.position) < 42 && !buoyRead) return { id: 'buoy', label: '[F] Download Buoy-07 Signal Log' };
-  if (shipPos.distanceTo(wreck.grp.position) < 46 && !wreckRead) return { id: 'wreck', label: '[F] Salvage Freighter Beacon Log' };
-  if (shipPos.distanceTo(probe12.grp.position) < 46 && !probeRead) return { id: 'probe', label: '[F] Decrypt Probe-12 Black Box' };
-  if (leaking) return { id: 'patch', label: '[R] / [6:SHNT] Bypass Coolant Leak' };
+  if (anomalyPull > 0.20 && !shuntDone) return { id: 'shunt', ready: true, label: '[F] / Click · FIRE EMERGENCY SHUNT' };
+  if (leaking) return { id: 'patch', ready: true, label: '[F] / [R] · Bypass Coolant Leak' };
+  const dB = shipPos.distanceTo(buoy07.grp.position);
+  if (!buoyRead) {
+    if (dB < 68) return { id: 'buoy', ready: true, label: `[F] / Click · Download Buoy-07 Log (${Math.round(dB)} m)` };
+    if (dB < 180) return { id: 'buoy', ready: false, label: `BUOY-07 · ${Math.round(dB)} m — move closer (< 68 m)` };
+  }
+  const dW = shipPos.distanceTo(wreck.grp.position);
+  if (!wreckRead) {
+    if (dW < 70) return { id: 'wreck', ready: true, label: `[F] / Click · Salvage Wreck Log (${Math.round(dW)} m)` };
+    if (dW < 180) return { id: 'wreck', ready: false, label: `WRECK · ${Math.round(dW)} m — move closer (< 70 m)` };
+  }
+  const dP = shipPos.distanceTo(probe12.grp.position);
+  if (!probeRead) {
+    if (dP < 70) return { id: 'probe', ready: true, label: `[F] / Click · Decrypt Probe-12 (${Math.round(dP)} m)` };
+    if (dP < 180) return { id: 'probe', ready: false, label: `PROBE-12 · ${Math.round(dP)} m — move closer (< 70 m)` };
+  }
   return null;
 }
-function tryInteract() {
-  const n = getNearbyTarget();
-  if (!n) return;
-  if (n.id === 'shunt') { setSwitch('shnt', true); }
-  else if (n.id === 'patch') { handleShuntOrPatch(); }
-  else if (n.id === 'buoy') {
+
+function getActiveObjective() {
+  if (act === 5) return { tag: 'BCN', name: 'Unknown M64 Beacon', pos: new THREE.Vector3(40, 0, -280) };
+  if (!buoyRead) return { tag: 'B07', name: 'Buoy-07', pos: buoy07.grp.position };
+  if (!wreckRead) return { tag: 'WRK', name: 'Freighter Wreck', pos: wreck.grp.position };
+  if (!probeRead) return { tag: 'P12', name: 'Probe-12', pos: probe12.grp.position };
+  return { tag: 'ANM', name: 'Moat Anomaly', pos: anomaly.grp.position };
+}
+function getRelativeTurn(targetPos) {
+  const invQ = shipRig.quaternion.clone().invert();
+  const rel = targetPos.clone().sub(shipPos).applyQuaternion(invQ);
+  const dist = Math.round(shipPos.distanceTo(targetPos));
+  const turn = rel.z > 0 ? 'TURN AROUND' : (rel.x < -12 ? 'TURN LEFT' : (rel.x > 12 ? 'TURN RIGHT' : 'AHEAD'));
+  const vert = rel.y > 16 ? ' · PITCH UP' : (rel.y < -16 ? ' · PITCH DOWN' : '');
+  return { rel, dist, cue: `${turn}${vert}` };
+}
+function triggerSOS() {
+  if (fTask) return;
+  if (!sw.bus) {
+    showBanner('NO BUS POWER · Flip [1:BUS] to use Distress Radio', 'warn', 2.4);
+    log('KAEL', "Dead board… I need [1:BUS] on before I can call anyone.", 4.0, true, 'confused');
+    return;
+  }
+  if (!sw.com) setSwitch('com', true);
+  fTask = { id: 'sos', label: 'TRANSMITTING DISTRESS PING', prog: 0, dur: 1.25 };
+  audio.sosPing();
+}
+function deliverP2Reply() {
+  const obj = getActiveObjective();
+  const nav = getRelativeTurn(obj.pos);
+  showBanner(`📡 P2 LOCKED: ${obj.name.toUpperCase()} (${nav.dist}m · ${nav.cue})`, 'done', 3.4);
+  if (!p2Contacted) {
+    p2Contacted = true;
+    log('P2', `Wait— is that a live hull out in the Moat? Easy, pilot. I'm far out ahead — can't see you yet, but I've got your transponder. Follow my voice.`, 7.2, true, 'calm');
+    log('KAEL', "Wait… someone heard me? Oh thank god— I thought I was alone out here!", 5.2, false, 'happy');
+    log('P2', `Right now: ${nav.cue} toward ${obj.name}, ${nav.dist} meters away. Follow the dashed line on your right radar.`, 6.8, false, 'calm');
+  } else if (leaking) {
+    log('P2', "Forget the bearings— your radiator's screaming! Hit [F] or [6:SHNT] right now to bypass the leak!", 6.0, true, 'calm');
+  } else if (anomalyPull > 0.2) {
+    log('P2', "That's a gravity shear grabbing your keel! Fire your Emergency Shunt — press [F] or [6:SHNT]!", 6.0, true, 'calm');
+  } else {
+    log('P2', `I still read you. ${obj.name} is ${nav.dist} meters from you — ${nav.cue}. Use [W] throttle and [Space] to brake before you overshoot.`, 6.8, true, 'calm');
+  }
+}
+
+function finishInteract(id) {
+  if (id === 'sos') { deliverP2Reply(); return; }
+  if (id === 'shunt') { setSwitch('shnt', true); }
+  else if (id === 'patch') { handleShuntOrPatch(); }
+  else if (nIsBuoy(id)) {
     buoyRead = true; logsFound++; updateTrialUI();
-    log('TRAFFIC', "Buoy-07 shows thermal drift only, RV-04. Stand down. Shutting down relay at 04:00.", 5.8, true);
-    log('KAEL', "No… that's not drift. The pulse repeats in primes. Vector points straight into the Empty Moat. Heading in.", 6.8);
+    showBanner('✓ BUOY-07 LOG DOWNLOADED · HEAD TO [WRK]', 'done', 3.0);
+    audio.logChime();
+    log('TRAFFIC', "Buoy-07 shows thermal drift only, RV-04. Stand down. Shutting down relay at 04:00.", 5.8, true, 'calm');
+    log('KAEL', "No… that's not drift. It counts in primes! I have to see what's inside the Moat.", 6.4, false, 'amazed');
     if (act === 1) { setAct(2); updateTrialUI(); }
-  } else if (n.id === 'wreck') {
+  } else if (id === 'wreck') {
     wreckRead = true; logsFound++;
-    log('LOG', "Salvage manifest — unregistered hull. Last entry: 'We heard the tone too. Ice pocket ahead ate our radiator.'", 6.8, true);
-  } else if (n.id === 'probe') {
+    showBanner('✓ FREIGHTER LOG RECOVERED · HEAD TO [P12]', 'done', 2.8);
+    audio.logChime();
+    log('LOG', "Salvage manifest — unregistered hull. Last entry: 'We heard the tone too. Ice pocket ahead ate our radiator.'", 6.8, true, 'calm');
+    log('KAEL', "They came looking for the same signal… and never left. Okay. Don't lose your nerve.", 6.0, false, 'scared');
+  } else if (id === 'probe') {
     probeRead = true; logsFound++;
-    log('PROBE-12', "FINAL VECTOR LOCKED: Bearing forward deep into the Moat. Gravity shear rising — turn back.", 6.8, true);
+    showBanner('✓ PROBE-12 DECRYPTED · TRACK [ANM] ON RADAR', 'done', 3.0);
+    audio.logChime();
+    log('PROBE-12', "FINAL VECTOR LOCKED: Bearing forward deep into the Moat. Gravity shear rising — turn back.", 6.8, true, 'calm');
+    log('KAEL', "We got it! Wait… the whole starfield is bending up ahead. What IS that thing?", 6.2, false, 'amazed');
     if (act < 4) setAct(4);
   }
 }
+function nIsBuoy(id) { return id === 'buoy'; }
+
+function tryInteract() {
+  if (fTask) return; // already downloading / charging
+  const n = getNearbyTarget();
+  if (!n) {
+    showBanner('NO SIGNAL IN RANGE (< 68 m) · Check RDF radar', 'far', 1.6);
+    audio.switchClick(false);
+    return;
+  }
+  if (!n.ready) {
+    showBanner(`${n.label} — hold [W] to close distance`, 'far', 1.6);
+    audio.switchClick(false);
+    return;
+  }
+  // Start crisp animated download / charge / patch bar so [F] feels unmistakable!
+  const labels = {
+    buoy: 'DOWNLOADING BUOY-07 LOG',
+    wreck: 'SALVAGING WRECK DATA',
+    probe: 'DECRYPTING PROBE-12 BOX',
+    patch: 'BYPASSING COOLANT LEAK',
+    shunt: 'CHARGING EMERGENCY SHUNT'
+  };
+  fTask = { id: n.id, label: labels[n.id] || 'SYNCING', prog: 0, dur: n.id === 'shunt' ? 0.75 : 1.05 };
+  audio.switchClick(true);
+}
+ctxPrompt.addEventListener('click', () => { if (mode === 'play') tryInteract(); });
 
 // ---------- UI Buttons ----------
 function syncAudioUi() {
@@ -483,6 +592,7 @@ function syncAudioUi() {
 document.getElementById('enter-btn').addEventListener('click', () => openGuide(false));
 guideLaunchBtn.addEventListener('click', closeGuideAndLaunch);
 guideBackBtn.addEventListener('click', () => guideModal.classList.add('hidden'));
+document.getElementById('btn-sos').addEventListener('click', () => { if (mode === 'play') triggerSOS(); });
 document.getElementById('btn-guide').addEventListener('click', () => openGuide(true));
 document.getElementById('preview-gal-btn').addEventListener('click', () => { if (!audio.enabled) { audio.toggle(true); syncAudioUi(); } toggleGalaxyChart(true); });
 document.getElementById('title-snd-btn').addEventListener('click', () => { audio.toggle(); syncAudioUi(); });
@@ -593,6 +703,11 @@ function loop(now) {
       tmpV.copy(anomaly.grp.position).sub(shipPos).normalize();
       shipVel.addScaledVector(tmpV, anomalyPull * 24 * dt);
       shake = Math.max(shake, anomalyPull * 0.72);
+      if (anomalyPull > 0.25 && !anomWarned) {
+        anomWarned = true;
+        audio.alarm(2, true);
+        log('KAEL', "WHOA— it's pulling me straight in! I can't hold thrust— need the Emergency Shunt [F] or [6:SHNT]!", 6.2, true, 'panic');
+      }
     }
 
     shipPos.addScaledVector(shipVel, dt);
@@ -616,7 +731,7 @@ function loop(now) {
         setAct(3);
         audio.alarm(3, true); audio.impact(1.1);
         hurtFlash = 0.85; shake = 1.4; hitCount++; hull = Math.max(52, hull - 14);
-        log('RV-04', 'WARNING: Micrometeoroid puncture. Coolant line venting — nav-gyro drifting left. Press [6:SHNT] or [R] to bypass!', 7.5, true);
+        log('KAEL', "NO, NO— something tore the radiator! Coolant's venting and the nose is pulling left! Press [F] or [6:SHNT]!", 7.2, true, 'panic');
       }
       for (const rk of icePocket.rocks) {
         const d = Math.hypot(shipPos.x - rk.x, shipPos.y - rk.y, shipPos.z - rk.z);
@@ -636,26 +751,45 @@ function loop(now) {
     o2 = Math.max(20, o2 - 0.015 * dt);
     floodLight.intensity = sw.bus && sw.lgt ? 2.4 : 0.0;
 
-    // RDF signal alignment (aim nose toward active mysterious source!)
-    const sigTarget = act === 5 ? new THREE.Vector3(0, 60, -600) : (probeRead ? anomaly.grp.position : (act === 1 ? buoy07.grp.position : probe12.grp.position));
+    // Emotional reactions when drifting lost or running low on fuel!
+    const activeObj = getActiveObjective();
+    const activeNav = getRelativeTurn(activeObj.pos);
+    if (p2HintCd > 0) p2HintCd -= dt;
+    if (act !== 5 && !fuelWarned && fuel < 40) {
+      fuelWarned = true;
+      log('KAEL', "Fuel's dropping below forty percent… I can't afford to burn blind out here.", 5.6, false, 'scared');
+    }
+    if (act !== 5 && activeNav.dist > 560 && !lostWarned) {
+      lostWarned = true;
+      log('KAEL', "Wait… nothing but black out here. I think I drifted way off course. Should I hit [T] and send an SOS ping?", 7.0, true, 'confused');
+    }
+    if (act !== 5 && activeNav.dist < 320 && lostWarned) lostWarned = false;
+
+    // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
+    if (act !== 5 && sw.bus && sw.cool && sw.drv && sw.com) {
+      objLine.textContent = `Target: ${activeObj.name} · ${activeNav.dist} m · ${activeNav.cue} · [T] SOS Radio`;
+    }
+
+    // RDF signal alignment (aim nose toward active objective!)
+    const sigTarget = activeObj.pos;
     fwd.set(0, 0, -1).applyEuler(shipRig.rotation);
     toSig.copy(sigTarget).sub(shipPos).normalize();
     const signalAlign = sw.bus && sw.com ? Math.max(0, Math.pow(Math.max(0, fwd.dot(toSig)), 3)) : 0;
 
-    // Ship-relative radar blips for right-hand CRT scope
+    // Ship-relative radar blips with highlighted active target & dashed bearing line!
     const invQ = shipRig.quaternion.clone().invert();
-    const makeBlip = (p, color, tag, big = false) => {
+    const makeBlip = (p, color, tag, big = false, target = false) => {
       const rel = p.clone().sub(shipPos).applyQuaternion(invQ);
-      return { rx: rel.x, rz: rel.z, color, tag, big };
+      return { rx: rel.x, rz: rel.z, color, tag, big, target };
     };
     const blips = act === 5
-      ? [makeBlip(new THREE.Vector3(40, 0, -280), '#ffb469', 'BCN', true)]
+      ? [makeBlip(new THREE.Vector3(40, 0, -280), '#ffb469', 'BCN', true, true)]
       : [
-          makeBlip(buoy07.grp.position, '#ffb469', buoyRead ? '' : 'B07'),
-          makeBlip(wreck.grp.position, '#ff784f', wreckRead ? '' : 'WRK'),
+          makeBlip(buoy07.grp.position, '#ffb469', buoyRead ? '' : 'B07', false, activeObj.tag === 'B07'),
+          makeBlip(wreck.grp.position, '#ff784f', wreckRead ? '' : 'WRK', false, activeObj.tag === 'WRK'),
           makeBlip(icePocket.grp.position, '#78a0be', 'ICE'),
-          makeBlip(probe12.grp.position, '#62f5c8', probeRead ? '' : 'P12', true),
-          makeBlip(anomaly.grp.position, '#d8b0ff', 'ANM', true)
+          makeBlip(probe12.grp.position, '#62f5c8', probeRead ? '' : 'P12', true, activeObj.tag === 'P12'),
+          makeBlip(anomaly.grp.position, '#d8b0ff', 'ANM', true, activeObj.tag === 'ANM')
         ];
 
     const warn = leaking || heat > 78 || anomalyPull > 0.35;
@@ -683,10 +817,35 @@ function loop(now) {
       camera.lookAt(0, 0, -1);
     }
 
-    // Context prompt
-    const near = mode === 'play' ? getNearbyTarget() : null;
-    if (near) { ctxPrompt.textContent = near.label; ctxPrompt.classList.remove('hidden'); }
-    else ctxPrompt.classList.add('hidden');
+    // Update active [F] download/patch/shunt progress bar & confirmation banner
+    if (fTask) {
+      fTask.prog += dt / fTask.dur;
+      const pct = Math.min(100, Math.round(fTask.prog * 100));
+      ctxPrompt.className = '';
+      ctxLabel.textContent = `${fTask.label}… ${pct}%`;
+      ctxBarWrap.classList.remove('hidden');
+      ctxBar.style.width = `${pct}%`;
+      if (fTask.prog >= 1) {
+        const doneId = fTask.id;
+        fTask = null;
+        finishInteract(doneId);
+      }
+    } else if (fBanner) {
+      fBanner.timer -= dt;
+      ctxPrompt.className = fBanner.cls;
+      ctxLabel.textContent = fBanner.text;
+      ctxBarWrap.classList.add('hidden');
+      if (fBanner.timer <= 0) fBanner = null;
+    } else {
+      const near = mode === 'play' ? getNearbyTarget() : null;
+      if (near) {
+        ctxPrompt.className = near.ready ? '' : 'far';
+        ctxLabel.textContent = near.label;
+        ctxBarWrap.classList.add('hidden');
+      } else {
+        ctxPrompt.classList.add('hidden');
+      }
+    }
 
     hurtFlash = Math.max(0, hurtFlash - dt * 1.6);
     hurtEl.style.opacity = hurtFlash.toFixed(2);

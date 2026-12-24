@@ -40,6 +40,7 @@
     <span id="obj-line">Flip [1:BUS] → [2:COOL] → [3:DRV] → [4:COM]</span>
   </div>
   <div class="top-actions">
+    <button id="btn-sos" title="Send Distress Radio Signal to P2 (T)">SOS [T]</button>
     <button id="btn-guide" title="Open Pilot Field Guide (H)">Guide [H]</button>
     <button id="btn-gal" title="Interactive Galaxy Chart (G)">Galaxy [G]</button>
     <button id="btn-cam" title="Cockpit / Exterior Tug (C)">Exterior [C]</button>
@@ -52,8 +53,11 @@
 <!-- Subtle hover tooltip for clickable 3D cockpit switches -->
 <div id="switch-tip" class="hidden"></div>
 
-<!-- Context interaction prompt (only appears near buoys/wrecks/probes or during leak/anomaly) -->
-<div id="ctx-prompt" class="hidden"></div>
+<!-- Context interaction / progress / confirmation prompt (clickable too!) -->
+<div id="ctx-prompt" class="hidden">
+  <div id="ctx-label"></div>
+  <div id="ctx-bar-wrap" class="hidden"><div id="ctx-bar"></div></div>
+</div>
 
 <!-- Serious, grounded terminal log / transcript bar (bottom edge, clear of sticks & MFDs) -->
 <div id="log-box" class="hidden">
@@ -175,7 +179,7 @@
 
 <!-- Subtle controls footer during first moments -->
 <div id="ctrl-hint" class="hidden">
-  <b>W/S</b> Throttle · <b>A/D</b> Yaw · <b>↑/↓</b> Pitch · <b>Q/E</b> Roll · <b>Shift</b> Burn · <b>Space</b> Brake · <b>1–6</b> Switches · <b>F</b> Interact · <b>R</b> Patch · <b>G</b> Galaxy · <b>C</b> Cam · <b>H</b> Guide
+  <b>W/S</b> Throttle · <b>A/D</b> Yaw · <b>↑/↓</b> Pitch · <b>Q/E</b> Roll · <b>Shift</b> Burn · <b>Space</b> Brake · <b>1–6</b> Switches · <b>F</b> Sync · <b>T</b> SOS Radio (P2) · <b>G</b> Galaxy · <b>C</b> Cam · <b>H</b> Guide
 </div>
 
 <script src="three.min.js"></script>
