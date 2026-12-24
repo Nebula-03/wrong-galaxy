@@ -188,7 +188,7 @@ let fuel = 100, o2 = 100, heat = 22, hull = 100, batt = 100;
 let leaking = false, gyroDrift = false, leakTriggered = false, patchedOnce = false;
 let buoyRead = false, wreckRead = false, probeRead = false, logsFound = 0, usedThrottle = false;
 let guideFromFlight = false;
-let p2Contacted = false, lostWarned = false, fuelWarned = false, anomWarned = false, p2HintCd = 0;
+let p2Contacted = false, sosAttempts = 0, lostWarned = false, fuelWarned = false, anomWarned = false, p2HintCd = 0;
 // Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
 let fTask = null; // { id, label, prog, dur }
 let fBanner = null; // { text, cls, timer }
@@ -312,7 +312,7 @@ function enterGame() {
   leaking = false; gyroDrift = false; leakTriggered = false; patchedOnce = false;
   buoyRead = false; wreckRead = false; probeRead = false; logsFound = 0; usedThrottle = false;
   blackoutTimer = 0; shuntDone = false; anomalyPull = 0; hitCount = 0; shake = 0; hurtFlash = 0; fTask = null; fBanner = null;
-  p2Contacted = false; lostWarned = false; fuelWarned = false; anomWarned = false; p2HintCd = 0;
+  p2Contacted = false; sosAttempts = 0; lostWarned = false; fuelWarned = false; anomWarned = false; p2HintCd = 0;
   ['bus', 'cool', 'drv', 'com', 'lgt', 'shnt'].forEach(k => setSwitch(k, false, true));
   setAct(1); updateTrialUI();
   if (!audio.enabled) { audio.toggle(true); syncAudioUi(); }
@@ -511,13 +511,28 @@ function triggerSOS() {
   audio.sosPing();
 }
 function deliverP2Reply() {
+  sosAttempts++;
+  // P2 only locks on clearly after 2-3 distress attempts for real tension!
+  if (!p2Contacted && sosAttempts === 1) {
+    showBanner('NO ANSWER · ONLY STATIC — TRY [T] AGAIN (1 / 3)', 'far', 2.8);
+    audio.switchClick(false);
+    log('KAEL', "Nothing… just dead hiss. Great. Maybe the dish is pointing into dust. I'll try pinging again.", 5.6, true, 'confused');
+    return;
+  }
+  if (!p2Contacted && sosAttempts === 2) {
+    showBanner('FAINT VOICE FLICKER — PING [T] ONCE MORE (2 / 3)', 'far', 3.0);
+    audio.sosPing();
+    log('P2', "…kzz— hull… too faint— boost your— kzzzt…", 3.6, true, 'calm');
+    log('KAEL', "WHOA! Did you hear that?! Somebody's on this frequency! Hold on— pinging one more time!", 5.2, false, 'amazed');
+    return;
+  }
   const obj = getActiveObjective();
   const nav = getRelativeTurn(obj.pos);
   showBanner(`📡 P2 LOCKED: ${obj.name.toUpperCase()} (${nav.dist}m · ${nav.cue})`, 'done', 3.4);
   if (!p2Contacted) {
     p2Contacted = true;
     log('P2', `Wait— is that a live hull out in the Moat? Easy, pilot. I'm far out ahead — can't see you yet, but I've got your transponder. Follow my voice.`, 7.2, true, 'calm');
-    log('KAEL', "Wait… someone heard me? Oh thank god— I thought I was alone out here!", 5.2, false, 'happy');
+    log('KAEL', "YES! Someone actually answered! Oh thank the stars— I thought I was losing my mind out here!", 5.4, false, 'happy');
     log('P2', `Right now: ${nav.cue} toward ${obj.name}, ${nav.dist} meters away. Follow the dashed line on your right radar.`, 6.8, false, 'calm');
   } else if (leaking) {
     log('P2', "Forget the bearings— your radiator's screaming! Hit [F] or [6:SHNT] right now to bypass the leak!", 6.0, true, 'calm');

@@ -125,38 +125,75 @@ export class DeadBandAudio {
     }
   }
 
+  // Cute, husky, slightly funny alien vocal warble right as Kael starts talking!
+  alienChirp(mood = 'calm') {
+    if (!this.enabled || !this.ctx) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const base = {
+      calm: 185, amazed: 225, happy: 255, confused: 155, scared: 270, panic: 315
+    }[mood] || 185;
+    // Two soft breathy pitch-bending syllables with playful vibrato
+    [0, 0.085].forEach((off, idx) => {
+      const t = now + off;
+      const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+      const filt = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'sawtooth';
+      const f0 = idx === 0 ? base * 0.9 : base * 1.12;
+      const f1 = idx === 0 ? base * 1.24 : base * (mood === 'confused' ? 0.78 : mood === 'happy' ? 1.38 : 0.96);
+      o.frequency.setValueAtTime(f0, t);
+      o.frequency.exponentialRampToValueAtTime(f1, t + 0.075);
+      lfo.frequency.value = 18; lfoG.gain.value = 14;
+      lfo.connect(lfoG); lfoG.connect(o.frequency);
+      filt.type = 'bandpass'; filt.frequency.value = base * 2.4; filt.Q.value = 2.6; // warm husky formant!
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.055, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+      o.connect(filt); filt.connect(g); g.connect(this.reverb || this.master);
+      o.start(t); lfo.start(t); o.stop(t + 0.11); lfo.stop(t + 0.11);
+    });
+  }
+
   speak(speaker, text, mood = 'calm') {
     if (!this.enabled || !this.voiceEnabled) return;
+    if (speaker === 'KAEL') this.alienChirp(mood);
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       const s = window.speechSynthesis;
       s.cancel();
       const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', '));
-      if (speaker === 'P2') {
-        u.pitch = 0.78; u.rate = 0.94;
-      } else if (speaker === 'COMMS' || speaker === 'TRAFFIC') {
-        u.pitch = 0.85; u.rate = 1.04;
-      } else if (speaker === 'LOG' || speaker === 'PROBE-12') {
-        u.pitch = 0.72; u.rate = 0.9;
-      } else if (speaker === 'RV-04') {
-        u.pitch = 1.32; u.rate = 1.12;
-      } else {
-        // Kael's voice genuinely shifts with emotion!
-        const m = {
-          calm:     [0.94, 0.96],
-          amazed:   [1.06, 0.92],
-          happy:    [1.13, 1.06],
-          confused: [0.87, 0.86],
-          scared:   [1.16, 1.12],
-          panic:    [1.24, 1.22]
-        }[mood] || [0.94, 0.96];
-        u.pitch = m[0]; u.rate = m[1];
-      }
-      u.volume = 0.86;
       const en = this.voices.filter(v => /^en/i.test(v.lang));
-      if (en.length >= 2) {
-        u.voice = speaker === 'KAEL' ? en[0] : speaker === 'P2' ? en[Math.min(2, en.length - 1)] : en[1];
+      const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
+      const maleVoices = en.filter(v => maleRe.test(v.name));
+      const otherVoices = en.filter(v => !maleRe.test(v.name));
+
+      if (speaker === 'P2') {
+        u.pitch = 0.86; u.rate = 0.96;
+        if (otherVoices.length) u.voice = otherVoices[0];
+        else if (en.length >= 2) u.voice = en[1];
+      } else if (speaker === 'COMMS' || speaker === 'TRAFFIC') {
+        u.pitch = 0.84; u.rate = 1.05;
+        if (en.length >= 2) u.voice = en[1];
+      } else if (speaker === 'LOG' || speaker === 'PROBE-12') {
+        u.pitch = 0.70; u.rate = 0.88;
+        if (en.length >= 2) u.voice = en[en.length - 1];
+      } else if (speaker === 'RV-04') {
+        u.pitch = 1.30; u.rate = 1.12;
+        if (otherVoices.length) u.voice = otherVoices[0];
+      } else {
+        // Kael (P1): cute, husky, funny alien man voice (warm lower-mid pitch + bouncy emotional cadence!)
+        const m = {
+          calm:     [0.78, 0.94],
+          amazed:   [0.88, 0.90],
+          happy:    [0.92, 1.08],
+          confused: [0.70, 0.82],
+          scared:   [0.98, 1.12],
+          panic:    [1.08, 1.24]
+        }[mood] || [0.78, 0.94];
+        u.pitch = m[0]; u.rate = m[1];
+        if (maleVoices.length) u.voice = maleVoices[0];
+        else if (en.length) u.voice = en[0];
       }
+      u.volume = 0.88;
       s.speak(u);
     } catch (_) {}
   }
