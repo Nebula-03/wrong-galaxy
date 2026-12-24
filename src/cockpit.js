@@ -1,0 +1,327 @@
+// Real 3D interactive cockpit for the RV-04 deep-rim survey tug.
+// Proportioned so ALL 6 physical switches, BOTH live CRT MFDs, the animated flight stick,
+// and the sliding throttle lever fit cleanly inside the lower viewport on any aspect ratio!
+
+import { makeHullMaps } from './textures.js';
+
+export const SWITCH_DEFS = [
+  { id: 'bus',  key: '1', label: 'BUS',  color: 0x62f5c8, tip: 'Main Power Bus' },
+  { id: 'cool', key: '2', label: 'COOL', color: 0x5be2ff, tip: 'Coolant Pump' },
+  { id: 'drv',  key: '3', label: 'DRV',  color: 0xffb469, tip: 'Main Drive' },
+  { id: 'com',  key: '4', label: 'COM',  color: 0xa8d4ff, tip: 'Radio / RDF Dish' },
+  { id: 'lgt',  key: '5', label: 'LGT',  color: 0xfff0b8, tip: 'Hull Floodlights' },
+  { id: 'shnt', key: '6', label: 'SHNT', color: 0xff6b7a, tip: 'Patch / Emg. Shunt' }
+];
+
+function makeLabelPlate(text, w = 0.082, h = 0.025) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 80;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#0a0f14'; c.fillRect(0, 0, 256, 80);
+  c.strokeStyle = '#405160'; c.lineWidth = 4; c.strokeRect(2, 2, 252, 76);
+  c.fillStyle = '#dce7f0'; c.font = 'bold 40px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, 128, 42);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
+}
+
+export function buildCockpit() {
+  const root = new THREE.Group();
+  const metalMaps = makeHullMaps([34, 40, 48], 0.55);
+  const dashMat = new THREE.MeshStandardMaterial({ map: metalMaps.map, bumpMap: metalMaps.bumpMap, bumpScale: 0.015, roughness: 0.86, metalness: 0.35 });
+  const strutMat = new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.68, metalness: 0.6 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x111419, roughness: 0.85, metalness: 0.25 });
+
+  // Cabin dome lights (warm calm teal-blue normal, pulsing red emergency, dim amber blackout)
+  const cabinLight = new THREE.PointLight(0x7ca6bf, 0.52, 3.8);
+  cabinLight.position.set(0, 0.45, -0.15);
+  const panelLight = new THREE.PointLight(0x52829c, 0.28, 2.0);
+  panelLight.position.set(0, -0.10, -0.62);
+  root.add(cabinLight, panelLight);
+
+  // Main recessed instrument backing panel (cleanly BEHIND switches & CRTs — zero occlusion!)
+  const dashBack = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.30, 0.04), strutMat);
+  dashBack.position.set(0, -0.25, -0.77);
+  dashBack.rotation.x = -0.10;
+  root.add(dashBack);
+
+  // Lower console body sitting strictly BELOW both CRTs and all 6 switches
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 0.42), dashMat);
+  dash.position.set(0, -0.49, -0.90);
+  dash.rotation.x = 0.06;
+  root.add(dash);
+
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.032, 0.24), strutMat);
+  lip.position.set(0, -0.37, -0.88);
+  root.add(lip);
+
+  // Lower deck plate so no open gap ever shows under the controls
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 1.1), dashMat);
+  floor.position.set(0, -0.52, -0.55);
+  root.add(floor);
+
+  // Heavy industrial canopy frame struts — SOLIDLY anchored from ceiling down into the side deck plates (even on ultrawide!)
+  const strutDefs = [
+    { pos: [-0.88, 0.14, -0.78], rot: [0.16, 0, -0.18], size: [0.068, 1.38, 0.08] },
+    { pos: [ 0.88, 0.14, -0.78], rot: [0.16, 0,  0.18], size: [0.068, 1.38, 0.08] },
+    { pos: [ 0,    0.72, -0.68], rot: [0.22, 0,  0],     size: [1.88,  0.075, 0.10] },
+    { pos: [-0.52, 0.22, -0.84], rot: [0.08, 0, -0.14], size: [0.028, 1.12, 0.04] },
+    { pos: [ 0.52, 0.22, -0.84], rot: [0.08, 0,  0.14], size: [0.028, 1.12, 0.04] }
+  ];
+  strutDefs.forEach(d => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...d.size), strutMat);
+    m.position.set(...d.pos); m.rotation.set(...d.rot);
+    root.add(m);
+  });
+
+  // Subtle top warning annunciator strip right above the switches
+  const warnMat = new THREE.MeshBasicMaterial({ color: 0x203538 });
+  const warnBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.018, 0.02), warnMat);
+  warnBar.position.set(0, -0.175, -0.71);
+  root.add(warnBar);
+
+  // ---------- 6 Clickable Physical 3D Breaker Switches (dead-center on console!) ----------
+  const switches = {};
+  const clickables = [];
+  SWITCH_DEFS.forEach((def, idx) => {
+    const x = -0.25 + idx * 0.10;
+    const grp = new THREE.Group();
+    grp.position.set(x, -0.245, -0.69);
+    grp.rotation.x = -0.16;
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.086, 0.022), strutMat);
+    grp.add(base);
+
+    const lbl = makeLabelPlate(`${def.key}:${def.label}`, 0.084, 0.023);
+    lbl.position.set(0, -0.056, 0.012);
+    grp.add(lbl);
+
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0x1a1e24 });
+    const led = new THREE.Mesh(new THREE.CircleGeometry(0.011, 12), ledMat);
+    led.position.set(0, 0.027, 0.013);
+    grp.add(led);
+
+    // Flipping physical toggle lever
+    const pivot = new THREE.Group();
+    pivot.position.set(0, -0.008, 0.012);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.008, 0.044, 8), new THREE.MeshStandardMaterial({ color: 0xc2cdd8, roughness: 0.3, metalness: 0.85 }));
+    stem.rotation.x = Math.PI / 2; stem.position.z = 0.022;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), gripMat);
+    tip.position.z = 0.044;
+    pivot.add(stem, tip);
+    pivot.rotation.x = 0.58; // OFF = down
+    grp.add(pivot);
+
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.13, 0.08), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    hit.userData = { switchId: def.id, tip: `${def.key} · ${def.tip}` };
+    grp.add(hit);
+    clickables.push(hit);
+
+    root.add(grp);
+    switches[def.id] = { def, pivot, ledMat, on: false };
+  });
+
+  // ---------- Animated 3D Flight Stick (right foreground, clearly visible!) ----------
+  const stickPivot = new THREE.Group();
+  stickPivot.position.set(0.28, -0.45, -0.48);
+  const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.072, 0.055, 12), gripMat);
+  stickPivot.add(boot);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.020, 0.21, 10), gripMat);
+  shaft.position.set(0, 0.12, 0);
+  stickPivot.add(shaft);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.078, 0.062), gripMat);
+  head.position.set(0, 0.23, 0.01); head.rotation.x = -0.18;
+  stickPivot.add(head);
+  const triggerBtn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5c5c }));
+  triggerBtn.position.set(0, 0.255, -0.026);
+  stickPivot.add(triggerBtn);
+  root.add(stickPivot);
+
+  // ---------- Animated 3D Throttle Lever (left foreground, clearly visible!) ----------
+  const thrTrack = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.026, 0.24), strutMat);
+  thrTrack.position.set(-0.34, -0.37, -0.48);
+  root.add(thrTrack);
+  const thrPivot = new THREE.Group();
+  thrPivot.position.set(-0.34, -0.36, -0.48);
+  const thrArm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.13, 0.020), new THREE.MeshStandardMaterial({ color: 0x9aa6b2, metalness: 0.75, roughness: 0.35 }));
+  thrArm.position.y = 0.065;
+  const thrGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.115, 10), gripMat);
+  thrGrip.rotation.z = Math.PI / 2; thrGrip.position.y = 0.13;
+  thrPivot.add(thrArm, thrGrip);
+  root.add(thrPivot);
+
+  // ---------- 2 Live Canvas-Rendered CRT MFD Screens (fully inside viewport!) ----------
+  const sysCv = document.createElement('canvas'); sysCv.width = 320; sysCv.height = 240;
+  const sysCtx = sysCv.getContext('2d');
+  const sysTex = new THREE.CanvasTexture(sysCv); sysTex.encoding = THREE.sRGBEncoding;
+  const sysMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.24), new THREE.MeshBasicMaterial({ map: sysTex }));
+  sysMesh.position.set(-0.52, -0.225, -0.72);
+  sysMesh.rotation.set(-0.10, 0.20, 0);
+  root.add(sysMesh);
+
+  const rdfCv = document.createElement('canvas'); rdfCv.width = 320; rdfCv.height = 240;
+  const rdfCtx = rdfCv.getContext('2d');
+  const rdfTex = new THREE.CanvasTexture(rdfCv); rdfTex.encoding = THREE.sRGBEncoding;
+  const rdfMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.24), new THREE.MeshBasicMaterial({ map: rdfTex }));
+  rdfMesh.position.set(0.52, -0.225, -0.72);
+  rdfMesh.rotation.set(-0.10, -0.20, 0);
+  root.add(rdfMesh);
+
+  for (const m of [sysMesh, rdfMesh]) {
+    const bez = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.27, 0.02), strutMat);
+    bez.position.copy(m.position); bez.position.z -= 0.012; bez.rotation.copy(m.rotation);
+    root.add(bez);
+  }
+
+  let mfdTick = 0;
+  function drawMFDs(tel, now) {
+    if (mfdTick++ % 3 !== 0) return;
+
+    const c = sysCtx;
+    c.fillStyle = tel.bus ? '#071112' : '#030405';
+    c.fillRect(0, 0, 320, 240);
+    c.strokeStyle = tel.warn ? '#ff5555' : (tel.bus ? '#3fa88c' : '#263438');
+    c.lineWidth = 4; c.strokeRect(4, 4, 312, 232);
+    if (!tel.bus) {
+      c.fillStyle = '#536c70'; c.font = 'bold 20px monospace'; c.textAlign = 'center';
+      c.fillText('NO BUS POWER', 160, 114);
+      c.font = '14px monospace'; c.fillText('FLIP [1:BUS] TO BOOT', 160, 144);
+    } else {
+      c.textAlign = 'left'; c.font = 'bold 15px monospace';
+      c.fillStyle = tel.warn ? '#ff6a6a' : '#72e3c1';
+      c.fillText('RV-04 · SYSTEMS', 16, 28);
+      c.fillStyle = '#9bb2b8'; c.font = '12px monospace';
+      c.fillText(`ACT ${tel.act}/5 · SPD ${Math.round(tel.speed)}`, 188, 28);
+      const rows = [
+        ['FUEL', tel.fuel, '#ffb469'],
+        ['O2  ', tel.o2,   '#63d8ff'],
+        ['HEAT', tel.heat, tel.heat > 75 ? '#ff5252' : '#ffd27a'],
+        ['HULL', tel.hull, tel.hull < 40 ? '#ff5252' : '#62f5c8'],
+        ['BATT', tel.batt, '#9ee6cf']
+      ];
+      rows.forEach(([lbl, val, col], idx) => {
+        const y = 62 + idx * 28;
+        c.fillStyle = '#b9cbd2'; c.font = 'bold 13px monospace'; c.fillText(lbl, 16, y);
+        c.fillStyle = '#142428'; c.fillRect(62, y - 12, 185, 14);
+        c.fillStyle = col; c.fillRect(62, y - 12, 185 * Math.max(0, Math.min(1, val / 100)), 14);
+        c.fillStyle = '#ecf4ff'; c.fillText(`${Math.round(val)}%`, 256, y);
+      });
+      c.fillStyle = tel.warnText ? '#ff6b6b' : '#75bfa8';
+      c.font = 'bold 13px monospace';
+      c.fillText(tel.warnText || (tel.gyroDrift ? 'GYRO DRIFT: TRIM MANUAL' : 'STATUS: NOMINAL'), 16, 214);
+    }
+    sysTex.needsUpdate = true;
+
+    const r = rdfCtx;
+    r.fillStyle = tel.bus && tel.com ? '#061016' : '#030405';
+    r.fillRect(0, 0, 320, 240);
+    r.strokeStyle = tel.bus && tel.com ? '#4a8cb8' : '#263438';
+    r.lineWidth = 4; r.strokeRect(4, 4, 312, 232);
+    if (!tel.bus || !tel.com) {
+      r.fillStyle = '#536d7c'; r.font = 'bold 19px monospace'; r.textAlign = 'center';
+      r.fillText(!tel.bus ? 'BUS OFFLINE' : 'COMMS OFFLINE', 160, 114);
+      r.font = '14px monospace'; r.fillText(!tel.bus ? 'FLIP [1:BUS]' : 'FLIP [4:COM] FOR RDF', 160, 144);
+    } else {
+      const cx = 132, cy = 122, rad = 84;
+      r.strokeStyle = 'rgba(99, 198, 255, 0.25)'; r.lineWidth = 1.5;
+      [0.35, 0.68, 1.0].forEach(k => { r.beginPath(); r.arc(cx, cy, rad * k, 0, Math.PI * 2); r.stroke(); });
+      r.beginPath(); r.moveTo(cx - rad, cy); r.lineTo(cx + rad, cy); r.moveTo(cx, cy - rad); r.lineTo(cx, cy + rad); r.stroke();
+      const sw = (now * 0.0022) % (Math.PI * 2);
+      r.strokeStyle = 'rgba(98, 245, 200, 0.58)'; r.lineWidth = 2;
+      r.beginPath(); r.moveTo(cx, cy); r.lineTo(cx + Math.cos(sw) * rad, cy + Math.sin(sw) * rad); r.stroke();
+
+      (tel.blips || []).forEach(b => {
+        const d = Math.min(1, Math.hypot(b.rx, b.rz) / 520);
+        const ang = Math.atan2(b.rz, b.rx);
+        const bx = cx + Math.cos(ang) * d * rad;
+        const by = cy + Math.sin(ang) * d * rad;
+        r.fillStyle = b.color || '#ffd27a';
+        r.beginPath(); r.arc(bx, by, b.big ? 5 : 3.5, 0, Math.PI * 2); r.fill();
+        if (b.tag) {
+          r.fillStyle = '#dceeff'; r.font = '10px monospace'; r.textAlign = 'left';
+          r.fillText(b.tag, bx + 6, by + 3);
+        }
+      });
+
+      r.textAlign = 'left'; r.fillStyle = '#8ad8ff'; r.font = 'bold 12px monospace';
+      r.fillText('SIG LOCK', 234, 40);
+      r.fillStyle = '#12222c'; r.fillRect(240, 52, 22, 134);
+      const sh = 134 * Math.max(0, Math.min(1, tel.signalAlign || 0));
+      r.fillStyle = tel.signalAlign > 0.78 ? '#62f5c8' : '#ffb469';
+      r.fillRect(240, 186 - sh, 22, sh);
+      r.fillStyle = '#ecf4ff'; r.font = 'bold 12px monospace';
+      r.fillText(`${Math.round((tel.signalAlign || 0) * 100)}%`, 236, 206);
+      r.fillStyle = '#89b4cf'; r.font = '10px monospace';
+      r.fillText('[G] CHART', 232, 222);
+    }
+    rdfTex.needsUpdate = true;
+  }
+
+  function update(dt, stateMap, pitchInput, yawInput, throttle, tel, now) {
+    Object.values(switches).forEach(s => {
+      const target = s.on ? -0.58 : 0.58;
+      s.pivot.rotation.x += (target - s.pivot.rotation.x) * Math.min(1, dt * 14);
+      s.ledMat.color.setHex(s.on ? s.def.color : 0x1a1e24);
+    });
+    stickPivot.rotation.x += (pitchInput * 0.28 - stickPivot.rotation.x) * Math.min(1, dt * 11);
+    stickPivot.rotation.z += (-yawInput * 0.30 - stickPivot.rotation.z) * Math.min(1, dt * 11);
+    thrPivot.rotation.x += (-throttle * 0.55 - thrPivot.rotation.x) * Math.min(1, dt * 10);
+
+    if (tel.blackout) {
+      cabinLight.color.setHex(0xb86a24); cabinLight.intensity = 0.32;
+      warnMat.color.setHex(0x663010);
+    } else if (tel.warn) {
+      const p = 0.45 + 0.55 * Math.sin(now * 0.011);
+      cabinLight.color.setHex(0xff3838); cabinLight.intensity = 0.35 + p * 0.85;
+      warnMat.color.setHex(p > 0.5 ? 0xff4444 : 0x3a0c0c);
+    } else if (tel.bus) {
+      cabinLight.color.setHex(0x7ca6bf); cabinLight.intensity = 0.42;
+      warnMat.color.setHex(0x224a44);
+    } else {
+      cabinLight.color.setHex(0x4a5560); cabinLight.intensity = 0.16;
+      warnMat.color.setHex(0x1a1c20);
+    }
+
+    drawMFDs(tel, now);
+  }
+
+  return { root, switches, clickables, update };
+}
+
+export function buildExteriorTug() {
+  const grp = new THREE.Group();
+  const hullMaps = makeHullMaps([142, 148, 154], 0.58);
+  const hull = new THREE.MeshStandardMaterial({ map: hullMaps.map, bumpMap: hullMaps.bumpMap, bumpScale: 0.08, roughness: 0.62, metalness: 0.55 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x252c33, roughness: 0.7, metalness: 0.6 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x4ca6cc, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.78 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 5.8), hull);
+  grp.add(body);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 2.1), hull);
+  cab.position.set(0, 0.45, -3.5);
+  grp.add(cab);
+  const win = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.75, 0.25), glass);
+  win.position.set(0, 0.65, -4.5);
+  grp.add(win);
+
+  for (const s of [-1, 1]) {
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.72, 4.2, 10), dark);
+    pod.rotation.x = Math.PI / 2; pod.position.set(s * 2.25, -0.1, 1.2);
+    grp.add(pod);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, 1.4), dark);
+    fin.position.set(s * 3.1, 0.45, 0.5);
+    grp.add(fin);
+  }
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.38, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xc8d2da, side: THREE.DoubleSide }));
+  dish.position.set(0, 1.65, -0.5); dish.rotation.x = Math.PI * 0.65;
+  grp.add(dish);
+
+  const plumes = [];
+  for (const s of [-1, 1]) {
+    const pg = new THREE.ConeGeometry(0.48, 3.2, 12, 1, true);
+    pg.translate(0, 1.6, 0); pg.rotateX(Math.PI / 2);
+    const pm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    pm.position.set(s * 2.25, -0.1, 3.3);
+    grp.add(pm); plumes.push(pm);
+  }
+  return { grp, plumes };
+}

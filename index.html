@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wrong Galaxy — Chapter I: The Dead Band</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Subtle impact / red damage edge vignette -->
+<div id="flash"></div>
+<div id="hurt-vignette"></div>
+
+<!-- Minimalist, atmospheric Title Screen over live photoreal Hoag's Object -->
+<div id="title-screen">
+  <div class="title-wrap">
+    <div class="eyebrow">Wrong Galaxy · Chapter I</div>
+    <h1>THE DEAD BAND</h1>
+    <p class="tagline">Six hundred million light-years from Earth, inside the outer ring of <b>Hoag's Object</b>, relay tug <b>RV-04</b> picks up a signal coming from the Empty Moat.</p>
+    <div class="title-btns">
+      <button id="enter-btn" class="primary">PRE-FLIGHT GUIDE &amp; LAUNCH</button>
+      <button id="preview-gal-btn">Explore Hoag's Object</button>
+      <button id="title-snd-btn">Audio: Off</button>
+    </div>
+    <div class="title-meta">
+      <span>Real 3D cockpit &amp; switches</span>
+      <span>6DOF free flight</span>
+      <span>Live RDF radio tuning</span>
+      <span>Zero waypoints</span>
+    </div>
+  </div>
+</div>
+
+<!-- Ultra-minimal top corner strip during flight (the 3D cockpit holds the real gauges!) -->
+<div id="top-bar" class="hidden">
+  <div id="act-pill">
+    <span id="act-label">ACT I · COLD START</span>
+    <span id="obj-line">Flip [1:BUS] → [2:COOL] → [3:DRV] → [4:COM]</span>
+  </div>
+  <div class="top-actions">
+    <button id="btn-guide" title="Open Pilot Field Guide (H)">Guide [H]</button>
+    <button id="btn-gal" title="Interactive Galaxy Chart (G)">Galaxy [G]</button>
+    <button id="btn-cam" title="Cockpit / Exterior Tug (C)">Exterior [C]</button>
+    <button id="btn-snd" title="Mute / Unmute Audio (M)">Audio</button>
+    <button id="btn-voice" class="on" title="Toggle Spoken Logs">Voice</button>
+    <button id="btn-menu" title="Title Screen">Menu</button>
+  </div>
+</div>
+
+<!-- Subtle hover tooltip for clickable 3D cockpit switches -->
+<div id="switch-tip" class="hidden"></div>
+
+<!-- Context interaction prompt (only appears near buoys/wrecks/probes or during leak/anomaly) -->
+<div id="ctx-prompt" class="hidden"></div>
+
+<!-- Serious, grounded terminal log / transcript bar (bottom edge, clear of sticks & MFDs) -->
+<div id="log-box" class="hidden">
+  <div id="log-meta"><span id="log-speaker">KAEL</span><span id="log-time"></span></div>
+  <div id="log-text"></div>
+</div>
+
+<!-- Interactive Galaxy Chart Overlay (solar-system-4d style!) -->
+<div id="gal-ui" class="hidden">
+  <div id="gal-card">
+    <div id="gal-eyebrow">INTERACTIVE GALAXY CHART</div>
+    <div id="gal-name">Hoag's Object</div>
+    <div id="gal-dist">~600 million ly · Ring Galaxy</div>
+    <div id="gal-fact">A dense golden sphere of old stars surrounded by a pitch-black 70,000-ly gulf — the Empty Moat — and a detached outer ring of young blue stars.</div>
+    <div id="gal-jumps">
+      <button data-g="overview">Full Ring</button>
+      <button data-g="core">Golden Core</button>
+      <button data-g="moat">Empty Moat</button>
+      <button data-g="bg">Hidden Ring</button>
+      <button data-g="buoy">Buoy-07</button>
+      <button data-g="anomaly">Anomaly</button>
+    </div>
+    <div class="gal-hint">Drag to orbit · Scroll to zoom deep · [G] or button to return to cockpit</div>
+  </div>
+  <button id="gal-close" class="primary">Return to Cockpit [G]</button>
+</div>
+
+<!-- Chapter 1 Ending Card (set under the unfamiliar counter-rotating sky of M64!) -->
+<div id="ch1-end" class="hidden">
+  <div class="title-wrap end-card">
+    <div class="eyebrow">End of Chapter I · Off-Chart</div>
+    <h1>COLD SILENCE</h1>
+    <p class="tagline"><i>"Log 041. Hoag's Object is gone from every bearing. Fuel at 24%. Radio dead — except one faint artificial beacon inside a galaxy that spins backwards. I am not alone out here. Heading toward it."</i></p>
+    <div class="title-meta" id="end-stats"></div>
+    <div class="title-btns" style="margin-top:14px">
+      <button id="end-replay" class="primary">Replay Chapter I</button>
+      <button id="end-gal">Inspect M64 Sky [G]</button>
+    </div>
+    <div class="title-meta" style="margin-top:10px;opacity:.62">Chapter II (Solitary Survival in M64) · Chapter III (First Contact with P2)</div>
+  </div>
+</div>
+
+<!-- In-world Pilot Pre-Flight Field Guide Sheet (shown before entering cockpit & anytime via [H]) -->
+<div id="guide-modal" class="hidden">
+  <div class="guide-sheet">
+    <div class="guide-head">
+      <div>
+        <div class="eyebrow" style="margin-bottom:2px">RV-04 · Pilot Operations Sheet</div>
+        <h2>PRE-FLIGHT BRIEFING &amp; TRIAL CHECKLIST</h2>
+      </div>
+      <div class="guide-stamp">REV 04-B</div>
+    </div>
+
+    <div class="guide-grid">
+      <section class="guide-sec">
+        <h3>1 · WHERE TO START (COLD START)</h3>
+        <p class="g-note">Click the physical 3D switches on the center console or press keys <b>1–5</b>:</p>
+        <ul>
+          <li><b>[1] BUS</b> — Main Power Bus (boots both CRT displays)</li>
+          <li><b>[2] COOL</b> — Coolant Pump (keeps reactor <b>HEAT</b> safe)</li>
+          <li><b>[3] DRV</b> — Main Drive (unlocks throttle &amp; engines)</li>
+          <li><b>[4] COM</b> — Radio / RDF Dish (powers radar &amp; signal tone)</li>
+          <li><b>[5] LGT</b> — Hull Floodlights (optional · drains <b>BATT</b>)</li>
+        </ul>
+      </section>
+
+      <section class="guide-sec">
+        <h3>2 · FLYING THE TUG (6DOF)</h3>
+        <ul>
+          <li><b>W / S</b> — Push / pull throttle lever (left foreground)</li>
+          <li><b>A / D</b> — Yaw left / right · <b>↑ / ↓</b> — Pitch nose</li>
+          <li><b>Q / E</b> — Roll · <b>Mouse drag</b> — Fine manual steer</li>
+          <li><b>Shift</b> — Heavy burn (uses more <b>FUEL</b> &amp; builds heat)</li>
+          <li><b>Space</b> — Retro-brake (kills drift &amp; inertia)</li>
+          <li><b>C</b> — Toggle 3D Cockpit / Exterior Tug camera</li>
+        </ul>
+      </section>
+
+      <section class="guide-sec">
+        <h3>3 · EXPLORING WITHOUT WAYPOINTS</h3>
+        <ul>
+          <li><b>Right CRT (RDF)</b> shows contacts relative to your nose:<br><b>B07</b> Buoy-07 · <b>WRK</b> Wreck · <b>ICE</b> Dust · <b>P12</b> Probe · <b>ANM</b> Anomaly</li>
+          <li><b>Listen by ear:</b> Static clears into a pulsing tone as <b>SIG LOCK</b> approaches <b>100%</b>.</li>
+          <li><b>F</b> — Download black-box logs when close to any beacon.</li>
+          <li><b>G</b> — Open the interactive <b>Galaxy Chart</b> to zoom &amp; study.</li>
+        </ul>
+      </section>
+
+      <section class="guide-sec">
+        <h3>4 · EMERGENCIES &amp; REPAIRS</h3>
+        <ul>
+          <li><b>Coolant Leak / Red Strobe:</b> Steering drifts left &amp; <b>HEAT</b> climbs. Press <b>R</b> or flip <b>[6] SHNT</b> to bypass &amp; seal.</li>
+          <li><b>Gravitational Anomaly:</b> Ship gets pulled inward. Fight thrust and press <b>F</b> or <b>[6] SHNT</b> to fire the Emergency Shunt.</li>
+          <li><b>M</b> — Mute/unmute all audio · <b>Voice</b> — Toggle spoken logs · <b>H</b> — Reopen this guide anytime.</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="guide-foot">
+      <div class="g-tip">Inside Act I, a live <b>Pre-Flight Trial</b> checklist tracks your first button presses automatically.</div>
+      <div class="guide-btns">
+        <button id="guide-back">Back</button>
+        <button id="guide-launch" class="primary">BEGIN TRIAL &amp; ENTER COCKPIT</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Compact live Pre-Flight Trial checklist (auto-completes during Act I!) -->
+<div id="trial-box" class="hidden">
+  <div class="trial-title">PRE-FLIGHT TRIAL</div>
+  <div id="t-bus">○ [1] BUS · Power up cockpit</div>
+  <div id="t-cool">○ [2] COOL · Start coolant</div>
+  <div id="t-drv">○ [3] DRV · Engage drive</div>
+  <div id="t-com">○ [4] COM · Enable RDF radar</div>
+  <div id="t-thr">○ [W] Throttle forward</div>
+  <div id="t-buoy">○ [F] Download Buoy-07 log</div>
+</div>
+
+<!-- Subtle controls footer during first moments -->
+<div id="ctrl-hint" class="hidden">
+  <b>W/S</b> Throttle · <b>A/D</b> Yaw · <b>↑/↓</b> Pitch · <b>Q/E</b> Roll · <b>Shift</b> Burn · <b>Space</b> Brake · <b>1–6</b> Switches · <b>F</b> Interact · <b>R</b> Patch · <b>G</b> Galaxy · <b>C</b> Cam · <b>H</b> Guide
+</div>
+
+<script src="three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
