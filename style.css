@@ -232,6 +232,12 @@ h1 {
   color: #d9beff; font-size: 13px; line-height: 1.45; letter-spacing: 0.04em;
 }
 button:disabled { opacity: 0.36; cursor: not-allowed; filter: grayscale(0.7); transform: none !important; }
+button.confirm-teal {
+  background: linear-gradient(135deg, #2ee6b8, #63d8ff);
+  color: #031518; font-weight: 800; border-color: transparent;
+  box-shadow: 0 0 22px rgba(98, 245, 200, 0.42);
+  padding: 9px 18px;
+}
 .dec-btns { display: flex; gap: 10px; margin-bottom: 4px; }
 .dec-garble.locked { background: rgba(8, 30, 26, 0.88); border-color: #62f5c8; color: #9effdf; }
 .dec-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 12px; }

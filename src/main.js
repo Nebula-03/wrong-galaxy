@@ -464,6 +464,10 @@ window.addEventListener('keydown', e => {
     document.getElementById('btn-cam').textContent = camView === 'cockpit' ? 'Exterior [C]' : 'Cockpit [C]';
   }
   if (k === 'm') { audio.toggle(); syncAudioUi(); }
+  if (k === 'escape' && decOpen) {
+    if (decClarity >= 0.99 && !decLock.disabled) decLock.click();
+    else closeDecoderOnly();
+  }
   if (k === 't' && mode === 'play') triggerSOS();
   if (k === 'h' && mode === 'play') {
     if (guideModal.classList.contains('hidden')) openGuide(true);
@@ -579,7 +583,7 @@ function openDecoder() {
   decText.classList.remove('locked');
   decLock.disabled = true;
   decLock.className = '';
-  decLock.textContent = 'Locked (Clean Voice First)';
+  decLock.textContent = 'Msg Received (Decode First)';
   decBoost.disabled = false;
   decBoost.textContent = `▶ FILTER & REPLAY VOICE (0 / ${decTargetSteps})`;
   decModal.classList.remove('hidden');
@@ -607,8 +611,8 @@ function playDecoderStage(step) {
     decHint.innerHTML = 'Voice crystal clear! Click <b>Lock &amp; Reply</b> to continue into the storm!';
     decBoost.textContent = '↻ Replay Clear Voice';
     decLock.disabled = false;
-    decLock.className = 'primary';
-    decLock.textContent = 'Lock & Reply →';
+    decLock.className = 'confirm-teal';
+    decLock.textContent = '✓ Msg Received · Continue →';
     audio.sosPing();
     audio.playRadioBurst(0.95, 1.4);
     audio.speak('P2', "Hold position! Violent space storm 200 meters ahead along this vector. Keep moving right through it — I'm waiting on the planet below!", 'calm');
@@ -620,6 +624,22 @@ decBoost.addEventListener('click', () => {
     ? `▶ FILTER & REPLAY VOICE (${decStep} / ${decTargetSteps})`
     : '↻ Replay Clear Voice';
   playDecoderStage(decStep);
+});
+function closeDecoderOnly() {
+  decOpen = false;
+  decModal.classList.add('hidden');
+  audio.stopSpeech();
+  if (!p2Decoded) {
+    showBanner('RADIO PAUSED · Press [T] anytime to resume decoding', 'far', 2.4);
+  }
+}
+document.getElementById('dec-close').addEventListener('click', () => {
+  if (decClarity >= 0.99 && !decLock.disabled) decLock.click();
+  else closeDecoderOnly();
+});
+document.getElementById('dec-dismiss').addEventListener('click', () => {
+  if (decClarity >= 0.99 && !decLock.disabled) decLock.click();
+  else closeDecoderOnly();
 });
 decLock.addEventListener('click', () => {
   if (decLock.disabled) return;

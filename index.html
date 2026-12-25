@@ -102,7 +102,10 @@
         <div class="eyebrow" style="margin-bottom:2px">RV-04 · Deep-Space Radio Filter</div>
         <h2>INCOMING ALIEN VOICE · P2</h2>
       </div>
-      <div class="guide-stamp" id="dec-status">DISTORTED · 25%</div>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+        <div class="guide-stamp" id="dec-status">DISTORTED · 25%</div>
+        <button id="dec-close" title="Close Radio (Esc)" style="padding:3px 8px;font-size:11px">✕</button>
+      </div>
     </div>
     <canvas id="dec-wave" width="600" height="110"></canvas>
     <div id="dec-text" class="dec-garble">…kzz… Hold… …storm… 200… …planet…</div>
@@ -111,7 +114,10 @@
     </div>
     <div class="guide-foot" style="margin-top:12px">
       <div class="g-tip" id="dec-hint">Click <b>Filter &amp; Replay Voice</b> to clean up P2's distorted radio signal (2–3 tries).</div>
-      <button id="dec-lock" disabled>Locked (Clean Voice First)</button>
+      <div style="display:flex;gap:8px">
+        <button id="dec-dismiss">Close</button>
+        <button id="dec-lock" disabled>Msg Received (Decode First)</button>
+      </div>
     </div>
   </div>
 </div>
