@@ -1,4 +1,4 @@
-# Wrong Galaxy — Chapter I: *The Dead Band* (Playable Vertical Slice)
+# Wrong Galaxy — Chapters I & II (Playable Build)
 
 A grounded, solitary deep-space survival mystery set inside **Hoag's Object (~600 million ly from Earth)**. Built with modular ES modules and bundled Three.js r128—runs completely offline with zero build step.
 
@@ -16,11 +16,20 @@ A grounded, solitary deep-space survival mystery set inside **Hoag's Object (~60
 - **No Waypoints / No Glowing Rings:** True 6DOF-style free flight with drift, manual RDF radio static→harmonic tuning, salvageable logs (`Buoy-07`, `Freighter Wreck`, `Probe-12`), and coolant leak & gyro drift emergencies.
 - **Chapter I Arc (5 Acts):** Cold Start → Into the Empty Moat → Systems Failure → The Horizon Tear (Nebula, Meteor Shower & Storm) → Cold Silence (first contact with **P2** under the counter-rotating sky of **M64 · The Evil Eye**, setting up **Chapter II** together).
 
+## What's Inside Chapter II: *Two Skies*
+*(Locked until you clear Chapter I — survives the storm and lands on Muque's planet under M64, setting `localStorage.wg_ch1_cleared`.)*
+- **Act I — Outpost & Violet Vial:** Wakes after Chapter I's blackout with a slow feathered blink inside **Muque's** dim listening outpost looking out at your smoking wrecked `RV-04` and **M64 (*The Evil Eye*)**. Drink the glowing **violet vial** (`[F]` / click) to recover and follow her outside.
+- **Act II — Muque's Big Ship (`MQ-01`) & 180° Bridge Tour:** Dramatic **3D front exterior reveal** (orbit & zoom around `MQ-01` dwarfing `RV-04`), then board the spacious **180° look-around bridge** (drag, `A/D` / `←/→`, or `◀ Left · Center · Right ▶`) for a 5-station guided tour: **`[1] REACTOR`**, **`[2] SHIELDS`**, **`[3] HELM`** (live artificial-horizon CRT + animated yoke), **`[4] STAR MAP`**, and **`[5] DEEP ARRAY`**.
+- **Act III — Twin Signals & Decision:** Side-by-side **`Buoy-07` vs. `M64`** prime-number signal comparator showing the **580M ly** gap from Hoag's Object and matching both waveforms (`2 · 3 · 5 · 7 · 11`) toward an unnamed distant galaxy — followed by Kael and Muque's mission decision.
+- **Act IV — 5-Level Co-Pilot Flight Trials:** Guided practice flights inside `MQ-01` (`1 Lift-Off & Burn`, `2 Yaw & Pitch Trim` with center `⊕` crosshair & key hints, `3 Retro-Brake Stop`, `4 Debris Slalom`, `5 Shear Vector Lock`).
+- **5-Hit Asteroid Limit, Crash & Live 3-Step Repair:** Crossing **5 hits** in Level 4 triggers a crash where **3D Muque walks over**, checks if Kael is alright, and performs **3 animated `3.2 s` repairs** on the live 3D bridge (welding sparks + fading cracks, cyan shield dome pulse, core vent/reboot) before resuming right where Kael left off.
+- **Dramatic Procedural Score:** Loud, clear Web Audio soundtrack (`Dm7 → B♭maj7 → Gm → A` organ/synth chords, driving arpeggio, heartbeat war-drum pulse, soaring bell melody, compressor, gentle voice ducking) plus distinct **Muque** (female) and **Kael** (husky male) voices.
+
 ## Controls
 - **Flight:** `W/S` Throttle · `A/D` & `←/→` Yaw / Dodge · `↑/↓` Pitch · `Q/E` Roll · `Shift` Burn · `Space` Retro-brake · Mouse drag to steer/orbit.
 - **Cockpit:** **Click 3D switches** directly on the dashboard or press **`1–6`** (`BUS`, `COOL`, `DRV`, `COM`, `LGT`, `SHNT`); click the **3D `T:SOS` button** or press **`T`**.
-- **Actions:** `F` Download Log / Emergency Shunt · `R` Bypass Coolant Leak · `T` SOS Radio (P2) · `G` Interactive Galaxy Chart · `C` Cockpit / Exterior Tug view · `H` Pilot Guide · `Esc` Close modal · `M` Mute Audio.
+- **Actions:** `F` Download Log / Interact / Drink Vial · `R` Bypass Coolant Leak / Vent Heat · `T` SOS Radio (Muque) · `G` Interactive Galaxy Chart · `C` Cockpit / Exterior Tug view · `H` Pilot Guide · `Esc` Close modal · `M` Mute Audio / Music.
 
 ## Run It
-Serve `c:\solar-game\wrong-galaxy` (`python -m http.server 8770`) and open http://127.0.0.1:8770/index.html.
+Serve `c:\solar-game\wrong-galaxy` (`python -m http.server 8770`) and open http://127.0.0.1:8770/index.html (Chapter II unlocks automatically after clearing Chapter I, or via `chapter2.html`).
 Live build: https://nebula-03.github.io/wrong-galaxy/
