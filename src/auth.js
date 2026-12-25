@@ -26,18 +26,106 @@ async function ensureFirebase() {
   return fb;
 }
 
-function setLocalName(name) {
-  try {
-    if (name && name.trim()) localStorage.setItem('wg_player_name', name.trim());
-    else localStorage.removeItem('wg_player_name');
-  } catch (_) {}
+const WG_NAME_KEY_DB = 'wg_auth_crypto';
+const WG_NAME_KEY_STORE = 'keys';
+const WG_NAME_KEY_ID = 'player_name_aes_gcm';
+
+function openCryptoDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(WG_NAME_KEY_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(WG_NAME_KEY_STORE)) {
+        db.createObjectStore(WG_NAME_KEY_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
 }
-export function getPlayerName() {
+
+async function getOrCreateNameKey() {
+  const db = await openCryptoDb();
+  const existing = await new Promise((resolve, reject) => {
+    const tx = db.transaction(WG_NAME_KEY_STORE, 'readonly');
+    const store = tx.objectStore(WG_NAME_KEY_STORE);
+    const req = store.get(WG_NAME_KEY_ID);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+  if (existing) return existing;
+
+  const key = await crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(WG_NAME_KEY_STORE, 'readwrite');
+    const store = tx.objectStore(WG_NAME_KEY_STORE);
+    const req = store.put(key, WG_NAME_KEY_ID);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+  return key;
+}
+
+function bytesToB64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function encryptName(plainText) {
+  const key = await getOrCreateNameKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const enc = new TextEncoder().encode(plainText);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc);
+  return JSON.stringify({
+    v: 1,
+    iv: bytesToB64(iv),
+    ct: bytesToB64(new Uint8Array(ct))
+  });
+}
+
+async function decryptName(payload) {
+  const parsed = JSON.parse(payload);
+  if (!parsed || parsed.v !== 1 || !parsed.iv || !parsed.ct) return '';
+  const key = await getOrCreateNameKey();
+  const iv = b64ToBytes(parsed.iv);
+  const ct = b64ToBytes(parsed.ct);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  return new TextDecoder().decode(pt);
+}
+
+async function setLocalName(name) {
+  try {
+    if (name && name.trim()) {
+      const enc = await encryptName(name.trim());
+      localStorage.setItem('wg_player_name', enc);
+    } else {
+      localStorage.removeItem('wg_player_name');
+    }
+  } catch (_) {
+    try { localStorage.removeItem('wg_player_name'); } catch (_) {}
+  }
+}
+export async function getPlayerName() {
   const live = cloudProfile?.username || currentUser?.displayName || '';
   if (live && live.trim()) return live.trim();
   try {
     const saved = localStorage.getItem('wg_player_name');
-    if (saved && saved.trim()) return saved.trim();
+    if (saved && saved.trim()) {
+      const dec = await decryptName(saved);
+      if (dec && dec.trim()) return dec.trim();
+    }
   } catch (_) {}
   return 'Kael';
 }
@@ -88,7 +176,7 @@ async function syncUserDoc(user, extraUsername = '') {
   const ch2 = Boolean(data?.completed?.ch2 || data?.maxChapter >= 3 || localCh2);
   const maxChapter = ch2 ? 3 : (ch1 ? 2 : 1);
   const username = data?.username || extraUsername || user.displayName || (user.email ? user.email.split('@')[0] : 'Kael');
-  setLocalName(username);
+  await setLocalName(username);
 
   if (ch1) setLocalCh1(true);
   if (ch2) setLocalCh2(true);
