@@ -91,7 +91,7 @@ spaceScene.add(amb, sunDir, rimDir);
 const STORM_CENTER = new THREE.Vector3(0, 150, -2195);
 const STORM_ENTRY_RADIUS = 200; // entering triggers at exactly 2000 m from start!
 const GALAXY_CALM_DIST = 50; // 0 -> 50 m inside Hoag: slow & calm clouds/asteroids/objects
-const GALAXY_STORM_STRONG = 100; // 50 -> 100 m: gentle storm -> 100 m+: heavy spinning storm -> crash!
+const GALAXY_STORM_STRONG = 250; // 50 -> 250 m (200 m!): slow storm to steer <-/-> -> 250 m+: strong spinning storm -> crash!
 const hoagBackdrop = buildRealHoagObject(34000);
 hoagBackdrop.grp.scale.setScalar(28);
 hoagBackdrop.grp.position.set(0, 150, -2250);

@@ -418,58 +418,64 @@ export class DeadBandAudio {
     o.connect(lp); lp.connect(g); g.connect(this.master); o.start(now); o.stop(now + 2.6);
   }
 
-  // Dramatic swelling space score played as Kael's eyes close into the Chapter I ending!
+  // Soft, sad, dramatic space score played as Kael's eyes close into the Chapter I ending!
   playEndingMusic() {
     this.stopEndingMusic();
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx, now = ctx.currentTime;
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(0.0001, now);
-    bus.gain.linearRampToValueAtTime(0.28, now + 3.2);
+    bus.gain.linearRampToValueAtTime(0.24, now + 4.0);
     bus.connect(this.reverb || this.master);
     bus.connect(this.master);
     const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, now);
-    lp.frequency.exponentialRampToValueAtTime(1450, now + 7.5);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(260, now);
+    lp.frequency.exponentialRampToValueAtTime(640, now + 9.0);
+    lp.frequency.exponentialRampToValueAtTime(340, now + 20.0);
     lp.connect(bus);
     this._endNodes = [bus];
     this._endTimers = [];
 
-    // Lush cinematic chords: Dm9 -> Bbmaj7 -> C6 -> Am7 (slow dramatic swell!)
+    // Slow, aching, sad space chord progression: Am9 -> Fmaj7 -> Dm9 -> Em7 -> Am (long breathing swells)
     const chords = [
-      { t: 0.0, dur: 4.8, notes: [73.42, 146.83, 220.00, 261.63, 329.63] },
-      { t: 4.4, dur: 4.8, notes: [58.27, 116.54, 174.61, 220.00, 293.66] },
-      { t: 8.8, dur: 4.8, notes: [65.41, 130.81, 196.00, 261.63, 329.63] },
-      { t: 13.2, dur: 7.5, notes: [55.00, 110.00, 164.81, 220.00, 261.63] }
+      { t: 0.0,  dur: 5.8, notes: [55.00, 110.00, 164.81, 196.00, 246.94] },
+      { t: 4.8,  dur: 5.8, notes: [43.65, 130.81, 164.81, 220.00, 261.63] },
+      { t: 9.6,  dur: 5.6, notes: [73.42, 110.00, 174.61, 220.00, 261.63] },
+      { t: 14.4, dur: 5.2, notes: [41.20, 123.47, 164.81, 196.00, 246.94] },
+      { t: 18.8, dur: 8.5, notes: [55.00, 110.00, 164.81, 220.00] }
     ];
     for (const ch of chords) {
       for (let i = 0; i < ch.notes.length; i++) {
         const osc = ctx.createOscillator(), g = ctx.createGain();
-        osc.type = i < 2 ? 'sawtooth' : 'triangle';
+        // Pure soft sine bass + gentle warm triangle strings (zero harsh buzz!)
+        osc.type = i === 0 ? 'sine' : 'triangle';
         osc.frequency.setValueAtTime(ch.notes[i], now + ch.t);
-        osc.detune.setValueAtTime((i % 2 === 0 ? -5 : 5), now + ch.t);
-        const peak = i < 2 ? 0.055 : 0.042;
+        osc.detune.setValueAtTime((i % 2 === 0 ? -4 : 4), now + ch.t);
+        const peak = i === 0 ? 0.075 : 0.028;
         g.gain.setValueAtTime(0.0001, now + ch.t);
-        g.gain.linearRampToValueAtTime(peak, now + ch.t + 1.5);
+        g.gain.linearRampToValueAtTime(peak, now + ch.t + 2.2);
         g.gain.exponentialRampToValueAtTime(0.0001, now + ch.t + ch.dur);
         osc.connect(g); g.connect(lp);
-        osc.start(now + ch.t); osc.stop(now + ch.t + ch.dur + 0.1);
+        osc.start(now + ch.t); osc.stop(now + ch.t + ch.dur + 0.15);
         this._endNodes.push(osc);
       }
     }
-    // Delicate echoing high star-bell melody notes over the swell
-    const bells = [
-      [1.2, 587.33], [2.8, 659.25], [5.4, 523.25], [7.2, 587.33],
-      [10.0, 659.25], [12.0, 783.99], [14.6, 659.25], [16.8, 523.25]
+
+    // Soft distant sad felt-piano / echoing star notes drifting slowly as eyes close
+    const notes = [
+      [1.4, 523.25], [3.6, 493.88], [6.0, 440.00], [8.8, 392.00],
+      [11.2, 440.00], [13.8, 523.25], [16.4, 493.88], [19.4, 440.00], [22.2, 329.63]
     ];
-    for (const [offset, freq] of bells) {
+    for (const [offset, freq] of notes) {
       const o = ctx.createOscillator(), g = ctx.createGain();
+      const nlp = ctx.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 980;
       o.type = 'sine'; o.frequency.value = freq;
       g.gain.setValueAtTime(0.0001, now + offset);
-      g.gain.linearRampToValueAtTime(0.052, now + offset + 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 2.8);
-      o.connect(g); g.connect(this.reverb || this.master);
-      o.start(now + offset); o.stop(now + offset + 2.9);
+      g.gain.linearRampToValueAtTime(0.036, now + offset + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 4.2);
+      o.connect(nlp); nlp.connect(g); g.connect(this.reverb || this.master);
+      o.start(now + offset); o.stop(now + offset + 4.4);
       this._endNodes.push(o);
     }
   }
