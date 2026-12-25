@@ -159,6 +159,38 @@ export class DeadBandAudio {
   }
 
   // Strange echoing alien shimmer for P2 (distorted when scrambled, warm & eerie when decoded!)
+  // Continuous gritty distorted radio bed while decoding P2's voice!
+  playRadioBurst(clarity = 0.25, duration = 2.6) {
+    if (!this.enabled || !this.ctx || !this.noiseBuf) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(650 + clarity * 1400, now);
+    bp.Q.value = 1.4 + clarity * 1.8;
+    const ng = ctx.createGain();
+    const vol = Math.max(0.012, (1 - clarity) * 0.22);
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(vol, now + 0.08);
+    ng.gain.setValueAtTime(vol * 0.85, now + duration - 0.25);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    src.connect(bp); bp.connect(ng); ng.connect(this.master);
+    src.start(now); src.stop(now + duration + 0.05);
+
+    // Subtle alien harmonic crackle pops when still distorted
+    if (clarity < 0.9) {
+      const pops = Math.max(1, Math.round((1 - clarity) * 5));
+      for (let i = 0; i < pops; i++) {
+        const pt = now + 0.15 + Math.random() * (duration - 0.4);
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = 'square'; o.frequency.value = 280 + Math.random() * 980;
+        og.gain.setValueAtTime(0.025 * (1 - clarity), pt);
+        og.gain.exponentialRampToValueAtTime(0.0001, pt + 0.055);
+        o.connect(og); og.connect(this.master);
+        o.start(pt); o.stop(pt + 0.06);
+      }
+    }
+  }
+
   p2AlienTone(garbled = false) {
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx, now = ctx.currentTime;

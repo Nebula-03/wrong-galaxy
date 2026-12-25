@@ -32,10 +32,7 @@ const decWaveCtx = decWave.getContext('2d');
 const decText = document.getElementById('dec-text');
 const decStatus = document.getElementById('dec-status');
 const decHint = document.getElementById('dec-hint');
-const decFreq = document.getElementById('dec-freq');
-const decPhase = document.getElementById('dec-phase');
-const decFVal = document.getElementById('dec-f-val');
-const decPVal = document.getElementById('dec-p-val');
+const decBoost = document.getElementById('dec-boost');
 const decLock = document.getElementById('dec-lock');
 const logBox = document.getElementById('log-box');
 const logSpeaker = document.getElementById('log-speaker');
@@ -205,7 +202,7 @@ let buoyRead = false, wreckRead = false, probeRead = false, logsFound = 0, usedT
 let guideFromFlight = false;
 let p2Contacted = false, p2Decoded = false, sosAttempts = 0, sosTargetTries = 3, sosBeepCd = 0;
 let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
-let decTargetF = 610, decTargetP = 32, decOpen = false, decClarity = 0;
+let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
 let stormActive = false, stormStartDist = 0, stormLevel = 0, stormTravelled = 0, stormBoltCd = 0, crashedToP2 = false;
 let lastObjDist = 9999;
 // Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
@@ -545,45 +542,56 @@ function triggerSOS() {
 }
 function openDecoder() {
   decOpen = true;
-  decTargetF = 240 + Math.floor(Math.random() * 520);
-  decTargetP = 18 + Math.floor(Math.random() * 64);
-  decFreq.value = 120 + Math.floor(Math.random() * 140);
-  decPhase.value = 82;
-  decStatus.textContent = 'SCRAMBLED';
-  decLock.disabled = true;
+  decStep = 0;
+  decTargetSteps = 2 + Math.floor(Math.random() * 2); // 2 or 3 clicks to fully clean P2's voice!
+  decClarity = 0.25;
   decText.classList.remove('locked');
+  decLock.disabled = true;
+  decLock.className = '';
+  decLock.textContent = 'Locked (Clean Voice First)';
+  decBoost.disabled = false;
+  decBoost.textContent = `▶ FILTER & REPLAY VOICE (0 / ${decTargetSteps})`;
   decModal.classList.remove('hidden');
-  updateDecoderUi();
-  audio.speak('P2', 'kzzzt… holl— st-storm… 200… kzz…', 'garbled');
+  playDecoderStage(0);
 }
-function updateDecoderUi() {
-  const f = Number(decFreq.value), p = Number(decPhase.value);
-  decFVal.textContent = f; decPVal.textContent = p;
-  const df = Math.abs(f - decTargetF) / 400;
-  const dp = Math.abs(p - decTargetP) / 60;
-  decClarity = Math.max(0, Math.min(1, 1 - Math.hypot(df * 1.4, dp * 1.1)));
-  const clearMsg = "HOLD POSITION! Violent space storm 200 m ahead along this vector. Keep moving right through it — I'm waiting on the planet below!";
-  const glyphs = '▚▀█▟▓▒░#?';
-  if (decClarity >= 0.88) {
-    decStatus.textContent = 'LOCKED · 100%';
-    decText.textContent = clearMsg;
-    decText.classList.add('locked');
-    decHint.innerHTML = 'Signal crystal clear! Click <b>Lock &amp; Reply</b> to transmit back.';
-    decLock.disabled = false;
+function playDecoderStage(step) {
+  const pct = Math.min(1, 0.25 + (step / decTargetSteps) * 0.75);
+  decClarity = pct;
+  if (step === 0) {
+    decStatus.textContent = 'DISTORTED · 25%';
+    decText.textContent = "…kzz— Hold… …violent… kzzzt… storm… 200… kzz…";
+    decHint.innerHTML = 'Heavy static! Click <b>Filter &amp; Replay Voice</b> to clean up the alien transmission.';
+    audio.playRadioBurst(0.22, 3.0);
+    audio.speak('P2', 'kzz... hold... violent... storm... two hundred... kzz', 'garbled');
+  } else if (step < decTargetSteps) {
+    decStatus.textContent = `FILTERING · ${Math.round(pct * 100)}%`;
+    decText.textContent = "Hold position… violent space storm… 200 meters ahead… follow radar… planet below…";
+    decHint.innerHTML = 'Almost clear! Hit <b>Filter &amp; Replay Voice</b> once more to isolate P2 clearly.';
+    audio.playRadioBurst(0.62, 3.2);
+    audio.speak('P2', 'Hold position... violent space storm... 200 meters ahead... follow radar to my planet...', 'garbled');
   } else {
-    decStatus.textContent = `CLARITY ${Math.round(decClarity * 100)}%`;
-    decText.classList.remove('locked');
-    decLock.disabled = true;
-    let out = '';
-    for (let i = 0; i < clearMsg.length; i++) {
-      out += (Math.sin(i * 12.7 + f) * 0.5 + 0.5) < decClarity ? clearMsg[i] : glyphs[(i * 7 + f + p) % glyphs.length];
-    }
-    decText.textContent = out;
+    decStatus.textContent = 'LOCKED · 100%';
+    decText.textContent = "HOLD POSITION! Violent space storm 200 m ahead along this vector. Keep moving right through it — I'm waiting on the planet below!";
+    decText.classList.add('locked');
+    decHint.innerHTML = 'Voice crystal clear! Click <b>Lock &amp; Reply</b> to continue into the storm!';
+    decBoost.textContent = '↻ Replay Clear Voice';
+    decLock.disabled = false;
+    decLock.className = 'primary';
+    decLock.textContent = 'Lock & Reply →';
+    audio.sosPing();
+    audio.playRadioBurst(0.95, 1.4);
+    audio.speak('P2', "Hold position! Violent space storm 200 meters ahead along this vector. Keep moving right through it — I'm waiting on the planet below!", 'calm');
   }
 }
-decFreq.addEventListener('input', updateDecoderUi);
-decPhase.addEventListener('input', updateDecoderUi);
+decBoost.addEventListener('click', () => {
+  if (decStep < decTargetSteps) decStep++;
+  decBoost.textContent = decStep < decTargetSteps
+    ? `▶ FILTER & REPLAY VOICE (${decStep} / ${decTargetSteps})`
+    : '↻ Replay Clear Voice';
+  playDecoderStage(decStep);
+});
 decLock.addEventListener('click', () => {
+  if (decLock.disabled) return;
   decOpen = false; p2Decoded = true; p2Contacted = true;
   decModal.classList.add('hidden');
   stormStartDist = shipPos.length();
@@ -591,9 +599,9 @@ decLock.addEventListener('click', () => {
   const obj = getActiveObjective();
   const nav = getRelativeTurn(obj.pos);
   lastObjDist = nav.dist;
-  showBanner('✓ P2 DECODED · STORM IN 200 m ALONG VECTOR', 'done', 3.4);
-  log('P2', "Wait— you actually decoded my language? Okay, listen up! Violent storm hits 200 meters past your current position. Follow your radar vector straight to my planet!", 7.8, true, 'calm');
-  log('KAEL', "Wait… a space storm?! Ha-ha great, just what my little rusty tug needed! Okay, follow the radar… don't mess this up.", 6.2, false, 'scared');
+  showBanner('✓ P2 DECODED · FLY 200 m TO HIT THE STORM', 'done', 3.6);
+  log('P2', "Good, you read me clear! Push straight ahead on your radar vector — storm hits in 200 meters. Brace your hull!", 7.2, true, 'calm');
+  log('KAEL', "A space storm?! Ha-ha awesome… totally fine… pushing forward now!", 5.6, false, 'scared');
 });
 
 function deliverP2Reply() {
@@ -900,7 +908,14 @@ function loop(now) {
 
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
     if (act !== 5 && sw.bus && sw.cool && sw.drv && sw.com) {
-      objLine.textContent = `Target: ${activeObj.name} · ${activeNav.dist} m · ${activeNav.cue} · [T] SOS Radio`;
+      if (p2Decoded && !stormActive) {
+        const rem = Math.max(0, Math.round(200 - stormTravelled));
+        objLine.textContent = `Fly forward! Space Storm in ${rem} m · ${activeObj.name} (${activeNav.dist} m)`;
+      } else if (stormActive) {
+        objLine.textContent = `SPACE STORM · ${Math.max(0, Math.round(410 - stormTravelled))} m to planet impact!`;
+      } else {
+        objLine.textContent = `Target: ${activeObj.name} · ${activeNav.dist} m · ${activeNav.cue} · [T] SOS Radio`;
+      }
     }
 
     // Diegetic windshield HUD target bracket (on-screen lock OR off-screen edge chevron!)
