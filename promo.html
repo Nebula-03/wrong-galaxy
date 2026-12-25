@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wrong Galaxy — Promo Trailer Reel (Real Engine Capture)</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #02040a; color: #e8f0f7;
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  }
+  #out {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; background: #000; display: block;
+  }
+  #gl { display: none; }
+  #hud {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; z-index: 10;
+    padding: 8px 14px; border-radius: 10px;
+    background: rgba(8, 12, 22, 0.86); border: 1px solid rgba(199, 158, 255, 0.42);
+    backdrop-filter: blur(8px);
+  }
+  button {
+    font: 700 11.5px ui-monospace, monospace; padding: 7px 14px; border-radius: 6px;
+    background: rgba(18, 28, 42, 0.92); border: 1px solid rgba(145,185,210,0.34);
+    color: #e8f0f7; cursor: pointer; letter-spacing: 0.06em; white-space: nowrap;
+  }
+  button:hover { border-color: #62f5c8; }
+  button.primary { background: #e2a45e; color: #120b04; border-color: transparent; }
+  button.rec { background: #c93b3b; color: #fff; border-color: transparent; }
+  #status { font-size: 11px; color: #b7cae0; min-width: 140px; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="gl" width="1280" height="720"></canvas>
+<canvas id="out" width="1280" height="720"></canvas>
+
+<div id="hud">
+  <button id="btn-play" class="primary">▶ Preview Reel</button>
+  <button id="btn-rec" class="rec">● Record &amp; Download .WebM</button>
+  <span id="status">4 Real-Engine Shots · 22s · 720p</span>
+  <button onclick="location.href='index.html'">Back to Game</button>
+</div>
+
+<script src="three.min.js"></script>
+<script type="module">
+import { buildRealHoagObject, buildRealM64 } from './src/galaxies.js';
+import { buildExteriorTug } from './src/cockpit.js';
+import { buildMoatAnomaly, buildNebulaCorridor, buildOrrin4 } from './src/world.js';
+import { buildBigShipExteriorScene } from './src/ch2_scenes.js';
+import { Chapter2Audio } from './src/ch2_audio.js';
+
+const W = 1280, H = 720;
+const glCanvas = document.getElementById('gl');
+const outCanvas = document.getElementById('out');
+const ctx = outCanvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const audio = new Chapter2Audio();
+
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H, false);
+renderer.setPixelRatio(1);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+
+const camera = new THREE.PerspectiveCamera(54, W / H, 0.1, 4200);
+const pxScale = H / (2 * Math.tan(camera.fov * Math.PI / 360));
+
+// ---------- SHOT 1: RV-04 drifting inside Hoag's Object ----------
+const s1 = new THREE.Scene();
+s1.background = new THREE.Color(0x02040a);
+s1.add(new THREE.AmbientLight(0x5b7699, 0.65));
+const s1Key = new THREE.DirectionalLight(0xffe6c0, 1.85); s1Key.position.set(16, 10, -25);
+const s1Rim = new THREE.DirectionalLight(0x4b9fff, 0.95); s1Rim.position.set(-18, -5, 16);
+s1.add(s1Key, s1Rim);
+const s1Hoag = buildRealHoagObject(24000);
+s1Hoag.grp.scale.setScalar(26);
+s1Hoag.grp.position.set(0, 60, -1100);
+s1Hoag.grp.rotation.set(0.42, 0.1, 0.04);
+const s1Orrin = buildOrrin4(); s1Orrin.grp.position.set(-220, -45, -360);
+const s1Tug = buildExteriorTug();
+s1Tug.grp.position.set(-2.4, -0.8, 0);
+s1Tug.grp.rotation.set(0.06, -0.25, -0.05);
+s1.add(s1Hoag.grp, s1Orrin.grp, s1Tug.grp);
+
+// ---------- SHOT 2: Black Ring Hazard (Moat Anomaly) ----------
+const s2 = new THREE.Scene();
+s2.background = new THREE.Color(0x02040a);
+s2.add(new THREE.AmbientLight(0x4a5e78, 0.55));
+const s2Key = new THREE.DirectionalLight(0xffe8cc, 1.4); s2Key.position.set(20, 14, 18);
+s2.add(s2Key);
+const s2Anom = buildMoatAnomaly(30);
+s2Anom.grp.position.set(0, 0, -90);
+const s2Tug = buildExteriorTug();
+s2Tug.grp.scale.setScalar(0.85);
+s2Tug.grp.position.set(-7, -3, -24);
+s2Tug.grp.rotation.set(0.1, -0.35, 0.18);
+const s2Hoag = buildRealHoagObject(16000);
+s2Hoag.grp.scale.setScalar(20);
+s2Hoag.grp.position.set(0, 140, -1200);
+s2.add(s2Anom.grp, s2Tug.grp, s2Hoag.grp);
+
+// ---------- SHOT 3: Nebula, Celestial Clouds, Meteors & Asteroids ----------
+const s3 = new THREE.Scene();
+s3.background = new THREE.Color(0x04030c);
+s3.add(new THREE.AmbientLight(0x8878b5, 0.9));
+const s3Key = new THREE.DirectionalLight(0xffdfc4, 1.6); s3Key.position.set(14, 18, 20);
+s3.add(s3Key);
+const s3Neb = buildNebulaCorridor();
+s3Neb.grp.visible = true;
+s3.add(s3Neb.grp);
+
+// ---------- SHOT 4: Muque's Big Ship (MQ-01) under M64 ----------
+const s4 = new THREE.Scene();
+s4.background = new THREE.Color(0x03050b);
+const s4M64 = buildRealM64(24000);
+s4M64.grp.scale.setScalar(26);
+s4M64.grp.position.set(0, 185, -960);
+s4M64.grp.rotation.set(0.62, -0.18, 0.08);
+const s4Ext = buildBigShipExteriorScene();
+s4.add(s4M64.grp, s4Ext.grp);
+
+// ---------- Timeline (22 seconds total!) ----------
+const TOTAL = 22.0;
+const SHOTS = [
+  { start: 0,  end: 5.5,  tag: "HOAG'S OBJECT · 600M LY FROM EARTH", title: "ALONE IN THE DEAD BAND" },
+  { start: 5.5, end: 10.5, tag: "UNKNOWN GRAVITY ANOMALY",            title: "ONE WRONG TURN ENDS IT" },
+  { start: 10.5, end: 15.5, tag: "METEOR SHOWER & SPACE STORM",       title: "PUSH THROUGH THE WALL" },
+  { start: 15.5, end: 22.0, tag: "M64 · THE EVIL EYE · CHAPTER II",   title: "WRONG GALAXY" }
+];
+
+let playing = false, recording = false, startTime = 0, recorder = null, chunks = [], lastFrame = performance.now();
+
+function drawOverlays(t, shot) {
+  const localT = t - shot.start;
+  const dur = shot.end - shot.start;
+  const fadeIn = Math.min(1, localT / 0.55);
+  const fadeOut = Math.min(1, (dur - localT) / 0.55);
+  const alpha = Math.max(0, Math.min(fadeIn, fadeOut));
+
+  // Cinema 2.39:1 letterbox bars
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, 62);
+  ctx.fillRect(0, H - 62, W, 62);
+
+  // Subtle vignette
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.28, W / 2, H / 2, W * 0.62);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.48)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Crisp caption text
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(0,0,0,0.92)';
+  ctx.shadowBlur = 16;
+  if (shot.end === TOTAL) {
+    // Finale title card!
+    ctx.fillStyle = 'rgba(0,0,0,' + (Math.max(0, (localT - 3.0) / 2.2) * 0.68).toFixed(2) + ')';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#c79eff';
+    ctx.font = 'bold 16px ui-monospace, monospace';
+    ctx.fillText(shot.tag, W / 2, H / 2 - 44);
+    ctx.fillStyle = '#f6f8fc';
+    ctx.font = 'bold 64px ui-monospace, monospace';
+    ctx.fillText('WRONG GALAXY', W / 2, H / 2 + 16);
+    ctx.fillStyle = '#e2a45e';
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.fillText('PLAY FREE IN BROWSER · CHAPTERS I & II', W / 2, H / 2 + 56);
+    ctx.fillStyle = 'rgba(220,234,248,0.75)';
+    ctx.font = '14px ui-monospace, monospace';
+    ctx.fillText('nebula-03.github.io/wrong-galaxy', W / 2, H / 2 + 86);
+  } else {
+    ctx.fillStyle = '#e2a45e';
+    ctx.font = 'bold 14px ui-monospace, monospace';
+    ctx.fillText(shot.tag, W / 2, H - 108);
+    ctx.fillStyle = '#f4f7fb';
+    ctx.font = 'bold 28px ui-monospace, monospace';
+    ctx.fillText(shot.title, W / 2, H - 76);
+  }
+  ctx.restore();
+
+  // Short crossfade to black between shots
+  if (alpha < 1) {
+    ctx.fillStyle = `rgba(0,0,0,${(1 - alpha).toFixed(2)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function renderFrame(t, dt) {
+  const shot = SHOTS.find(s => t >= s.start && t < s.end) || SHOTS[SHOTS.length - 1];
+  const u = Math.max(0, Math.min(1, (t - shot.start) / (shot.end - shot.start)));
+
+  if (shot === SHOTS[0]) {
+    s1Hoag.update(dt, pxScale);
+    s1Orrin.sphere.rotation.y += dt * 0.04;
+    s1Tug.plumes.forEach(p => p.scale.set(1, 1, 0.7 + Math.sin(t * 12) * 0.25));
+    s1Tug.grp.position.z = -u * 5;
+    camera.position.set(-7 + u * 4.5, 2.2 - u * 0.8, 17 - u * 6.5);
+    camera.lookAt(0, 2, -25);
+    renderer.render(s1, camera);
+  } else if (shot === SHOTS[1]) {
+    s2Hoag.update(dt, pxScale);
+    s2Anom.update(t, camera);
+    s2Tug.grp.rotation.z = 0.18 + Math.sin(t * 3.5) * 0.05;
+    camera.position.set(-14 + u * 16, 1.5 + Math.sin(u * Math.PI) * 3, 2 - u * 26);
+    camera.lookAt(0, 0, -90);
+    renderer.render(s2, camera);
+  } else if (shot === SHOTS[2]) {
+    s3Neb.update(dt, true, Math.sin(t * 1.1) * 9, 0, null, 0.92);
+    camera.position.set(Math.sin(t * 1.4) * 2.5, Math.cos(t * 1.1) * 0.8, 6 - u * 6);
+    camera.lookAt(Math.sin(t * 0.9) * 3, 0, -90);
+    renderer.render(s3, camera);
+  } else {
+    s4M64.update(dt, pxScale);
+    s4Ext.update(t);
+    const ang = -0.58 + u * 1.12;
+    const rad = 36 - u * 8;
+    camera.position.set(Math.sin(ang) * rad, 5.5 + u * 2.8, Math.cos(ang) * rad + 4);
+    camera.lookAt(0, 5.2, 0);
+    renderer.render(s4, camera);
+  }
+
+  ctx.drawImage(glCanvas, 0, 0, W, H);
+  drawOverlays(t, shot);
+}
+
+function finishReel() {
+  playing = false;
+  if (recording && recorder && recorder.state !== 'inactive') {
+    recorder.stop();
+  }
+  statusEl.textContent = recording ? 'Saving wrong-galaxy-promo.webm…' : 'Done! Click Record to save .WebM';
+}
+
+function startReel(withRec = false) {
+  if (playing) return;
+  playing = true;
+  recording = withRec;
+  startTime = performance.now();
+  audio.toggle(true);
+  audio.setTension(0.75);
+
+  if (withRec) {
+    chunks = [];
+    const stream = outCanvas.captureStream(30);
+    const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+    recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: mime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'wrong-galaxy-promo.webm';
+      a.click();
+      statusEl.textContent = '✓ Downloaded wrong-galaxy-promo.webm!';
+      recording = false;
+    };
+    recorder.start();
+  }
+}
+
+document.getElementById('btn-play').addEventListener('click', () => startReel(false));
+document.getElementById('btn-rec').addEventListener('click', () => startReel(true));
+
+function loop(now) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.05); lastFrame = now;
+  const elapsed = playing ? (now - startTime) * 0.001 : 0.8;
+  renderFrame(Math.min(elapsed, TOTAL - 0.01), dt);
+  if (playing) {
+    statusEl.textContent = `${recording ? '● REC ' : '▶ '}${elapsed.toFixed(1)}s / ${TOTAL}s`;
+    if (elapsed >= TOTAL) finishReel();
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
