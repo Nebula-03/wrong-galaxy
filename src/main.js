@@ -8,7 +8,7 @@
 
 import { DeadBandAudio } from './audio.js?v=2';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
-import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=4';
+import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js';
 import { buildCockpit, buildExteriorTug } from './cockpit.js';
 import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildNebulaCorridor, buildCrashLandingScene } from './world.js';
@@ -216,7 +216,8 @@ function updateLogs(dt) {
     const e = logQueue.shift();
     logTimer = e.dur;
     const isP2 = e.speaker === 'P2';
-    const pTag = getPlayerName().toUpperCase();
+    const rawName = getPlayerName();
+    const pTag = ((typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : 'Kael').toUpperCase();
     const label = isP2 ? 'P2 · UNKNOWN RADIO' : (e.speaker === 'KAEL' ? (e.mood !== 'calm' ? `${pTag} · ${e.mood.toUpperCase()}` : pTag) : e.speaker);
     logSpeaker.textContent = label;
     logTime.textContent = e.time;

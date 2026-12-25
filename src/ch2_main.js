@@ -10,7 +10,7 @@
 
 import { Chapter2Audio } from './ch2_audio.js?v=3';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
-import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=4';
+import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
 import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=2';
 
@@ -222,7 +222,8 @@ function applyCh2LockState(unlocked) {
   }
 }
 function syncPlayerNameUi() {
-  const p = getPlayerName();
+  const raw = getPlayerName();
+  const p = (typeof raw === 'string' && raw.trim()) ? raw.trim() : 'Kael';
   const pUp = p.toUpperCase();
   document.querySelectorAll('.choice-btn b').forEach(b => {
     b.textContent = b.textContent.replace(/^KAEL/, pUp);
@@ -261,7 +262,9 @@ function updateLogs(dt) {
   if (logTimer <= 0 && logQueue.length) {
     const e = logQueue.shift();
     logTimer = e.dur;
-    logSpeaker.textContent = e.speaker === 'MUQUE' ? 'MUQUE · M64 OUTPOST' : `${getPlayerName().toUpperCase()} · ${e.mood.toUpperCase()}`;
+    const rawName = getPlayerName();
+    const safeName = (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : 'Kael';
+    logSpeaker.textContent = e.speaker === 'MUQUE' ? 'MUQUE · M64 OUTPOST' : `${safeName.toUpperCase()} · ${e.mood.toUpperCase()}`;
     logTime.textContent = e.time;
     logText.textContent = e.text;
     logBox.className = e.speaker === 'MUQUE' ? 'mood-muque' : `mood-${e.mood || 'calm'}`;
