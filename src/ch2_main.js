@@ -8,9 +8,11 @@
 //             prime-number signal comparison, and deciding together to go find who's calling!
 // Continuous procedural suspense music plays all over Chapter II.
 
-import { Chapter2Audio } from './ch2_audio.js?v=2';
-import { buildRealM64 } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js';
+import { Chapter2Audio } from './ch2_audio.js?v=3';
+import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
+import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=4';
+import { buildRealM64, buildRealHoagObject } from './galaxies.js';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=2';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -38,6 +40,11 @@ const wfM64 = document.getElementById('wf-m64').getContext('2d');
 const decModal = document.getElementById('decision-modal');
 const endCard = document.getElementById('ch2-end');
 const endLine = document.getElementById('ch2-end-line');
+const smModal = document.getElementById('starmap-modal');
+const smCanvas = document.getElementById('sm-canvas');
+const smName = document.getElementById('sm-name');
+const smDist = document.getElementById('sm-dist');
+const smFact = document.getElementById('sm-fact');
 const trialHud = document.getElementById('trial-hud');
 const flightBar = document.getElementById('flight-bar');
 const aimReticle = document.getElementById('aim-reticle');
@@ -71,10 +78,103 @@ scene.background = new THREE.Color(0x03050b);
 const camera = new THREE.PerspectiveCamera(64, 1, 0.05, 3200);
 camera.rotation.order = 'YXZ';
 
+// ---------- Dedicated Interactive 3D Star Map Scene ([4] STAR MAP) ----------
+const smRenderer = new THREE.WebGLRenderer({ canvas: smCanvas, antialias: true, powerPreference: 'high-performance' });
+smRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+smRenderer.outputEncoding = THREE.sRGBEncoding;
+smRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+smRenderer.toneMappingExposure = 1.1;
+
+const smScene = new THREE.Scene();
+smScene.background = new THREE.Color(0x02040a);
+const smCam = new THREE.PerspectiveCamera(48, 1, 0.1, 500);
+const smHoag = buildRealHoagObject(10000);
+smHoag.grp.scale.setScalar(0.55);
+smHoag.grp.position.set(-22, 0, 0);
+smHoag.grp.rotation.set(0.55, 0.2, 0);
+const smM64 = buildRealM64(9000);
+smM64.grp.scale.setScalar(0.45);
+smM64.grp.position.set(0, 1.5, -2);
+smM64.grp.rotation.set(0.6, -0.25, 0.1);
+// Faint unnamed distant spiral (Milky Way — unknown to Kael & Muque!)
+const smUnk = buildRealM64(6000);
+smUnk.grp.scale.setScalar(0.32);
+smUnk.grp.position.set(22, 4, -8);
+smUnk.grp.rotation.set(0.85, 0.4, -0.2);
+
+// Glowing vector line linking Hoag's Object -> M64 -> Unknown Signal
+const smLineGeo = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(-22, 0, 0),
+  new THREE.Vector3(0, 1.5, -2),
+  new THREE.Vector3(22, 4, -8)
+]);
+const smLine = new THREE.Line(smLineGeo, new THREE.LineDashedMaterial({ color: 0xc79eff, dashSize: 0.9, gapSize: 0.55, transparent: true, opacity: 0.85 }));
+smLine.computeLineDistances();
+
+// Subtle starfield dust inside the Star Map
+const smStarArr = new Float32Array(900 * 3);
+for (let i = 0; i < 900; i++) {
+  smStarArr[3 * i] = (Math.random() - 0.5) * 180;
+  smStarArr[3 * i + 1] = (Math.random() - 0.5) * 90;
+  smStarArr[3 * i + 2] = (Math.random() - 0.5) * 180;
+}
+const smStarGeo = new THREE.BufferGeometry();
+smStarGeo.setAttribute('position', new THREE.BufferAttribute(smStarArr, 3));
+smScene.add(
+  smHoag.grp, smM64.grp, smUnk.grp, smLine,
+  new THREE.Points(smStarGeo, new THREE.PointsMaterial({ color: 0xaec8e8, size: 0.32, transparent: true, opacity: 0.65 }))
+);
+
+let smOpen = false, smTheta = 0.08, smPhi = 1.18, smR = 54, smRGoal = 54, smDrag = false, smLx = 0, smLy = 0;
+const smFocus = new THREE.Vector3(0, 1.5, -3);
+const smFocusGoal = new THREE.Vector3(0, 1.5, -3);
+const SM_TARGETS = {
+  route: { pos: [0, 1.5, -3], r: 56, name: 'Full Signal Route', dist: "Hoag's Object → M64 → Unknown Galaxy", fact: "Hoag's Object sits ~580 million light-years behind you. Ahead of M64 lies a faint unnamed spiral pulsing with the exact same prime-number signal." },
+  hoag:  { pos: [-22, 0, 0],  r: 20, name: "Hoag's Object", dist: "~600M ly · Kael's Home Galaxy", fact: "Dense golden core encircled by a detached blue ring and the Empty Moat. Where Buoy-07 first recorded the prime pulse." },
+  m64:   { pos: [0, 1.5, -2], r: 17, name: 'M64 · The Evil Eye', dist: '~17M ly · You Are Here', fact: "Counter-rotating gas disks collide violently around the center. Muque's outpost and MQ-01 are stationed on its scorched basalt rim." },
+  unk:   { pos: [22, 4, -8],  r: 15, name: 'Unknown Spiral Galaxy', dist: '??? ly · Deep-Space Signal Source', fact: "Neither Kael nor Muque know this galaxy's name. Its faint beacon repeats the exact same prime-number pattern." }
+};
+
+function openStarMap() {
+  smOpen = true;
+  smModal.classList.remove('hidden');
+  resize();
+  audio.chime(580, 0.35);
+}
+function closeStarMap() {
+  smOpen = false;
+  smModal.classList.add('hidden');
+}
+document.getElementById('sm-close').addEventListener('click', closeStarMap);
+document.querySelectorAll('#sm-jumps button').forEach(b => {
+  b.addEventListener('click', () => {
+    const t = SM_TARGETS[b.dataset.sm];
+    if (!t) return;
+    smFocusGoal.set(...t.pos); smRGoal = t.r;
+    smName.textContent = t.name; smDist.textContent = t.dist; smFact.textContent = t.fact;
+    document.querySelectorAll('#sm-jumps button').forEach(x => x.classList.toggle('active', x === b));
+  });
+});
+smCanvas.addEventListener('pointerdown', e => { smDrag = true; smLx = e.clientX; smLy = e.clientY; smCanvas.style.cursor = 'grabbing'; });
+window.addEventListener('pointermove', e => {
+  if (!smDrag || !smOpen) return;
+  smTheta -= (e.clientX - smLx) * 0.006;
+  smPhi = Math.max(0.25, Math.min(Math.PI - 0.25, smPhi - (e.clientY - smLy) * 0.006));
+  smLx = e.clientX; smLy = e.clientY;
+});
+window.addEventListener('pointerup', () => { smDrag = false; smCanvas.style.cursor = 'grab'; });
+smCanvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  smRGoal = Math.max(10, Math.min(95, smRGoal * Math.exp(e.deltaY * 0.0012)));
+}, { passive: false });
+
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  smRenderer.setSize(window.innerWidth, window.innerHeight, false);
+  smCam.aspect = window.innerWidth / window.innerHeight;
+  smCam.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize); resize();
 
@@ -94,8 +194,58 @@ bridge.grp.visible = false;
 trialCourse.grp.visible = false;
 scene.add(outpost.grp, shipExt.grp, bridge.grp, trialCourse.grp);
 
-// ---------- Audio & Narrative Logs ----------
+// ---------- Audio, Shared Settings & Narrative Logs ----------
 const audio = new Chapter2Audio();
+const settings = loadSettings();
+audio.applyVolumes(settings.volumes);
+const settingsUI = mountSettingsUI(settings, {
+  hasMusic: true,
+  onChange: s => {
+    audio.applyVolumes(s.volumes);
+    saveCloudProgress({ settings: s });
+  }
+});
+let ch1Unlocked = false;
+function applyCh2LockState(unlocked) {
+  ch1Unlocked = unlocked;
+  const eb = document.getElementById('ch2-eyebrow');
+  const tl = document.getElementById('ch2-tagline');
+  const bg = document.getElementById('ch2-begin');
+  if (!unlocked) {
+    if (eb) { eb.textContent = 'Wrong Galaxy · Chapter II · Locked'; eb.style.color = '#ff846b'; }
+    if (tl) tl.innerHTML = "Clear <b>Chapter I: The Dead Band</b> and survive the storm inside Hoag's Object to unlock <b>Chapter II: Two Skies</b>.";
+    if (bg) { bg.textContent = 'Play Chapter I First →'; bg.onclick = () => { location.href = 'index.html'; }; }
+  } else {
+    if (eb) { eb.textContent = 'Wrong Galaxy · Chapter II · New Mission'; eb.style.color = '#c79eff'; }
+    if (tl) tl.innerHTML = `Stranded on a scorched basalt world inside <b>M64 · The Evil Eye</b>, ${getPlayerName()} wakes up in the listening outpost of <b>Muque</b> — far from Hoag's Object, beside a signal neither of them understands.`;
+    if (bg) { bg.textContent = 'BEGIN CHAPTER II'; bg.onclick = () => startChapter2(); }
+  }
+}
+function syncPlayerNameUi() {
+  const p = getPlayerName();
+  const pUp = p.toUpperCase();
+  document.querySelectorAll('.choice-btn b').forEach(b => {
+    b.textContent = b.textContent.replace(/^KAEL/, pUp);
+  });
+  const smH = SM_TARGETS.hoag;
+  if (smH) smH.dist = `~600M ly · ${p}'s Home Galaxy`;
+  const smU = SM_TARGETS.unk;
+  if (smU) smU.fact = `Neither ${p} nor Muque know this galaxy's name. Its faint beacon repeats the exact same prime-number pattern.`;
+}
+const authUI = mountAuthUI({
+  onProgress: ({ profile }) => {
+    if (profile?.settings) {
+      settings.volumes = { ...settings.volumes, ...(profile.settings.volumes || {}) };
+      settings.keys = { ...settings.keys, ...(profile.settings.keys || {}) };
+      saveSettings(settings);
+      audio.applyVolumes(settings.volumes);
+      settingsUI.sync();
+    }
+    syncPlayerNameUi();
+    applyCh2LockState(Boolean(profile?.completed?.ch1 || isCh1Cleared()));
+  }
+});
+document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
 const logQueue = [];
 let logTimer = 0;
 function log(speaker, text, dur = 5.4, priority = false, mood = 'calm') {
@@ -111,7 +261,7 @@ function updateLogs(dt) {
   if (logTimer <= 0 && logQueue.length) {
     const e = logQueue.shift();
     logTimer = e.dur;
-    logSpeaker.textContent = e.speaker === 'MUQUE' ? 'MUQUE · M64 OUTPOST' : `KAEL · ${e.mood.toUpperCase()}`;
+    logSpeaker.textContent = e.speaker === 'MUQUE' ? 'MUQUE · M64 OUTPOST' : `${getPlayerName().toUpperCase()} · ${e.mood.toUpperCase()}`;
     logTime.textContent = e.time;
     logText.textContent = e.text;
     logBox.className = e.speaker === 'MUQUE' ? 'mood-muque' : `mood-${e.mood || 'calm'}`;
@@ -209,24 +359,19 @@ function updateStepUI() {
 function isCh1Cleared() {
   try { return localStorage.getItem('wg_ch1_cleared') === '1'; } catch (_) { return false; }
 }
-const ch1Unlocked = isCh1Cleared();
-if (!ch1Unlocked) {
-  const eb = document.getElementById('ch2-eyebrow');
-  const tl = document.getElementById('ch2-tagline');
-  const bg = document.getElementById('ch2-begin');
-  if (eb) { eb.textContent = 'Wrong Galaxy · Chapter II · Locked'; eb.style.color = '#ff846b'; }
-  if (tl) tl.innerHTML = "Clear <b>Chapter I: The Dead Band</b> and survive the storm inside Hoag's Object to unlock <b>Chapter II: Two Skies</b>.";
-  if (bg) { bg.textContent = 'Play Chapter I First →'; bg.onclick = () => { location.href = 'index.html'; }; }
-}
+applyCh2LockState(isCh1Cleared());
+syncPlayerNameUi();
 
 // ---------- ACT I: Outpost Wake + Violet Vial ----------
 function startChapter2() {
   if (!isCh1Cleared()) { location.href = 'index.html'; return; }
+  authUI.setPillVisible(false);
   clearTimers();
   doneStations.clear();
   cmpPlayed = { buoy: false, m64: false, both: false };
   trLevel = 0; trTransitioning = false; trHits = 0; trRepairStep = 0; trRepairActive = 0; trRepairProg = 0; trCrashed = false; trSpeed = 0; trShield = 100; trHeat = 24; trHitFlash = 0; trShake = 0;
   crackEl.classList.add('hidden'); crackEl.style.opacity = ''; repairModal.classList.add('hidden');
+  smOpen = false; smModal.classList.add('hidden');
   bridge.setRepairFX(0); bridge.setMuqueTarget(2.55, -1.95, -0.82);
   bridge.resetStations(); bridge.setPowerLevel(false); bridge.setFlightMode(false);
   trialCourse.grp.visible = false; trialCourse.setBuoy(false);
@@ -264,7 +409,7 @@ function startChapter2() {
   timers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1650));
   timers.push(setTimeout(() => {
     eyelids.className = 'squint';
-    log('MUQUE', "Easy, Kael. You're alive. I pulled you out of your wreck before the hull gave out.", 5.8, true, 'warm');
+    log('MUQUE', `Easy, ${getPlayerName()}. You're alive. I pulled you out of your wreck before the hull gave out.`, 5.8, true, 'warm');
   }, 2400));
   timers.push(setTimeout(() => {
     eyelids.className = '';
@@ -338,7 +483,8 @@ function activateStation(id) {
   bridgeYawGoal = info.angle;
   updateLookButtons(info.angle);
   if (doneStations.has(id)) {
-    log('MUQUE', info.line, 4.4, true, 'calm');
+    if (id === 'starmap') openStarMap();
+    else log('MUQUE', info.line, 4.4, true, 'calm');
     return;
   }
   const idx = STATION_ORDER.indexOf(id);
@@ -346,6 +492,7 @@ function activateStation(id) {
   bridge.markDone(id);
   audio.stationLock(idx);
   if (id === 'reactor') bridge.setPowerLevel(true);
+  if (id === 'starmap') openStarMap();
   updateStepUI();
   objLine.textContent = info.act;
   log('MUQUE', info.line, 5.2, true, id === 'array' ? 'serious' : 'calm');
@@ -418,12 +565,14 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const ch = btn.dataset.choice;
     decModal.classList.add('hidden');
+    const p = getPlayerName();
     const endings = {
-      scared: "Kael exhales, gripping the co-pilot edge: \"I'm terrified… let's go.\" Muque nods behind her visor — time to prove he can fly MQ-01.",
-      curious: "Kael nods firmly: \"If someone out there is calling like I did, we owe it to them.\" Muque hands him the helm for qualification.",
+      scared: `${p} exhales, gripping the co-pilot edge: "I'm terrified… let's go." Muque nods behind her visor — time to prove they can fly MQ-01.`,
+      curious: `${p} nods firmly: "If someone out there is calling like I did, we owe it to them." Muque hands them the helm for qualification.`,
       home: "Muque lingers one quiet minute on Hoag's Object before clearing MQ-01 for lift-off. Five trial flights stand between them and Chapter III."
     };
     chosenLine = endings[ch] || endings.scared;
+    saveCloudProgress({ choice: { ch2Decision: ch } });
     stepsBox.classList.add('hidden');
     lookBar.classList.add('hidden');
     startAct4Trials();
@@ -461,6 +610,7 @@ function startTrialLevel(n) {
   fbHitsWrap.className = n === 4 ? '' : 'hidden';
   fbHits.textContent = '0';
   trialCourse.setBuoy(n === 3, -110);
+  if (n === 4) trialCourse.resetRocks();
   updateTrialHud();
   fbLvl.textContent = `LEVEL ${n} / 5`;
   fbProg.style.width = '0%';
@@ -538,7 +688,7 @@ function triggerTrainingCrash() {
   log('KAEL', "Ow… I lost her…", 2.8, true, 'scared');
   timers.push(setTimeout(() => {
     bridge.setMuqueTarget(0.85, -2.55, -0.35);
-    log('MUQUE', "Kael! Hey — are you alright?", 3.0, true, 'urgent');
+    log('MUQUE', `${getPlayerName()}! Hey — are you alright?`, 3.0, true, 'urgent');
   }, 2400));
   timers.push(setTimeout(() => {
     log('KAEL', "Yeah… just shaken up. Sorry, I wrecked her.", 3.2, true, 'weak');
@@ -606,6 +756,7 @@ function passTrialLevel() {
     trialHud.classList.add('hidden');
     ctrlHint.classList.add('hidden');
     setPrompt('✓ CO-PILOT CERTIFIED · READY FOR THE MISSION');
+    saveCloudProgress({ ch2Cleared: true }, true);
     log('MUQUE', "Well done, man — you've handled her pretty good. Alright, let's head out for the mission then.", 6.0, true, 'warm');
     endLine.innerHTML = `<i>Muque: "Well done, man — you've handled her pretty good. Alright, let's head out for the mission then."</i><br><br>${chosenLine}`;
     timers.push(setTimeout(() => {
@@ -655,7 +806,7 @@ function updateAct4Trials(dt, t) {
           audio.levelPass();
           repHint.textContent = 'All 3 repairs complete! Click Resume Training.';
           repResume.disabled = false;
-          log('MUQUE', "She's yours again. Pick up right where you left off, Kael.", 4.6, true, 'warm');
+          log('MUQUE', `She's yours again. Pick up right where you left off, ${getPlayerName()}.`, 4.6, true, 'warm');
         }
       }
     }
@@ -666,14 +817,15 @@ function updateAct4Trials(dt, t) {
     return;
   }
   let thr = 0, yIn = 0, pIn = 0;
-  if (keys.has('w')) thr += 1;
-  if (keys.has('s')) thr -= 1;
-  if (keys.has('a') || keys.has('arrowleft')) yIn += 1;
-  if (keys.has('d') || keys.has('arrowright')) yIn -= 1;
-  if (keys.has('arrowup')) pIn += 1;
-  if (keys.has('arrowdown')) pIn -= 1;
-  const boosting = keys.has('shift') && trHeat < 95;
-  const braking = keys.has(' ');
+  const K = settings.keys;
+  if (keys.has(K.fwd)) thr += 1;
+  if (keys.has(K.back)) thr -= 1;
+  if (keys.has(K.left) || keys.has('arrowleft')) yIn += 1;
+  if (keys.has(K.right) || keys.has('arrowright')) yIn -= 1;
+  if (keys.has(K.pitchUp) || keys.has('arrowup')) pIn += 1;
+  if (keys.has(K.pitchDown) || keys.has('arrowdown')) pIn -= 1;
+  const boosting = keys.has(K.boost) && trHeat < 95;
+  const braking = keys.has(K.brake);
 
   // Level 5 shear crosswind pushes nose gently so Kael trims actively!
   const shearDrift = trLevel === 5 ? Math.sin(t * 1.45) * 0.28 : 0;
@@ -846,16 +998,20 @@ function handlePrimaryInteract() {
 ctxPrompt.addEventListener('click', handlePrimaryInteract);
 
 window.addEventListener('keydown', e => {
+  if (settingsUI.isOpen() || authUI.isOpen()) return;
   const k = e.key.toLowerCase();
+  if (k === 'escape' && smOpen) { closeStarMap(); return; }
+  if (smOpen) return;
+  const K = settings.keys;
   keys.add(k);
   if (e.repeat) return;
-  if (k === 'm') {
+  if (k === K.mute) {
     const on = audio.toggle();
     document.getElementById('btn-snd').classList.toggle('on', on);
     document.getElementById('btn-snd').textContent = on ? 'Music' : 'Muted';
   }
-  if (k === 'f') handlePrimaryInteract();
-  if (k === 'r' && stage === 'trials') { trCooling = 1.6; audio.ventCool(); }
+  if (k === K.interact) handlePrimaryInteract();
+  if (k === K.vent && stage === 'trials') { trCooling = 1.6; audio.ventCool(); }
   if (stage === 'bridge') {
     if (k === '1') activateStation('reactor');
     if (k === '2') activateStation('shields');
@@ -914,7 +1070,7 @@ canvas.addEventListener('wheel', e => {
   }
 }, { passive: false });
 
-if (ch1Unlocked) document.getElementById('ch2-begin').addEventListener('click', startChapter2);
+// ch2-begin onclick is wired cleanly inside applyCh2LockState()
 document.getElementById('ch2-replay').addEventListener('click', startChapter2);
 document.getElementById('btn-snd').addEventListener('click', e => {
   const on = audio.toggle();
@@ -965,6 +1121,23 @@ function loop(now) {
   const t = now * 0.001;
   const pxScale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   updateLogs(dt);
+  if (smOpen) {
+    smFocus.lerp(smFocusGoal, Math.min(1, dt * 4.5));
+    smR += (smRGoal - smR) * Math.min(1, dt * 5);
+    smCam.position.set(
+      smFocus.x + smR * Math.sin(smPhi) * Math.sin(smTheta),
+      smFocus.y + smR * Math.cos(smPhi),
+      smFocus.z + smR * Math.sin(smPhi) * Math.cos(smTheta)
+    );
+    smCam.lookAt(smFocus);
+    const smPx = smRenderer.domElement.height / (2 * Math.tan(smCam.fov * Math.PI / 360));
+    smHoag.update(dt, smPx);
+    smM64.update(dt, smPx);
+    smUnk.update(dt, smPx);
+    smRenderer.render(smScene, smCam);
+    requestAnimationFrame(loop);
+    return;
+  }
   m64Sky.update(dt, pxScale);
 
   if (stage === 'mission' || stage === 'outpost') {

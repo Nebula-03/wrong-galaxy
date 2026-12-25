@@ -21,6 +21,7 @@ export class Chapter2Audio {
     this.voices = [];
     this.duckTimer = null;
     this.tension = 0.45; // 0.35 calm -> 0.9 high suspense
+    this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.95 };
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const lv = () => { this.voices = window.speechSynthesis.getVoices() || []; };
       lv(); window.speechSynthesis.onvoiceschanged = lv;
@@ -66,8 +67,13 @@ export class Chapter2Audio {
 
     // Continuous dramatic music bus (full & audible on laptop speakers AND headphones!)
     this.musicGain = ctx.createGain();
-    this.musicGain.gain.value = 1.15;
+    this.musicGain.gain.value = 1.25 * this.volumes.music;
     this.musicGain.connect(this.master);
+
+    // Separate SFX bus so Ship/SFX volume slider controls chimes, hatch hiss, sparks, hits cleanly!
+    this.sfxGain = ctx.createGain();
+    this.sfxGain.gain.value = this.volumes.sfx;
+    this.sfxGain.connect(this.master);
 
     this.droneFilter = ctx.createBiquadFilter();
     this.droneFilter.type = 'lowpass';
@@ -108,13 +114,22 @@ export class Chapter2Audio {
     airSrc.start();
   }
 
+  applyVolumes(vols = {}) {
+    this.volumes = { ...this.volumes, ...vols };
+    if (this.ctx) {
+      if (this.master && this.enabled) this.master.gain.setTargetAtTime(this.volumes.master, this.ctx.currentTime, 0.08);
+      if (this.musicGain) this.musicGain.gain.setTargetAtTime(1.25 * this.volumes.music, this.ctx.currentTime, 0.08);
+      if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.08);
+    }
+  }
+
   toggle(force) {
     this.init();
     if (!this.ctx) return false;
     this.enabled = typeof force === 'boolean' ? force : !this.enabled;
     if (this.enabled) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
-      this.master.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.35);
+      this.master.gain.setTargetAtTime(this.volumes.master, this.ctx.currentTime, 0.35);
       this.startSuspenseLoops();
     } else {
       this.master.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.12);
@@ -136,9 +151,9 @@ export class Chapter2Audio {
   duck(ms = 2400) {
     if (!this.ctx || !this.musicGain) return;
     clearTimeout(this.duckTimer);
-    this.musicGain.gain.setTargetAtTime(0.68, this.ctx.currentTime, 0.18);
+    this.musicGain.gain.setTargetAtTime(0.76 * this.volumes.music, this.ctx.currentTime, 0.18);
     this.duckTimer = setTimeout(() => {
-      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(1.15, this.ctx.currentTime, 0.7);
+      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(1.25 * this.volumes.music, this.ctx.currentTime, 0.7);
     }, ms);
   }
 
@@ -273,7 +288,7 @@ export class Chapter2Audio {
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
       }
-      u.volume = mood === 'weak' ? 0.72 : 0.92;
+      u.volume = Math.max(0, Math.min(1, (mood === 'weak' ? 0.72 : 0.95) * this.volumes.master * this.volumes.voice));
       s.speak(u);
     } catch (_) {}
   }
@@ -286,7 +301,7 @@ export class Chapter2Audio {
     g.gain.setValueAtTime(0.0001, now);
     g.gain.exponentialRampToValueAtTime(0.06, now + 0.018);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    o.connect(g); g.connect(this.reverb || this.master);
+    o.connect(g); g.connect(this.sfxGain || this.master);
     o.start(now); o.stop(now + dur + 0.04);
   }
 
@@ -382,7 +397,7 @@ export class Chapter2Audio {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.11, now + 0.06);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
-    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.connect(bp); bp.connect(g); g.connect(this.sfxGain || this.master);
     src.start(now); src.stop(now + 0.72);
   }
 
@@ -393,7 +408,7 @@ export class Chapter2Audio {
     this.engOsc.frequency.value = 46;
     const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160;
     this.engGain = this.ctx.createGain(); this.engGain.gain.value = 0;
-    this.engOsc.connect(lp); lp.connect(this.engGain); this.engGain.connect(this.master);
+    this.engOsc.connect(lp); lp.connect(this.engGain); this.engGain.connect(this.sfxGain || this.master);
     this.engOsc.start();
   }
 

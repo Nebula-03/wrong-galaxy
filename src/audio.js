@@ -23,6 +23,7 @@ export class DeadBandAudio {
     this.stormWindGain = null;
     this.stormWindFilt = null;
     this.creakTimer = null;
+    this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.95 };
     this.voices = [];
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       const lv = () => { this.voices = window.speechSynthesis.getVoices() || []; };
@@ -112,12 +113,19 @@ export class DeadBandAudio {
     wSrc.start();
   }
 
+  applyVolumes(vols = {}) {
+    this.volumes = { ...this.volumes, ...vols };
+    if (this.ctx && this.master && this.enabled) {
+      this.master.gain.setTargetAtTime(0.75 * this.volumes.master * this.volumes.sfx, this.ctx.currentTime, 0.08);
+    }
+  }
+
   toggle(force) {
     this.init();
     if (!this.ctx) return false;
     this.enabled = typeof force === 'boolean' ? force : !this.enabled;
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    this.master.gain.setTargetAtTime(this.enabled ? 0.65 : 0.0, this.ctx.currentTime, 0.18);
+    this.master.gain.setTargetAtTime(this.enabled ? 0.75 * this.volumes.master * this.volumes.sfx : 0.0, this.ctx.currentTime, 0.18);
     if (this.enabled) this.scheduleCreak();
     else { clearTimeout(this.creakTimer); this.stopSpeech(); }
     return this.enabled;
@@ -259,7 +267,7 @@ export class DeadBandAudio {
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
       }
-      u.volume = mood === 'shaky' ? 0.68 : 0.88;
+      u.volume = Math.max(0, Math.min(1, (mood === 'shaky' ? 0.68 : 0.92) * this.volumes.master * this.volumes.voice));
       s.speak(u);
       // Add faint trembling breath undertone for shaky injured Kael line!
       if (mood === 'shaky' && this.ctx) {

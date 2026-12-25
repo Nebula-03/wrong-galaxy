@@ -24,6 +24,14 @@ A grounded, solitary deep-space survival mystery set inside **Hoag's Object (~60
 - **Act IV — 5-Level Co-Pilot Flight Trials:** Guided practice flights inside `MQ-01` (`1 Lift-Off & Burn`, `2 Yaw & Pitch Trim` with center `⊕` crosshair & key hints, `3 Retro-Brake Stop`, `4 Debris Slalom`, `5 Shear Vector Lock`).
 - **5-Hit Asteroid Limit, Crash & Live 3-Step Repair:** Crossing **5 hits** in Level 4 triggers a crash where **3D Muque walks over**, checks if Kael is alright, and performs **3 animated `3.2 s` repairs** on the live 3D bridge (welding sparks + fading cracks, cyan shield dome pulse, core vent/reboot) before resuming right where Kael left off.
 - **Dramatic Procedural Score:** Loud, clear Web Audio soundtrack (`Dm7 → B♭maj7 → Gm → A` organ/synth chords, driving arpeggio, heartbeat war-drum pulse, soaring bell melody, compressor, gentle voice ducking) plus distinct **Muque** (female) and **Kael** (husky male) voices.
+- **Interactive 3D Star Map (`[4] STAR MAP`):** Opens a dedicated 3D galaxy map linking **`Hoag's Object`** → **`M64 · Here`** → **`Unknown Spiral Galaxy`** with drag-orbit, scroll-zoom, and quick-jump buttons.
+- **Visible Level 4 Asteroid Slalom:** Dedicated sunlit key + cool rim lighting, brighter rock albedo with amber proximity halos, window-eye-level lanes, and tight accurate `A/D` (`←/→`) dodging.
+
+## Accounts, Cloud Saves & Shared Settings
+- **Firebase Auth & Private Cloud Progress (`src/auth.js`, `src/firebase_config.js`, `firestore.rules`):** Email/Password, Google Sign-In, Forgot Password reset, **animated robotic eye + cyan torchlight password reveal**, **Log Out**, **Delete Account**, and **Play as Guest** fallback.
+- **Dynamic Player Callsign:** Signed-in players' own usernames replace `Kael` dynamically across dialogue, speaker badges, Star Map notes, Decision cards, and ending screens (defaults to `Kael` for Guests).
+- **Strict Per-User Privacy:** Firestore Security Rules restrict every player to their own `users/{uid}` save document (`request.auth.uid == userId`).
+- **Shared Audio Mixer & Remappable Controls (`src/settings.js`):** Click **`Settings`** in either chapter for live **Master / Music / SFX / Voice** sliders and **14 remappable key controls** (saved locally & synced to Firebase when signed in).
 
 ## Controls
 - **Flight:** `W/S` Throttle · `A/D` & `←/→` Yaw / Dodge · `↑/↓` Pitch · `Q/E` Roll · `Shift` Burn · `Space` Retro-brake · Mouse drag to steer/orbit.

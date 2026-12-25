@@ -6,7 +6,9 @@
 //  - True free-flight physics, live RDF radio static->harmonic tuning, zero glowing rings
 //  - Full 5-act Chapter 1 arc ending stranded under M64's unfamiliar sky (P2 awaits in Chapter 3!)
 
-import { DeadBandAudio } from './audio.js';
+import { DeadBandAudio } from './audio.js?v=2';
+import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
+import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=4';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js';
 import { buildCockpit, buildExteriorTug } from './cockpit.js';
 import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildNebulaCorridor, buildCrashLandingScene } from './world.js';
@@ -174,8 +176,30 @@ shipRig.add(cockpit.root, extTug.grp, floodLight, floodLight.target, nebulaRun.g
 shipRig.add(camera); // camera sits right inside the 3D cockpit!
 spaceScene.add(shipRig);
 
-// ---------- Audio & Narrative Log System ----------
+// ---------- Audio, Shared Settings & Narrative Log System ----------
 const audio = new DeadBandAudio();
+const settings = loadSettings();
+audio.applyVolumes(settings.volumes);
+const settingsUI = mountSettingsUI(settings, {
+  hasMusic: false,
+  onChange: s => {
+    audio.applyVolumes(s.volumes);
+    saveCloudProgress({ settings: s });
+  }
+});
+const authUI = mountAuthUI({
+  onProgress: ({ profile }) => {
+    if (profile?.settings) {
+      settings.volumes = { ...settings.volumes, ...(profile.settings.volumes || {}) };
+      settings.keys = { ...settings.keys, ...(profile.settings.keys || {}) };
+      saveSettings(settings);
+      audio.applyVolumes(settings.volumes);
+      settingsUI.sync();
+    }
+    syncCh2UnlockUi();
+  }
+});
+document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
 let logTimer = 0;
 const logQueue = [];
 function log(speaker, text, dur = 6.5, priority = false, mood = 'calm') {
@@ -192,7 +216,8 @@ function updateLogs(dt) {
     const e = logQueue.shift();
     logTimer = e.dur;
     const isP2 = e.speaker === 'P2';
-    const label = isP2 ? 'P2 · UNKNOWN RADIO' : (e.speaker === 'KAEL' && e.mood !== 'calm' ? `KAEL · ${e.mood.toUpperCase()}` : e.speaker);
+    const pTag = getPlayerName().toUpperCase();
+    const label = isP2 ? 'P2 · UNKNOWN RADIO' : (e.speaker === 'KAEL' ? (e.mood !== 'calm' ? `${pTag} · ${e.mood.toUpperCase()}` : pTag) : e.speaker);
     logSpeaker.textContent = label;
     logTime.textContent = e.time;
     logText.textContent = e.text;
@@ -266,7 +291,7 @@ function handleShuntOrPatch() {
     leaking = false; gyroDrift = false; patchedOnce = true;
     heat = Math.max(30, heat - 28);
     showBanner('✓ COOLANT BYPASSED · GYRO STABLE', 'done', 2.6);
-    log('KAEL', "Got it! Okay… breathe, Kael.", 4.4, true, 'happy');
+    log('KAEL', `Got it! Okay… breathe, ${getPlayerName()}.`, 4.4, true, 'happy');
     audio.logChime();
     setTimeout(() => setSwitch('shnt', false, true), 900);
     if (act === 3) setAct(4);
@@ -351,6 +376,7 @@ function enterGame() {
   setAct(1); updateTrialUI();
   if (!audio.enabled) { audio.toggle(true); syncAudioUi(); }
   titleScreen.classList.add('hidden'); ch1End.classList.add('hidden'); galUi.classList.add('hidden'); guideModal.classList.add('hidden');
+  authUI.setPillVisible(false);
   topBar.classList.remove('hidden'); ctrlHint.classList.remove('hidden');
   // Quiet, eerie silence for the first 15 seconds — Kael speaks once the cabin tension sinks in!
 }
@@ -399,6 +425,7 @@ function triggerAct5() {
   if (crashedToP2 || dead) return;
   crashedToP2 = true;
   try { localStorage.setItem('wg_ch1_cleared', '1'); } catch (_) {}
+  saveCloudProgress({ ch1Cleared: true }, true);
   syncCh2UnlockUi();
   act = 5; galaxyTarget = 'm64';
   hoagBackdrop.grp.visible = false; m64Backdrop.grp.visible = true;
@@ -434,7 +461,7 @@ function triggerAct5() {
   blinkTimers.push(setTimeout(() => {
     eyelids.className = '';
     canvas.classList.remove('soft');
-    log('P2', "Oh god, is that you? Kael? Hold on, hold on, I am coming for you!", 4.8, true, 'shocked');
+    log('P2', `Oh god, is that you? ${getPlayerName()}? Hold on, hold on, I am coming for you!`, 4.8, true, 'shocked');
   }, 3200));
   blinkTimers.push(setTimeout(() => {
     log('KAEL', "H-help… who… who are you…?", 4.2, true, 'shaky');
@@ -454,6 +481,9 @@ function triggerAct5() {
       `<span>Hull: <b>${Math.round(hull)}%</b></span>` +
       `<span>Fuel: <b>${Math.round(fuel)}%</b></span>` +
       `<span>SOS tries: <b>${sosAttempts}</b></span>`;
+    const pName = getPlayerName();
+    const endTag = ch1End.querySelector('.tagline');
+    if (endTag) endTag.innerHTML = `<i>Muque: "Oh god, is that you? ${pName}? Hold on, hold on, I am coming for you!"</i><br><span style="opacity:.8">${pName} whispers, eyes closing: <i>"H-help… who… who are you…?"</i></span>`;
     ch1End.classList.remove('hidden');
   }, 10100));
 }
@@ -508,7 +538,9 @@ const mouseNdc = new THREE.Vector2();
 let dragging = false, lastX = 0, lastY = 0;
 
 window.addEventListener('keydown', e => {
+  if (settingsUI.isOpen() || authUI.isOpen()) return;
   const k = e.key.toLowerCase();
+  const K = settings.keys;
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   keys.add(k);
   if (e.repeat) return;
@@ -518,25 +550,25 @@ window.addEventListener('keydown', e => {
   if (k === '4') toggleSwitch('com');
   if (k === '5') toggleSwitch('lgt');
   if (k === '6') toggleSwitch('shnt');
-  if (k === 'g' && mode !== 'title' && mode !== 'dead') toggleGalaxyChart();
-  if (k === 'c' && mode === 'play') {
+  if (k === K.galaxy && mode !== 'title' && mode !== 'dead') toggleGalaxyChart();
+  if (k === K.cam && mode === 'play') {
     camView = camView === 'cockpit' ? 'exterior' : 'cockpit';
     cockpit.root.visible = camView === 'cockpit';
     extTug.grp.visible = camView === 'exterior';
-    document.getElementById('btn-cam').textContent = camView === 'cockpit' ? 'Exterior [C]' : 'Cockpit [C]';
+    document.getElementById('btn-cam').textContent = camView === 'cockpit' ? `Exterior [${K.cam.toUpperCase()}]` : `Cockpit [${K.cam.toUpperCase()}]`;
   }
-  if (k === 'm') { audio.toggle(); syncAudioUi(); }
+  if (k === K.mute) { audio.toggle(); syncAudioUi(); }
   if (k === 'escape' && decOpen) {
     if (decClarity >= 0.99 && !decLock.disabled) decLock.click();
     else closeDecoderOnly();
   }
-  if (k === 't' && mode === 'play') triggerSOS();
+  if (k === K.sos && mode === 'play') triggerSOS();
   if (k === 'h' && mode === 'play') {
     if (guideModal.classList.contains('hidden')) openGuide(true);
     else guideModal.classList.add('hidden');
   }
-  if (k === 'f' && mode === 'play') tryInteract();
-  if (k === 'r' && mode === 'play' && leaking) handleShuntOrPatch();
+  if (k === K.interact && mode === 'play') tryInteract();
+  if (k === K.vent && mode === 'play' && leaking) handleShuntOrPatch();
 });
 window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 
@@ -820,6 +852,7 @@ syncCh2UnlockUi();
 
 document.getElementById('btn-menu').addEventListener('click', () => {
   syncCh2UnlockUi();
+  authUI.setPillVisible(true);
   mode = 'title'; titleScreen.classList.remove('hidden'); topBar.classList.add('hidden'); ctrlHint.classList.add('hidden'); logBox.classList.add('hidden'); ctxPrompt.classList.add('hidden'); hudTarget.classList.add('hidden'); trialBox.classList.add('hidden'); guideModal.classList.add('hidden');
 });
 document.getElementById('end-replay').addEventListener('click', enterGame);
@@ -876,14 +909,15 @@ function loop(now) {
       introSpoke = true;
       log('KAEL', "Wait… why's everything so quiet today?", 4.6, false, 'curious');
     }
-    if (keys.has('arrowup')) pIn += 1;
-    if (keys.has('arrowdown')) pIn -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) yIn += 1;
-    if (keys.has('d') || keys.has('arrowright')) yIn -= 1;
+    const K = settings.keys;
+    if (keys.has(K.pitchUp) || keys.has('arrowup')) pIn += 1;
+    if (keys.has(K.pitchDown) || keys.has('arrowdown')) pIn -= 1;
+    if (keys.has(K.left) || keys.has('arrowleft')) yIn += 1;
+    if (keys.has(K.right) || keys.has('arrowright')) yIn -= 1;
     if (keys.has('q')) rIn += 1;
     if (keys.has('e')) rIn -= 1;
-    if (keys.has('w')) thrIn += 1;
-    if (keys.has('s')) thrIn -= 1;
+    if (keys.has(K.fwd)) thrIn += 1;
+    if (keys.has(K.back)) thrIn -= 1;
     // Gamepad support (PS5 DualSense)
     const gps = navigator.getGamepads ? navigator.getGamepads() : [];
     for (const gp of gps) {
@@ -922,15 +956,15 @@ function loop(now) {
     if (sw.bus && sw.drv && act !== 5 && blackoutTimer <= 0) {
       throttle = Math.max(-0.5, Math.min(1.0, throttle + thrIn * 0.85 * dt));
       if (throttle > 0.15 && !usedThrottle) { usedThrottle = true; updateTrialUI(); }
-      if (keys.has(' ')) throttle *= Math.pow(0.05, dt);
-      const boost = keys.has('shift') ? 1.85 : 1.0;
+      if (keys.has(settings.keys.brake)) throttle *= Math.pow(0.05, dt);
+      const boost = keys.has(settings.keys.boost) ? 1.85 : 1.0;
       fwd.set(0, 0, -1).applyEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
       shipVel.addScaledVector(fwd, throttle * 26 * boost * dt);
       fuel = Math.max(0, fuel - (Math.abs(throttle) * 0.22 * boost) * dt);
     } else {
       throttle *= Math.pow(0.25, dt);
     }
-    if (keys.has(' ') && sw.bus && sw.drv) shipVel.multiplyScalar(Math.pow(0.18, dt));
+    if (keys.has(settings.keys.brake) && sw.bus && sw.drv) shipVel.multiplyScalar(Math.pow(0.18, dt));
     else shipVel.multiplyScalar(Math.pow(0.72, dt));
 
     // Black Ring hazard: pulls gently if you fly too close, and kills you silently (NO P2!) if swallowed!

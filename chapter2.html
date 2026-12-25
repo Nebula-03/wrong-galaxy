@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=5">
+<link rel="stylesheet" href="ch2.css?v=6">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -44,6 +44,7 @@
   <div class="top-actions">
     <button id="btn-snd" class="on" title="Mute / Unmute Suspense Music (M)">Music</button>
     <button id="btn-voice" class="on" title="Toggle Spoken Voices">Voice</button>
+    <button id="btn-set" title="Audio Mixer &amp; Key Controls">Settings</button>
     <button onclick="location.href='index.html'" title="Chapter I">Ch I</button>
   </div>
 </div>
@@ -77,6 +78,25 @@
   <button data-ang="1.04">◀ Left Consoles</button>
   <button data-ang="0.00" class="active">Center Helm</button>
   <button data-ang="-1.04">Right Array ▶</button>
+</div>
+
+<!-- Interactive 3D Intergalactic Star Map Overlay (opens when clicking [4] STAR MAP!) -->
+<div id="starmap-modal" class="hidden">
+  <canvas id="sm-canvas"></canvas>
+  <div id="sm-card">
+    <div id="gal-eyebrow" style="color:#c79eff">MQ-01 · INTERGALACTIC STAR MAP</div>
+    <div id="sm-name">Full Signal Route</div>
+    <div id="sm-dist">Hoag's Object → M64 → Unknown Galaxy</div>
+    <div id="sm-fact">Hoag's Object sits ~580 million light-years behind you. Ahead of M64 lies a faint unnamed spiral pulsing with the exact same prime-number signal.</div>
+    <div id="sm-jumps">
+      <button data-sm="route" class="active">Full Route</button>
+      <button data-sm="hoag">Hoag's Object</button>
+      <button data-sm="m64">M64 · Here</button>
+      <button data-sm="unk">Unknown Signal</button>
+    </div>
+    <div class="gal-hint">Drag to orbit · Scroll to zoom · [Esc] or Close to return to bridge</div>
+  </div>
+  <button id="sm-close" class="primary">Return to Bridge</button>
 </div>
 
 <!-- Act III: Side-by-Side Signal Comparison Console -->
@@ -245,6 +265,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=10"></script>
+<script type="module" src="src/ch2_main.js?v=17"></script>
 </body>
 </html>

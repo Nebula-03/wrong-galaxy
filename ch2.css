@@ -184,6 +184,26 @@
 #fb-hits-wrap.warn { color: #ffb469; }
 #fb-hits-wrap.danger { color: #ff6262; font-weight: 700; }
 
+/* Interactive 3D Intergalactic Star Map Overlay ([4] STAR MAP) */
+#starmap-modal {
+  position: fixed; inset: 0; z-index: 20;
+  background: #02040a;
+}
+#sm-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+#sm-card {
+  position: fixed; top: 18px; left: 18px; width: min(370px, calc(100% - 36px));
+  padding: 14px 16px; border-radius: 10px; z-index: 21;
+  background: rgba(6, 10, 18, 0.84); border: 1px solid rgba(199, 158, 255, 0.36);
+  backdrop-filter: blur(10px);
+}
+#sm-name { font-size: 18px; font-weight: 700; color: #f4f7fa; margin-top: 2px; }
+#sm-dist { font-size: 11px; color: #c79eff; margin: 2px 0 8px; }
+#sm-fact { font-family: system-ui, -apple-system, sans-serif; font-size: 12.5px; line-height: 1.48; color: rgba(226,235,242,0.82); margin-bottom: 10px; }
+#sm-jumps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#sm-jumps button { padding: 4px 9px; font-size: 10.5px; }
+#sm-jumps button.active { border-color: #62f5c8; color: #62f5c8; background: rgba(14, 42, 38, 0.86); }
+#sm-close { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 21; }
+
 @media (max-width: 720px) {
   .rep-list { grid-template-columns: 1fr; }
   .cmp-grid { grid-template-columns: 1fr; }

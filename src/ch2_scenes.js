@@ -694,7 +694,14 @@ export function buildFlightTrialCourse() {
   buoy.visible = false;
   grp.add(buoy);
 
-  // Drifting Basalt Asteroid Slalom Rocks (Level 4!)
+  // Dedicated bright sunlit key + cool rim lights so every incoming asteroid pops clearly against dark space!
+  const rockKey = new THREE.DirectionalLight(0xffe6c4, 2.2);
+  rockKey.position.set(18, 22, 16);
+  const rockRim = new THREE.DirectionalLight(0x6ec2ff, 1.15);
+  rockRim.position.set(-20, 8, -14);
+  grp.add(rockKey, rockRim);
+
+  // Drifting Basalt Asteroid Slalom Rocks (Level 4!) — sized, lit & aligned right inside the bridge glass!
   const rMaps = makeRockMaps('storm');
   const rockGeo = new THREE.DodecahedronGeometry(1, 1);
   const rp = rockGeo.attributes.position;
@@ -704,16 +711,25 @@ export function buildFlightTrialCourse() {
     rp.setXYZ(i, x * k, y * k, z * k);
   }
   rockGeo.computeVertexNormals();
-  const rockMat = new THREE.MeshStandardMaterial({ map: rMaps.map, bumpMap: rMaps.bumpMap, color: 0x7e8794, roughness: 0.9 });
+  const rockMat = new THREE.MeshStandardMaterial({
+    map: rMaps.map, bumpMap: rMaps.bumpMap, bumpScale: 0.32,
+    color: 0xc2b8ae, emissive: 0x3b2a20, emissiveIntensity: 0.55,
+    roughness: 0.82, metalness: 0.1
+  });
   const rocks = [];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 14; i++) {
+    const holder = new THREE.Group();
     const m = new THREE.Mesh(rockGeo, rockMat);
-    const s = 1.6 + Math.random() * 2.4;
+    const s = 1.7 + Math.random() * 1.9;
     m.scale.setScalar(s);
-    m.position.set((Math.random() - 0.5) * 44, (Math.random() - 0.5) * 16, -35 - Math.random() * 145);
-    m.visible = false;
-    grp.add(m);
-    rocks.push({ m, r: s, rx: (Math.random() - 0.5) * 1.4, ry: (Math.random() - 0.5) * 1.4, hitCd: 0 });
+    const halo = makeGlowSprite('rgba(255,180,108,0.52)', s * 3.2);
+    holder.add(m, halo);
+    const baseX = (Math.random() - 0.5) * 42;
+    const baseY = 2.6 + (Math.random() - 0.5) * 3.6; // strictly visible through the bridge glass!
+    holder.position.set(baseX, baseY, -55 - i * 11);
+    holder.visible = false;
+    grp.add(holder);
+    rocks.push({ m: holder, mesh: m, halo, r: s, baseX, baseY, rx: (Math.random() - 0.5) * 1.2, ry: (Math.random() - 0.5) * 1.2, hitCd: 0 });
   }
 
   // Dust shear streaks (Level 5 final exam squall!)
@@ -732,7 +748,15 @@ export function buildFlightTrialCourse() {
 
   return {
     grp, buoy,
-    setBuoy(show, zDist = -95) { buoy.visible = show; buoy.position.set(0, 0, zDist); },
+    setBuoy(show, zDist = -95) { buoy.visible = show; buoy.position.set(0, 2.2, zDist); },
+    resetRocks() {
+      rocks.forEach((rk, i) => {
+        rk.baseX = (Math.random() - 0.5) * 42;
+        rk.baseY = 2.6 + (Math.random() - 0.5) * 3.6;
+        rk.m.position.set(rk.baseX, rk.baseY, -62 - i * 12.5);
+        rk.hitCd = 0;
+      });
+    },
     update(dt, { speed, yawRate, pitchRate, showRocks, showSquall, dodgeX, onHit }) {
       const flow = Math.max(4, speed) * 0.85;
       for (let i = 0; i < dustN; i++) {
@@ -757,19 +781,27 @@ export function buildFlightTrialCourse() {
       rocks.forEach(rk => {
         rk.m.visible = showRocks;
         if (!showRocks) return;
-        rk.m.position.z += Math.max(26, speed * 0.9) * dt;
-        rk.m.position.x -= yawRate * 14 * dt;
-        rk.m.rotation.x += rk.rx * dt; rk.m.rotation.y += rk.ry * dt;
+        const approach = Math.max(20, Math.min(36, 18 + speed * 0.42));
+        rk.m.position.z += approach * dt;
+        rk.m.position.x = rk.baseX - (dodgeX || 0);
+        rk.m.position.y = rk.baseY;
+        rk.mesh.rotation.x += rk.rx * dt;
+        rk.mesh.rotation.y += rk.ry * dt;
+        // Soft proximity amber halo so threats read effortlessly from afar!
+        const near = Math.max(0.18, Math.min(0.85, (rk.m.position.z + 135) / 115));
+        rk.halo.material.opacity = near;
         if (rk.hitCd > 0) rk.hitCd -= dt;
-        if (rk.hitCd <= 0 && Math.abs(rk.m.position.z + 5) < 4.0 && Math.abs(rk.m.position.x) < rk.r + 3.2 && Math.abs(rk.m.position.y) < rk.r + 3.5) {
-          rk.hitCd = 1.1;
-          rk.m.position.z = -155 - Math.random() * 30;
+        if (rk.hitCd <= 0 && Math.abs(rk.m.position.z + 4.5) < 2.8 && Math.abs(rk.m.position.x) < rk.r + 1.35 && Math.abs(rk.m.position.y - 2.6) < rk.r + 2.4) {
+          rk.hitCd = 1.25;
+          rk.baseX = (dodgeX || 0) + (Math.random() - 0.5) * 40;
+          rk.baseY = 2.6 + (Math.random() - 0.5) * 3.6;
+          rk.m.position.z = -165 - Math.random() * 25;
           if (onHit) onHit();
         }
-        if (rk.m.position.z > 8) {
-          rk.m.position.z = -155 - Math.random() * 30;
-          rk.m.position.x = (Math.random() - 0.5) * 38 + (dodgeX || 0) * 0.08;
-          rk.m.position.y = (Math.random() - 0.5) * 10;
+        if (rk.m.position.z > 6) {
+          rk.baseX = (dodgeX || 0) + (Math.random() - 0.5) * 40;
+          rk.baseY = 2.6 + (Math.random() - 0.5) * 3.6;
+          rk.m.position.z = -165 - Math.random() * 25;
         }
       });
 
