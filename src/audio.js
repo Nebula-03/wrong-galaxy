@@ -225,8 +225,8 @@ export class DeadBandAudio {
       const otherVoices = en.filter(v => !maleRe.test(v.name));
 
       if (speaker === 'P2') {
-        // Distinct deeper alien veteran voice — choppy & weird when garbled, calm & commanding when clear!
         if (mood === 'garbled') { u.pitch = 0.56; u.rate = 0.78; }
+        else if (mood === 'shocked') { u.pitch = 0.90; u.rate = 1.16; }
         else { u.pitch = 0.72; u.rate = 0.90; }
         if (otherVoices.length) u.voice = otherVoices[0];
         else if (en.length >= 2) u.voice = en[1];
@@ -239,7 +239,7 @@ export class DeadBandAudio {
       } else if (speaker === 'RV-04') {
         u.pitch = 1.32; u.rate = 1.12;
       } else {
-        // Kael (P1): casual, warm, husky, funny alien man — expressive curiosity & fear!
+        // Kael (P1): casual, warm, husky, funny alien man — including weak shaky injured voice!
         const m = {
           calm:     [0.80, 0.96],
           curious:  [0.92, 0.92],
@@ -247,14 +247,26 @@ export class DeadBandAudio {
           happy:    [1.02, 1.12],
           confused: [0.72, 0.86],
           scared:   [1.08, 1.18],
-          panic:    [1.18, 1.32]
+          panic:    [1.18, 1.32],
+          shaky:    [0.84, 0.62]
         }[mood] || [0.80, 0.96];
         u.pitch = m[0]; u.rate = m[1];
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
       }
-      u.volume = 0.88;
+      u.volume = mood === 'shaky' ? 0.68 : 0.88;
       s.speak(u);
+      // Add faint trembling breath undertone for shaky injured Kael line!
+      if (mood === 'shaky' && this.ctx) {
+        const now = this.ctx.currentTime;
+        const bSrc = this.ctx.createBufferSource(); bSrc.buffer = this.noiseBuf;
+        const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 540; bp.Q.value = 3.2;
+        const lfo = this.ctx.createOscillator(), lfoG = this.ctx.createGain(), bg = this.ctx.createGain();
+        lfo.frequency.value = 8.5; lfoG.gain.value = 0.032; bg.gain.value = 0.04;
+        lfo.connect(lfoG); lfoG.connect(bg.gain);
+        bSrc.connect(bp); bp.connect(bg); bg.connect(this.master);
+        bSrc.start(now); lfo.start(now); bSrc.stop(now + 1.8); lfo.stop(now + 1.8);
+      }
     } catch (_) {}
   }
 

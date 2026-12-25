@@ -343,7 +343,7 @@ function enterGame() {
   gameElapsed = 0; introSpoke = false; nebSpoke = false; nebDodgeX = 0;
   clearBlinkTimers();
   crashScene.grp.visible = false; crashScene.reset();
-  eyelids.className = 'hidden'; canvas.classList.remove('blurry');
+  eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft');
   crackOverlay.classList.add('hidden'); decModal.classList.add('hidden');
   ['bus', 'cool', 'drv', 'com', 'lgt', 'shnt'].forEach(k => setSwitch(k, false, true));
   setAct(1); updateTrialUI();
@@ -376,21 +376,33 @@ function triggerAct5() {
   setAct(5);
   ctrlHint.classList.add('hidden');
 
-  // First-person POV waking eyelids blink sequence!
+  // Realistic feathered human waking blink -> see P2 rushing in -> P2 shouts -> Kael shaky whisper -> eyes close -> Chapter I ends!
   clearBlinkTimers();
   eyelids.className = 'shut';
   canvas.classList.add('blurry');
-  blinkTimers.push(setTimeout(() => { eyelids.className = 'squint'; }, 900));
-  blinkTimers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1850));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'half'; }, 850));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1600));
+  blinkTimers.push(setTimeout(() => {
+    eyelids.className = 'squint';
+    canvas.classList.remove('blurry');
+    canvas.classList.add('soft');
+  }, 2250));
   blinkTimers.push(setTimeout(() => {
     eyelids.className = '';
-    log('KAEL', "Ow… everything hurts. Footsteps? Outside?", 4.6, true, 'scared');
-  }, 2550));
-  blinkTimers.push(setTimeout(() => { canvas.classList.remove('blurry'); eyelids.className = 'squint'; }, 3600));
-  blinkTimers.push(setTimeout(() => { eyelids.className = ''; }, 4100));
+    canvas.classList.remove('soft');
+    log('P2', "What the fuck— hold on, I'm coming to help you!", 4.4, true, 'shocked');
+  }, 3200));
   blinkTimers.push(setTimeout(() => {
-    eyelids.className = 'hidden';
-    log('P2', "You're alive? Nobody survives that storm… Come on, rookie.", 6.4, true, 'calm');
+    log('KAEL', "H-help… who… who are you…?", 4.2, true, 'shaky');
+    eyelids.className = 'droop';
+    canvas.classList.add('soft');
+  }, 6200));
+  blinkTimers.push(setTimeout(() => {
+    eyelids.className = 'fadeout';
+    canvas.classList.add('blurry');
+  }, 8500));
+  blinkTimers.push(setTimeout(() => {
+    canvas.classList.remove('soft', 'blurry');
     mode = 'ending';
     endStats.innerHTML =
       `<span>Logs: <b>${logsFound}/3</b></span>` +
@@ -398,7 +410,7 @@ function triggerAct5() {
       `<span>Fuel: <b>${Math.round(fuel)}%</b></span>` +
       `<span>SOS tries: <b>${sosAttempts}</b></span>`;
     ch1End.classList.remove('hidden');
-  }, 5600));
+  }, 10100));
 }
 
 // ---------- Interactive Galaxy Chart ([G]) ----------
@@ -414,6 +426,7 @@ function toggleGalaxyChart(force) {
   const open = typeof force === 'boolean' ? force : mode !== 'galaxy';
   if (open) {
     mode = 'galaxy';
+    eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft');
     galHoag.grp.visible = galaxyTarget === 'hoag';
     galM64.grp.visible = galaxyTarget === 'm64';
     if (galaxyTarget === 'm64') {

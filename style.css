@@ -246,26 +246,46 @@ button.confirm-teal {
 #crack-overlay {
   position: fixed; inset: 0; pointer-events: none; z-index: 4;
   background:
-    linear-gradient(128deg, transparent 48%, rgba(215, 235, 255, 0.28) 48.2%, transparent 48.5%),
-    linear-gradient(38deg, transparent 56%, rgba(215, 235, 255, 0.22) 56.2%, transparent 56.5%),
-    radial-gradient(circle at 22% 18%, rgba(255, 140, 80, 0.14), transparent 36%),
-    radial-gradient(circle at 78% 82%, rgba(255, 110, 60, 0.16), transparent 40%);
+    linear-gradient(124deg, transparent 84%, rgba(215, 235, 255, 0.22) 84.18%, transparent 84.45%),
+    linear-gradient(148deg, transparent 80%, rgba(215, 235, 255, 0.16) 80.15%, transparent 80.4%),
+    linear-gradient(28deg, rgba(215, 235, 255, 0.18) 10%, transparent 10.25%),
+    radial-gradient(circle at 14% 16%, rgba(255, 130, 68, 0.12), transparent 34%),
+    radial-gradient(circle at 86% 84%, rgba(255, 100, 52, 0.15), transparent 38%);
 }
-/* First-person waking eyelids blink + soft post-crash blur! */
+/* Realistic soft-feathered human eyelids POV (no sharp cartoon ovals!) */
 #eyelids { position: fixed; inset: 0; pointer-events: none; z-index: 8; overflow: hidden; }
 #lid-top, #lid-bot {
-  position: absolute; left: -5%; right: -5%; height: 55%;
-  background: #000;
-  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+  position: absolute; left: 0; right: 0; height: 68%;
+  transition: transform 0.65s cubic-bezier(0.32, 0.02, 0.22, 1), opacity 0.65s ease;
 }
-#lid-top { top: 0; border-radius: 0 0 50% 50%; transform: translateY(-102%); }
-#lid-bot { bottom: 0; border-radius: 50% 50% 0 0; transform: translateY(102%); }
+#lid-top {
+  top: 0;
+  background: linear-gradient(180deg, #000 0%, #000 58%, rgba(12, 4, 2, 0.92) 78%, rgba(24, 8, 4, 0.0) 100%);
+  transform: translateY(-105%);
+}
+#lid-bot {
+  bottom: 0;
+  background: linear-gradient(0deg, #000 0%, #000 58%, rgba(12, 4, 2, 0.92) 78%, rgba(24, 8, 4, 0.0) 100%);
+  transform: translateY(105%);
+}
 #eyelids.shut #lid-top { transform: translateY(0%); }
 #eyelids.shut #lid-bot { transform: translateY(0%); }
-#eyelids.squint #lid-top { transform: translateY(-28%); }
-#eyelids.squint #lid-bot { transform: translateY(28%); }
-#game.blurry { filter: blur(6px) brightness(0.8); transition: filter 0.9s ease-out; }
+#eyelids.half #lid-top { transform: translateY(-34%); }
+#eyelids.half #lid-bot { transform: translateY(34%); }
+#eyelids.squint #lid-top { transform: translateY(-54%); }
+#eyelids.squint #lid-bot { transform: translateY(54%); }
+#eyelids.droop #lid-top { transform: translateY(-18%); transition-duration: 1.5s; }
+#eyelids.droop #lid-bot { transform: translateY(22%); transition-duration: 1.5s; }
+#eyelids.fadeout #lid-top { transform: translateY(0%); transition-duration: 1.3s; }
+#eyelids.fadeout #lid-bot { transform: translateY(0%); transition-duration: 1.3s; }
+#eyelids::after {
+  content: ''; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.62) 100%);
+}
+#game.blurry { filter: blur(9px) brightness(0.72); transition: filter 1.1s ease-out; }
+#game.soft { filter: blur(2.6px) brightness(0.92); transition: filter 0.9s ease-out; }
 #game { transition: filter 0.9s ease-out; }
+#log-box.mood-shaky { border-left-color: #ff8e8e; opacity: 0.94; }
 
 /* Frame the Chapter I ending card compactly at the bottom so P2, flare, smoke & M64 shine above! */
 #ch1-end { background: linear-gradient(180deg, rgba(2,4,10,0) 0%, rgba(2,4,10,0.08) 58%, rgba(2,4,10,0.78) 100%); padding: 14px 20px 18px; }
