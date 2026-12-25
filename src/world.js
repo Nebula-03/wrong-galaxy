@@ -214,6 +214,26 @@ export function buildNebulaCorridor() {
     rocks.push({ m, r: s, rx: (Math.random() - 0.5) * 1.6, ry: (Math.random() - 0.5) * 1.6, hitCd: 0 });
   }
 
+  // Fast glowing meteor shower streaks zipping across the nebula clouds!
+  const metCount = 44;
+  const metPos = new Float32Array(metCount * 6);
+  const metData = [];
+  for (let i = 0; i < metCount; i++) {
+    metData.push({
+      x: (Math.random() - 0.5) * 120,
+      y: (Math.random() - 0.5) * 60,
+      z: -25 - Math.random() * 220,
+      len: 10 + Math.random() * 14,
+      spd: 95 + Math.random() * 75
+    });
+  }
+  const metGeo = new THREE.BufferGeometry();
+  metGeo.setAttribute('position', new THREE.BufferAttribute(metPos, 3));
+  const meteors = new THREE.LineSegments(metGeo, new THREE.LineBasicMaterial({
+    color: 0xffd7a8, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  grp.add(meteors);
+
   return {
     grp,
     update(dt, active, dodgeX, onHit) {
@@ -226,6 +246,21 @@ export function buildNebulaCorridor() {
           sp.position.x = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 58) + dodgeX * 0.15;
         }
       }
+      // Update fast meteor shower streaks
+      for (let i = 0; i < metCount; i++) {
+        const md = metData[i];
+        md.z += md.spd * dt;
+        md.y -= md.spd * 0.12 * dt;
+        if (md.z > 20) {
+          md.z = -220 - Math.random() * 40;
+          md.x = (Math.random() - 0.5) * 120 + dodgeX * 0.3;
+          md.y = 20 + (Math.random() - 0.5) * 45;
+        }
+        const k = i * 6;
+        metPos[k] = md.x; metPos[k + 1] = md.y; metPos[k + 2] = md.z;
+        metPos[k + 3] = md.x - 1.2; metPos[k + 4] = md.y + 1.8; metPos[k + 5] = md.z - md.len;
+      }
+      metGeo.attributes.position.needsUpdate = true;
       for (const rk of rocks) {
         rk.m.position.z += 52 * dt;
         rk.m.rotation.x += rk.rx * dt;

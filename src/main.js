@@ -211,7 +211,8 @@ let p2Contacted = false, p2Decoded = false, sosAttempts = 0, sosTargetTries = 3,
 let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
 let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
 let stormActive = false, stormStartDist = 0, stormLevel = 0, stormTravelled = 0, stormBoltCd = 0, crashedToP2 = false;
-let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebSpoke = false, nebDodgeX = 0;
+let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebSpoke = false, nebDodgeX = 0, p2AutoPinged = false;
+const STORM_EDGE_DIST = 500; // Storm sits 500 m out from start; P2 signals back within 100 m (400 m+ out)!
 const blinkTimers = [];
 function clearBlinkTimers() { while (blinkTimers.length) clearTimeout(blinkTimers.pop()); }
 // Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
@@ -234,7 +235,7 @@ function setSwitch(id, val, silent = false) {
   if (!silent) audio.switchClick(val);
   if (id === 'bus' && val) { audio.engineBoot(); log('KAEL', "Okay… screens alive. Less scary now.", 4.2, false, 'calm'); }
   if (id === 'cool' && val && act === 1) log('KAEL', "Coolant humming. Nice and chilly.", 3.6, false, 'calm');
-  if (id === 'drv' && val) { audio.engineBoot(); if (act === 1) log('KAEL', "Whoa… old tug still kicks hard.", 4.0, false, 'amazed'); }
+  if (id === 'drv' && val) { audio.engineBoot(); if (act === 1) log('KAEL', "Old tug still kicks hard.", 3.6, false, 'amazed'); }
   if (id === 'com' && val && act === 1) log('KAEL', "Hear that pulse? What IS that?", 4.8, false, 'curious');
   if (id === 'lgt' && val && act === 1) log('KAEL', "Oh… that looks way too creepy.", 4.4, false, 'scared');
   if (id === 'shnt' && val) handleShuntOrPatch();
@@ -340,7 +341,7 @@ function enterGame() {
   p2Contacted = false; p2Decoded = false; sosAttempts = 0; sosTargetTries = 2 + Math.floor(Math.random() * 3); sosBeepCd = 0;
   lostWarned = false; fuelWarned = false; anomWarned = false; offVecCd = 0;
   decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormTravelled = 0; stormBoltCd = 0; crashedToP2 = false;
-  gameElapsed = 0; introSpoke = false; nebSpoke = false; nebDodgeX = 0;
+  gameElapsed = 0; introSpoke = false; nebSpoke = false; nebDodgeX = 0; p2AutoPinged = false;
   clearBlinkTimers();
   crashScene.grp.visible = false; crashScene.reset();
   eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft');
@@ -577,12 +578,11 @@ function getRelativeTurn(targetPos) {
 function triggerSOS() {
   if (fTask || decOpen) return;
   if (!sw.bus) {
-    showBanner('NO BUS POWER · Flip [1:BUS] to use Distress Radio', 'warn', 2.4);
-    log('KAEL', "Great idea calling for help on a dead dashboard. Hit [1:BUS] first, genius.", 4.6, true, 'confused');
+    showBanner('NO BUS POWER · Flip [1:BUS] first', 'warn', 2.4);
+    log('KAEL', "Dead dash… flip [1:BUS] first.", 3.6, true, 'confused');
     return;
   }
   if (!sw.com) setSwitch('com', true);
-  // Random unpredictable 2.0–4.5s beeping wait every time!
   const waitSec = 2.0 + Math.random() * 2.5;
   sosBeepCd = 0;
   fTask = { id: 'sos', label: 'SOS TRANSMITTING · WAITING', prog: 0, dur: waitSec };
@@ -607,28 +607,28 @@ function playDecoderStage(step) {
   decClarity = pct;
   if (step === 0) {
     decStatus.textContent = 'DISTORTED · 25%';
-    decText.textContent = "…kzz— Hold… …violent… kzzzt… storm… 200… kzz…";
-    decHint.innerHTML = 'Heavy static! Click <b>Filter &amp; Replay Voice</b> to clean up the alien transmission.';
+    decText.textContent = "…kzz— Careful… storm… 100 m… kzz… help…";
+    decHint.innerHTML = 'Heavy static! Click <b>Filter &amp; Replay Voice</b> to clean up P2’s voice.';
     audio.playRadioBurst(0.22, 3.0);
-    audio.speak('P2', 'kzz... hold... violent... storm... two hundred... kzz', 'garbled');
+    audio.speak('P2', 'kzz... careful... storm... hundred meters... help... kzz', 'garbled');
   } else if (step < decTargetSteps) {
     decStatus.textContent = `FILTERING · ${Math.round(pct * 100)}%`;
-    decText.textContent = "Hold position… violent space storm… 200 meters ahead… follow radar… planet below…";
-    decHint.innerHTML = 'Almost clear! Hit <b>Filter &amp; Replay Voice</b> once more to isolate P2 clearly.';
+    decText.textContent = "Careful… violent storm 100 m ahead… way to my planet… I'm waiting… need help…";
+    decHint.innerHTML = 'Almost clear! Hit <b>Filter &amp; Replay Voice</b> once more.';
     audio.playRadioBurst(0.62, 3.2);
-    audio.speak('P2', 'Hold position... violent space storm... 200 meters ahead... follow radar to my planet...', 'garbled');
+    audio.speak('P2', "Careful... violent storm 100 meters ahead... way to my planet... waiting... need help...", 'garbled');
   } else {
     decStatus.textContent = 'LOCKED · 100%';
-    decText.textContent = "HOLD POSITION! Violent space storm 200 m ahead along this vector. Keep moving right through it — I'm waiting on the planet below!";
+    decText.textContent = "Be careful! There is a storm 100 m ahead — that is the way to my planet. I'm waiting, I need help!";
     decText.classList.add('locked');
-    decHint.innerHTML = 'Voice crystal clear! Click <b>Lock &amp; Reply</b> to continue into the storm!';
+    decHint.innerHTML = 'Voice crystal clear! Click <b>✓ Msg Received · Continue →</b> to push through the storm.';
     decBoost.textContent = '↻ Replay Clear Voice';
     decLock.disabled = false;
     decLock.className = 'confirm-teal';
     decLock.textContent = '✓ Msg Received · Continue →';
     audio.sosPing();
     audio.playRadioBurst(0.95, 1.4);
-    audio.speak('P2', "Hold position! Violent space storm 200 meters ahead along this vector. Keep moving right through it — I'm waiting on the planet below!", 'calm');
+    audio.speak('P2', "Be careful! There is a storm 100 meters ahead. That is the way to my planet. I'm waiting, I need help!", 'calm');
   }
 }
 decBoost.addEventListener('click', () => {
@@ -663,35 +663,43 @@ decLock.addEventListener('click', () => {
   const obj = getActiveObjective();
   const nav = getRelativeTurn(obj.pos);
   lastObjDist = nav.dist;
-  showBanner('✓ P2 DECODED · FLY 200 m TO HIT THE STORM', 'done', 3.6);
-  log('P2', "Good, you read me clear! Push straight ahead — nebula & storm ahead. Dodge left/right with arrows!", 6.8, true, 'calm');
-  log('KAEL', "A space storm?! Uh… okay. Here goes!", 4.8, false, 'scared');
+  showBanner('✓ P2 DECODED · STORM 100 m AHEAD', 'done', 3.4);
+  log('P2', "Follow your vector — 100 meters to the storm. I need your help down here!", 6.2, true, 'calm');
+  log('KAEL', "Okay… holding steady. Coming.", 3.6, false, 'scared');
 });
 
 function deliverP2Reply() {
   sosAttempts++;
-  // Random 2-4 tries before P2's distorted alien voice breaks through!
-  if (!p2Contacted && sosAttempts < sosTargetTries) {
-    showBanner(`NO RESPONSE · TRY [T] AGAIN (Attempt ${sosAttempts})`, 'far', 2.8);
+  const distFromStart = shipPos.length();
+  const nearStorm = distFromStart >= STORM_EDGE_DIST - 100; // within 100 m of the 500 m storm edge!
+
+  // Too far from the storm (< 400 m explored): P2 is out of range — explore deeper first!
+  if (!p2Contacted && !nearStorm) {
+    const need = Math.max(10, Math.round((STORM_EDGE_DIST - 100) - distFromStart));
+    showBanner(`OUT OF RANGE · EXPLORE ${need} m DEEPER FOR SIGNAL`, 'far', 3.2);
     audio.switchClick(false);
-    const quips = [
-      "Just static… nobody hears me.",
-      "Still nothing… wait, someone there?"
-    ];
-    log('KAEL', quips[(sosAttempts - 1) % quips.length], 4.2, true, 'confused');
+    if (sosAttempts === 1) log('KAEL', "Too far… just static.", 3.4, true, 'confused');
+    return;
+  }
+
+  // Within 100 m of the storm: quick tension before locking onto P2's alien voice
+  if (!p2Contacted && !p2AutoPinged && sosAttempts < Math.min(sosTargetTries, 3)) {
+    showBanner(`FAINT SIGNAL NEARBY · TRY [T] AGAIN`, 'far', 2.8);
+    audio.switchClick(false);
+    log('KAEL', "Still static… closer now.", 3.4, true, 'curious');
     return;
   }
   if (!p2Decoded) {
-    showBanner('⚠ DISTORTED ALIEN VOICE — DECODING…', 'warn', 2.2);
-    log('P2', "▚▀█ kzz— st-storm… 200… ▓▒░", 3.2, true, 'garbled');
-    log('KAEL', "Wait— was that a voice?!", 3.6, false, 'curious');
+    showBanner('⚠ INCOMING ALIEN VOICE — DECODING…', 'warn', 2.2);
+    log('P2', "▚▀█ kzz— careful… storm… 100… ▓▒░", 3.2, true, 'garbled');
+    log('KAEL', "Wait— a voice?", 3.0, false, 'curious');
     setTimeout(() => { if (!p2Decoded) openDecoder(); }, 600);
     return;
   }
   const obj = getActiveObjective();
   const nav = getRelativeTurn(obj.pos);
   showBanner(`📡 P2: ${obj.name.toUpperCase()} · ${nav.dist} m (${nav.cue})`, 'done', 3.2);
-  log('P2', `${obj.name} is ${nav.dist} meters away — ${nav.cue}. Stay on the dashed line or the storm will swallow you blind!`, 6.2, true, 'calm');
+  log('P2', `Storm is straight ahead — push through, I'm waiting below!`, 5.4, true, 'calm');
 }
 
 function finishInteract(id) {
@@ -949,11 +957,21 @@ function loop(now) {
     }
     lastObjDist = activeNav.dist;
 
-    // After decoding P2's message: Nebula clouds + dodgeable small asteroids (<- / -> arrows) -> 200m Storm -> Crash on P2's planet!
+    // Only once player explores within 100m of the 500m storm edge (>= 400m out), P2 signals back!
+    const distFromStart = shipPos.length();
+    if (act !== 5 && !p2AutoPinged && !p2Decoded && sw.bus && sw.com && distFromStart >= STORM_EDGE_DIST - 100) {
+      p2AutoPinged = true;
+      showBanner('📡 INCOMING SIGNAL · 100 m FROM STORM!', 'done', 3.4);
+      audio.sosPing();
+      log('P2', "▚▀█ kzz— careful… storm… 100 m… ▓▒░", 3.4, true, 'garbled');
+      setTimeout(() => { if (!p2Decoded && !decOpen && act !== 5) openDecoder(); }, 700);
+    }
+
+    // After decoding P2's message: next 100m enters Nebula + Clouds + Meteor Shower + Asteroids -> Storm -> Crash!
     if (p2Decoded && !crashedToP2 && act !== 5) {
       if (!nebSpoke) {
         nebSpoke = true;
-        log('KAEL', "Whoa… look at those glowing clouds!", 4.6, false, 'amazed');
+        log('KAEL', "Glowing clouds… meteors everywhere.", 3.8, false, 'amazed');
       }
       // Sideways dodge lane inside the nebula corridor using <- / -> or A / D
       nebDodgeX = Math.max(-22, Math.min(22, nebDodgeX - yIn * 22 * dt));
@@ -963,14 +981,15 @@ function loop(now) {
         hull = Math.max(24, hull - 6); hitCount++;
         shake = Math.max(shake, 1.35); hurtFlash = 0.85;
         audio.impact(1.0);
-        log('KAEL', "Whoa—! Dodge left or right!", 3.2, true, 'panic');
+        // Silent screen warning only — Kael stays quiet (no repetitive "whoa" or "dodge left/right"!)
+        showBanner('⚠ HULL IMPACT · DODGE ← / →', 'warn', 1.4);
       });
-      if (stormTravelled >= 200 && !stormActive) {
+      if (stormTravelled >= 100 && !stormActive) {
         stormActive = true;
         actLabel.textContent = 'STORM WALL · BRACE FOR IMPACT';
         audio.alarm(3, true);
         audio.thunderCrack();
-        log('KAEL', "Storm! Hold on— losing altitude!", 4.4, true, 'panic');
+        log('KAEL', "Storm! Losing altitude!", 3.4, true, 'panic');
       }
       if (stormActive) {
         stormLevel = Math.min(1, stormLevel + dt * 0.28);
@@ -984,7 +1003,7 @@ function loop(now) {
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
         }
-        if (stormLevel >= 1 && stormTravelled > 410) {
+        if (stormLevel >= 1 && stormTravelled > 310) {
           triggerAct5();
         }
       }
@@ -995,12 +1014,15 @@ function loop(now) {
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
     if (act !== 5 && sw.bus && sw.cool && sw.drv && sw.com) {
       if (p2Decoded && !stormActive) {
-        const rem = Math.max(0, Math.round(200 - stormTravelled));
-        objLine.textContent = `Fly forward! Space Storm in ${rem} m · ${activeObj.name} (${activeNav.dist} m)`;
+        const rem = Math.max(0, Math.round(100 - stormTravelled));
+        objLine.textContent = `Nebula ahead! Space Storm in ${rem} m · Dodge ← / →`;
       } else if (stormActive) {
-        objLine.textContent = `SPACE STORM · ${Math.max(0, Math.round(410 - stormTravelled))} m to planet impact!`;
+        objLine.textContent = `SPACE STORM · ${Math.max(0, Math.round(310 - stormTravelled))} m to planet impact!`;
       } else {
-        objLine.textContent = `Target: ${activeObj.name} · ${activeNav.dist} m · ${activeNav.cue} · [T] SOS Radio`;
+        const remEdge = Math.max(0, Math.round((STORM_EDGE_DIST - 100) - shipPos.length()));
+        objLine.textContent = remEdge > 0
+          ? `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Storm edge: ${remEdge} m`
+          : `Target: ${activeObj.name} · ${activeNav.dist} m · [T] Answer P2!`;
       }
     }
 
