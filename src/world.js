@@ -159,3 +159,194 @@ export function buildMoatAnomaly(radius = 28) {
 export function buildOrrin4() {
   return buildAlienPlanet('orrin', 92);
 }
+
+// Soft procedural volumetric cloud texture for the Nebula Corridor & rising crash smoke
+function makeNebTex(rgb) {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d'), g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0.0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.9)`);
+  g.addColorStop(0.38, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.42)`);
+  g.addColorStop(1.0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+}
+
+// Glowing Nebula Corridor with rushing small asteroids to dodge with <- / -> arrows!
+export function buildNebulaCorridor() {
+  const grp = new THREE.Group();
+  grp.visible = false;
+
+  const palettes = [[90, 210, 255], [255, 110, 175], [165, 110, 255], [255, 175, 95]];
+  const texs = palettes.map(makeNebTex);
+  const clouds = [];
+  for (let i = 0; i < 34; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: texs[i % texs.length], blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, opacity: 0.24 + Math.random() * 0.16, fog: false
+    }));
+    const side = (i % 2 === 0 ? -1 : 1) * (10 + Math.random() * 58);
+    sp.position.set(side, (Math.random() - 0.5) * 44, -25 - Math.random() * 210);
+    const s = 26 + Math.random() * 34;
+    sp.scale.set(s * 1.25, s * 0.85, 1);
+    grp.add(sp);
+    clouds.push(sp);
+  }
+
+  // Rushing small dodgeable asteroids flying past the canopy!
+  const maps = makeRockMaps('storm');
+  const rockGeo = new THREE.DodecahedronGeometry(1, 1);
+  const p = rockGeo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 0.82 + 0.3 * Math.sin(x * 4 + y * 2) * Math.cos(z * 3.5);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  rockGeo.computeVertexNormals();
+  const rockMat = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bumpMap, bumpScale: 0.22, color: 0x7c8490, roughness: 0.9, metalness: 0.12 });
+  const count = 26;
+  const rocks = [];
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(rockGeo, rockMat);
+    const s = 1.15 + Math.random() * 2.2;
+    m.scale.setScalar(s);
+    m.position.set((Math.random() - 0.5) * 48, (Math.random() - 0.5) * 20, -45 - Math.random() * 200);
+    grp.add(m);
+    rocks.push({ m, r: s, rx: (Math.random() - 0.5) * 1.6, ry: (Math.random() - 0.5) * 1.6, hitCd: 0 });
+  }
+
+  return {
+    grp,
+    update(dt, active, dodgeX, onHit) {
+      grp.visible = active;
+      if (!active) return;
+      for (const sp of clouds) {
+        sp.position.z += 28 * dt;
+        if (sp.position.z > 20) {
+          sp.position.z = -210 - Math.random() * 35;
+          sp.position.x = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 58) + dodgeX * 0.15;
+        }
+      }
+      for (const rk of rocks) {
+        rk.m.position.z += 52 * dt;
+        rk.m.rotation.x += rk.rx * dt;
+        rk.m.rotation.y += rk.ry * dt;
+        if (rk.hitCd > 0) rk.hitCd -= dt;
+        // Local collision check against player's canopy lane (dodgeX)
+        if (rk.hitCd <= 0 && Math.abs(rk.m.position.z) < 3.6 && Math.abs(rk.m.position.x - dodgeX) < rk.r + 2.4 && Math.abs(rk.m.position.y) < rk.r + 2.8) {
+          rk.hitCd = 1.2;
+          rk.m.position.z = -205 - Math.random() * 40;
+          if (onHit) onHit();
+        }
+        if (rk.m.position.z > 14) {
+          rk.m.position.z = -210 - Math.random() * 35;
+          rk.m.position.x = dodgeX + (Math.random() - 0.5) * 44;
+          rk.m.position.y = (Math.random() - 0.5) * 18;
+        }
+      }
+    }
+  };
+}
+
+// Cinematic 3D Crash-Landing Scene on P2's Scorched Ember Planet (seen behind the cracked canopy!)
+export function buildCrashLandingScene() {
+  const grp = new THREE.Group();
+  grp.visible = false;
+
+  // Scorched dark rocky planetary ground
+  const gMaps = makeRockMaps('rust');
+  const groundGeo = new THREE.PlaneGeometry(340, 340, 40, 40);
+  const gp = groundGeo.attributes.position;
+  for (let i = 0; i < gp.count; i++) {
+    const x = gp.getX(i), y = gp.getY(i);
+    const bump = Math.sin(x * 0.08) * Math.cos(y * 0.07) * 2.8 + Math.sin(x * 0.22 + y * 0.17) * 0.8;
+    gp.setZ(i, bump + Math.max(0, (Math.abs(x) - 22) * 0.09));
+  }
+  groundGeo.computeVertexNormals();
+  const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({
+    map: gMaps.map, bumpMap: gMaps.bumpMap, bumpScale: 0.45, color: 0x3b2c25, roughness: 0.96, metalness: 0.06
+  }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -5.2, -90);
+  grp.add(ground);
+
+  // Scattered jagged boulders framing the ridge
+  const bGeo = new THREE.DodecahedronGeometry(1, 1);
+  const bMat = new THREE.MeshStandardMaterial({ map: gMaps.map, bumpMap: gMaps.bumpMap, color: 0x332620, roughness: 0.95 });
+  for (let i = 0; i < 20; i++) {
+    const b = new THREE.Mesh(bGeo, bMat);
+    const s = 1.6 + Math.random() * 4.5;
+    b.scale.set(s * 1.2, s * 0.72, s);
+    b.position.set((i % 2 === 0 ? -1 : 1) * (10 + Math.random() * 45), -4.2, -16 - Math.random() * 90);
+    b.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    grp.add(b);
+  }
+
+  // Sputtering glowing amber emergency flare resting on the ground ahead
+  const flareLight = new THREE.PointLight(0xff8c38, 3.8, 52);
+  flareLight.position.set(-4.2, -3.5, -18);
+  const flareSprite = makeStrobeSprite('rgba(255,148,58,0.95)', 7.5);
+  flareSprite.position.set(-4.2, -3.8, -18);
+  grp.add(flareLight, flareSprite);
+
+  // Rising soft drifting smoke plumes curling past the canopy
+  const smokeTex = makeNebTex([125, 118, 128]);
+  const smokes = [];
+  for (let i = 0; i < 14; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: smokeTex, transparent: true, depthWrite: false, opacity: 0.16 + Math.random() * 0.14
+    }));
+    sp.position.set((Math.random() - 0.5) * 18, -3.5 + i * 1.1, -13 - Math.random() * 14);
+    const s = 5 + Math.random() * 6; sp.scale.set(s, s * 0.85, 1);
+    grp.add(sp);
+    smokes.push({ sp, speed: 1.4 + Math.random() * 1.2, drift: (Math.random() - 0.5) * 1.1 });
+  }
+
+  // Real 3D Silhouette Figure of P2 stepping slowly toward your tug!
+  const p2 = new THREE.Group();
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0x2a201b, roughness: 0.78, metalness: 0.3 });
+  const visorMat = new THREE.MeshBasicMaterial({ color: 0xffb45c });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.9, 0.75), suitMat);
+  torso.position.y = 2.6;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 12), suitMat);
+  head.position.y = 4.05;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.26), visorMat);
+  visor.position.set(0, 4.06, 0.44);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.7, 0.48), suitMat); legL.position.set(-0.36, 0.85, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.7, 0.48), suitMat); legR.position.set(0.36, 0.85, 0);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.5, 0.36), suitMat); armL.position.set(-0.9, 2.55, 0); armL.rotation.z = 0.14;
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.5, 0.36), suitMat); armR.position.set(0.9, 2.75, 0.35); armR.rotation.x = -0.85;
+  const torchGlow = makeStrobeSprite('rgba(255,190,96,0.92)', 3.6);
+  torchGlow.position.set(0.9, 3.2, 0.95);
+  const torchLight = new THREE.PointLight(0xffb45c, 2.6, 22);
+  torchLight.position.set(0.9, 3.2, 1.1);
+  p2.add(torso, head, visor, legL, legR, armL, armR, torchGlow, torchLight);
+  p2.position.set(3.2, -5.0, -44);
+  grp.add(p2);
+
+  let walkProg = 0;
+  return {
+    grp,
+    reset() { walkProg = 0; p2.position.set(3.2, -5.0, -44); },
+    update(dt, t) {
+      if (!grp.visible) return;
+      // Sputtering flare flicker
+      flareLight.intensity = 2.8 + Math.sin(t * 14) * 0.8 + Math.cos(t * 23) * 0.4;
+      flareSprite.scale.setScalar(6.8 + Math.sin(t * 16) * 0.8);
+      // Drifting smoke plumes
+      for (const sm of smokes) {
+        sm.sp.position.y += sm.speed * dt;
+        sm.sp.position.x += sm.drift * dt;
+        if (sm.sp.position.y > 14) {
+          sm.sp.position.y = -4.2;
+          sm.sp.position.x = (Math.random() - 0.5) * 18;
+        }
+      }
+      // P2 slowly steps closer through the smoke toward Kael's canopy!
+      walkProg = Math.min(1, walkProg + dt * 0.14);
+      const z = -44 + walkProg * 28; // stops cleanly at z = -16 right in front of the glass!
+      p2.position.set(3.2 - walkProg * 1.4, -5.0 + Math.abs(Math.sin(t * 4.5)) * (walkProg < 1 ? 0.14 : 0), z);
+      legL.rotation.x = walkProg < 1 ? Math.sin(t * 4.5) * 0.32 : 0;
+      legR.rotation.x = walkProg < 1 ? -Math.sin(t * 4.5) * 0.32 : 0;
+    }
+  };
+}

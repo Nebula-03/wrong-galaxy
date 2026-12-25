@@ -139,7 +139,7 @@ export class DeadBandAudio {
   alienChirp(mood = 'calm') {
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx, now = ctx.currentTime;
-    const base = { calm: 190, amazed: 230, happy: 265, confused: 155, scared: 280, panic: 325 }[mood] || 190;
+    const base = { calm: 190, curious: 222, amazed: 240, happy: 270, confused: 155, scared: 288, panic: 332 }[mood] || 190;
     [0, 0.08].forEach((off, idx) => {
       const t = now + off;
       const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain();
@@ -239,15 +239,16 @@ export class DeadBandAudio {
       } else if (speaker === 'RV-04') {
         u.pitch = 1.32; u.rate = 1.12;
       } else {
-        // Kael (P1): casual, warm, husky, funny alien man!
+        // Kael (P1): casual, warm, husky, funny alien man — expressive curiosity & fear!
         const m = {
-          calm:     [0.80, 0.98],
-          amazed:   [0.90, 0.94],
-          happy:    [0.96, 1.12],
+          calm:     [0.80, 0.96],
+          curious:  [0.92, 0.92],
+          amazed:   [0.98, 0.94],
+          happy:    [1.02, 1.12],
           confused: [0.72, 0.86],
-          scared:   [1.02, 1.14],
-          panic:    [1.12, 1.28]
-        }[mood] || [0.80, 0.98];
+          scared:   [1.08, 1.18],
+          panic:    [1.18, 1.32]
+        }[mood] || [0.80, 0.96];
         u.pitch = m[0]; u.rate = m[1];
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];

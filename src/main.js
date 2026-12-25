@@ -9,7 +9,7 @@
 import { DeadBandAudio } from './audio.js';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js';
 import { buildCockpit, buildExteriorTug } from './cockpit.js';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4 } from './world.js';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildNebulaCorridor, buildCrashLandingScene } from './world.js';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -26,6 +26,7 @@ const hudTarget = document.getElementById('hud-target');
 const htBracket = document.getElementById('ht-bracket');
 const htText = document.getElementById('ht-text');
 const crackOverlay = document.getElementById('crack-overlay');
+const eyelids = document.getElementById('eyelids');
 const decModal = document.getElementById('decoder-modal');
 const decWave = document.getElementById('dec-wave');
 const decWaveCtx = decWave.getContext('2d');
@@ -129,6 +130,10 @@ const anomaly = buildMoatAnomaly(30);
 anomaly.grp.position.set(16, 10, -760);
 spaceScene.add(anomaly.grp);
 
+// Cinematic 3D Crash-Landing Scene on P2's Planet (ground + amber flare + smoke + walking P2!)
+const crashScene = buildCrashLandingScene();
+spaceScene.add(crashScene.grp);
+
 // Soft round foreground dust motes (zero square pixels!)
 const dustCv = document.createElement('canvas'); dustCv.width = dustCv.height = 32;
 const dcx = dustCv.getContext('2d'), dg = dcx.createRadialGradient(16, 16, 0, 16, 16, 16);
@@ -155,7 +160,9 @@ extTug.grp.visible = false;
 const floodLight = new THREE.SpotLight(0xfff1dc, 0.0, 260, Math.PI / 5, 0.55);
 floodLight.position.set(0, 0.4, -2);
 floodLight.target.position.set(0, 0, -40);
-shipRig.add(cockpit.root, extTug.grp, floodLight, floodLight.target);
+// Nebula Corridor + dodgeable asteroids attached to shipRig frame for clean <- / -> dodging!
+const nebulaRun = buildNebulaCorridor();
+shipRig.add(cockpit.root, extTug.grp, floodLight, floodLight.target, nebulaRun.grp);
 shipRig.add(camera); // camera sits right inside the 3D cockpit!
 spaceScene.add(shipRig);
 
@@ -204,7 +211,9 @@ let p2Contacted = false, p2Decoded = false, sosAttempts = 0, sosTargetTries = 3,
 let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
 let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
 let stormActive = false, stormStartDist = 0, stormLevel = 0, stormTravelled = 0, stormBoltCd = 0, crashedToP2 = false;
-let lastObjDist = 9999;
+let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebSpoke = false, nebDodgeX = 0;
+const blinkTimers = [];
+function clearBlinkTimers() { while (blinkTimers.length) clearTimeout(blinkTimers.pop()); }
 // Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
 let fTask = null; // { id, label, prog, dur }
 let fBanner = null; // { text, cls, timer }
@@ -223,11 +232,11 @@ function setSwitch(id, val, silent = false) {
   sw[id] = val;
   cockpit.switches[id].on = val;
   if (!silent) audio.switchClick(val);
-  if (id === 'bus' && val) { audio.engineBoot(); log('KAEL', "Rise and shine, bucket of bolts. Okay… screens are up.", 4.6, false, 'calm'); }
-  if (id === 'cool' && val && act === 1) log('KAEL', "Nice, coolant's humming. Nobody's melting today.", 4.0, false, 'calm');
-  if (id === 'drv' && val) { audio.engineBoot(); if (act === 1) log('KAEL', "Ooh, feel that kick! Old tug's still got some attitude.", 4.5, false, 'amazed'); }
-  if (id === 'com' && val && act === 1) log('KAEL', "Whoa, hear that pulse? Counting in primes under all that hiss… creepy and kinda awesome.", 6.0, false, 'amazed');
-  if (id === 'lgt' && val && act === 1) log('KAEL', "Floods on. Okay yep, that giant dish floating in pitch black definitely gives me the creeps.", 5.0, false, 'scared');
+  if (id === 'bus' && val) { audio.engineBoot(); log('KAEL', "Okay… screens alive. Less scary now.", 4.2, false, 'calm'); }
+  if (id === 'cool' && val && act === 1) log('KAEL', "Coolant humming. Nice and chilly.", 3.6, false, 'calm');
+  if (id === 'drv' && val) { audio.engineBoot(); if (act === 1) log('KAEL', "Whoa… old tug still kicks hard.", 4.0, false, 'amazed'); }
+  if (id === 'com' && val && act === 1) log('KAEL', "Hear that pulse? What IS that?", 4.8, false, 'curious');
+  if (id === 'lgt' && val && act === 1) log('KAEL', "Oh… that looks way too creepy.", 4.4, false, 'scared');
   if (id === 'shnt' && val) handleShuntOrPatch();
   if (act === 1 && sw.bus && sw.cool && sw.drv && sw.com && !buoyRead) {
     objLine.textContent = 'Systems online · Approach Buoy-07 ahead & press [F] to download log';
@@ -248,7 +257,7 @@ function handleShuntOrPatch() {
     leaking = false; gyroDrift = false; patchedOnce = true;
     heat = Math.max(30, heat - 28);
     showBanner('✓ COOLANT BYPASSED · GYRO STABLE', 'done', 2.6);
-    log('KAEL', "Yes! Seal's holding… gyro drift damped. Okay. Breathe, Kael. You're still alive.", 5.8, true, 'happy');
+    log('KAEL', "Got it! Okay… breathe, Kael.", 4.4, true, 'happy');
     audio.logChime();
     setTimeout(() => setSwitch('shnt', false, true), 900);
     if (act === 3) setAct(4);
@@ -264,7 +273,7 @@ function handleShuntOrPatch() {
     hull = Math.max(42, hull - 18);
     setTimeout(() => triggerAct5(), 2600);
   } else {
-    log('KAEL', "Nothing to shunt right now. Better save that breaker for an emergency.", 4.2, true, 'confused');
+    log('KAEL', "Not yet. Save that breaker.", 3.6, true, 'confused');
     setTimeout(() => setSwitch('shnt', false, true), 500);
   }
 }
@@ -331,13 +340,17 @@ function enterGame() {
   p2Contacted = false; p2Decoded = false; sosAttempts = 0; sosTargetTries = 2 + Math.floor(Math.random() * 3); sosBeepCd = 0;
   lostWarned = false; fuelWarned = false; anomWarned = false; offVecCd = 0;
   decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormTravelled = 0; stormBoltCd = 0; crashedToP2 = false;
+  gameElapsed = 0; introSpoke = false; nebSpoke = false; nebDodgeX = 0;
+  clearBlinkTimers();
+  crashScene.grp.visible = false; crashScene.reset();
+  eyelids.className = 'hidden'; canvas.classList.remove('blurry');
   crackOverlay.classList.add('hidden'); decModal.classList.add('hidden');
   ['bus', 'cool', 'drv', 'com', 'lgt', 'shnt'].forEach(k => setSwitch(k, false, true));
   setAct(1); updateTrialUI();
   if (!audio.enabled) { audio.toggle(true); syncAudioUi(); }
   titleScreen.classList.add('hidden'); ch1End.classList.add('hidden'); galUi.classList.add('hidden'); guideModal.classList.add('hidden');
   topBar.classList.remove('hidden'); ctrlHint.classList.remove('hidden');
-  log('KAEL', "Another lonely shift at Buoy-07… yay. Flip [1] to [4] on the dash, check the list on the right, and let's wake this tin can up.", 7.0, true, 'calm');
+  // Quiet, eerie silence for the first 15 seconds — Kael speaks once the cabin tension sinks in!
 }
 
 function triggerAct5() {
@@ -345,20 +358,39 @@ function triggerAct5() {
   crashedToP2 = true;
   act = 5; galaxyTarget = 'm64';
   hoagBackdrop.grp.visible = false; m64Backdrop.grp.visible = true;
+  m64Backdrop.grp.position.set(0, 260, -1080);
+  m64Backdrop.grp.scale.setScalar(29);
   orrin4.grp.visible = false; buoy07.grp.visible = false; wreck.grp.visible = false;
   icePocket.grp.visible = false; probe12.grp.visible = false; anomaly.grp.visible = false;
+  nebulaRun.update(0, false, 0, null);
+  crashScene.reset(); crashScene.grp.visible = true;
   galHoag.grp.visible = false; galM64.grp.visible = true;
   stormActive = false; stormLevel = 0;
   shipPos.set(0, 0, 0); shipVel.set(0, 0, 0); throttle = 0;
-  pitch = 0.08; yaw = 0; roll = -0.09;
+  pitch = 0.04; yaw = 0; roll = -0.04;
+  camView = 'cockpit'; cockpit.root.visible = true; extTug.grp.visible = false;
   setSwitch('lgt', false, true); setSwitch('drv', false, true);
   crackOverlay.classList.remove('hidden');
   audio.impact(1.45); audio.thunderCrack();
   hurtFlash = 0.9; shake = 2.0;
   setAct(5);
-  log('KAEL', "Ow… okay, everything hurts. Canopy's cracked… wait— are those footsteps outside?!", 6.2, true, 'scared');
-  setTimeout(() => {
-    log('P2', "You're actually alive? Nobody flies a relay tug straight through that storm… Come on, rookie.", 6.8, true, 'calm');
+  ctrlHint.classList.add('hidden');
+
+  // First-person POV waking eyelids blink sequence!
+  clearBlinkTimers();
+  eyelids.className = 'shut';
+  canvas.classList.add('blurry');
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'squint'; }, 900));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1850));
+  blinkTimers.push(setTimeout(() => {
+    eyelids.className = '';
+    log('KAEL', "Ow… everything hurts. Footsteps? Outside?", 4.6, true, 'scared');
+  }, 2550));
+  blinkTimers.push(setTimeout(() => { canvas.classList.remove('blurry'); eyelids.className = 'squint'; }, 3600));
+  blinkTimers.push(setTimeout(() => { eyelids.className = ''; }, 4100));
+  blinkTimers.push(setTimeout(() => {
+    eyelids.className = 'hidden';
+    log('P2', "You're alive? Nobody survives that storm… Come on, rookie.", 6.4, true, 'calm');
     mode = 'ending';
     endStats.innerHTML =
       `<span>Logs: <b>${logsFound}/3</b></span>` +
@@ -366,8 +398,7 @@ function triggerAct5() {
       `<span>Fuel: <b>${Math.round(fuel)}%</b></span>` +
       `<span>SOS tries: <b>${sosAttempts}</b></span>`;
     ch1End.classList.remove('hidden');
-    ctrlHint.classList.add('hidden');
-  }, 3600);
+  }, 5600));
 }
 
 // ---------- Interactive Galaxy Chart ([G]) ----------
@@ -600,8 +631,8 @@ decLock.addEventListener('click', () => {
   const nav = getRelativeTurn(obj.pos);
   lastObjDist = nav.dist;
   showBanner('✓ P2 DECODED · FLY 200 m TO HIT THE STORM', 'done', 3.6);
-  log('P2', "Good, you read me clear! Push straight ahead on your radar vector — storm hits in 200 meters. Brace your hull!", 7.2, true, 'calm');
-  log('KAEL', "A space storm?! Ha-ha awesome… totally fine… pushing forward now!", 5.6, false, 'scared');
+  log('P2', "Good, you read me clear! Push straight ahead — nebula & storm ahead. Dodge left/right with arrows!", 6.8, true, 'calm');
+  log('KAEL', "A space storm?! Uh… okay. Here goes!", 4.8, false, 'scared');
 });
 
 function deliverP2Reply() {
@@ -611,16 +642,16 @@ function deliverP2Reply() {
     showBanner(`NO RESPONSE · TRY [T] AGAIN (Attempt ${sosAttempts})`, 'far', 2.8);
     audio.switchClick(false);
     const quips = [
-      "Static… nada. Just the universe whistling at me. Cool. I'll try again.",
-      "Hello? Anybody? Any alien with a working radio? …Ugh. One more shot."
+      "Just static… nobody hears me.",
+      "Still nothing… wait, someone there?"
     ];
-    log('KAEL', quips[(sosAttempts - 1) % quips.length], 5.2, true, 'confused');
+    log('KAEL', quips[(sosAttempts - 1) % quips.length], 4.2, true, 'confused');
     return;
   }
   if (!p2Decoded) {
     showBanner('⚠ DISTORTED ALIEN VOICE — DECODING…', 'warn', 2.2);
     log('P2', "▚▀█ kzz— st-storm… 200… ▓▒░", 3.2, true, 'garbled');
-    log('KAEL', "WHOA! Something's talking back— sounds totally alien! Opening the decoder!", 4.4, false, 'amazed');
+    log('KAEL', "Wait— was that a voice?!", 3.6, false, 'curious');
     setTimeout(() => { if (!p2Decoded) openDecoder(); }, 600);
     return;
   }
@@ -639,20 +670,20 @@ function finishInteract(id) {
     showBanner('✓ BUOY-07 LOG DOWNLOADED · HEAD TO [WRK]', 'done', 3.0);
     audio.logChime();
     log('TRAFFIC', "Buoy-07 shows thermal drift only, RV-04. Stand down. Shutting down relay at 04:00.", 5.8, true, 'calm');
-    log('KAEL', "No… that's not drift. It counts in primes! I have to see what's inside the Moat.", 6.4, false, 'amazed');
+    log('KAEL', "Prime numbers… someone's out there!", 4.6, false, 'amazed');
     if (act === 1) { setAct(2); updateTrialUI(); }
   } else if (id === 'wreck') {
     wreckRead = true; logsFound++;
     showBanner('✓ FREIGHTER LOG RECOVERED · HEAD TO [P12]', 'done', 2.8);
     audio.logChime();
     log('LOG', "Salvage manifest — unregistered hull. Last entry: 'We heard the tone too. Ice pocket ahead ate our radiator.'", 6.8, true, 'calm');
-    log('KAEL', "They came looking for the same signal… and never left. Okay. Don't lose your nerve.", 6.0, false, 'scared');
+    log('KAEL', "Wait… they never made it back.", 4.6, false, 'scared');
   } else if (id === 'probe') {
     probeRead = true; logsFound++;
     showBanner('✓ PROBE-12 DECRYPTED · TRACK [ANM] ON RADAR', 'done', 3.0);
     audio.logChime();
     log('PROBE-12', "FINAL VECTOR LOCKED: Bearing forward deep into the Moat. Gravity shear rising — turn back.", 6.8, true, 'calm');
-    log('KAEL', "We got it! Wait… the whole starfield is bending up ahead. What IS that thing?", 6.2, false, 'amazed');
+    log('KAEL', "Stars are bending… what is that?", 4.6, false, 'curious');
     if (act < 4) setAct(4);
   }
 }
@@ -746,13 +777,20 @@ function loop(now) {
   orrin4.sphere.rotation.y += dt * 0.02;
   buoy07.update(t); wreck.update(t); probe12.update(t); anomaly.update(t, camera);
 
-  // Inputs
+  crashScene.update(dt, t);
+
+  // Inputs (both A/D AND <- / -> arrows steer cleanly!)
   let pIn = 0, yIn = 0, rIn = 0, thrIn = 0;
   if (mode === 'play' && blackoutTimer <= 0) {
+    gameElapsed += dt;
+    if (!introSpoke && gameElapsed >= 15) {
+      introSpoke = true;
+      log('KAEL', "Wait… why's everything so quiet today?", 4.6, false, 'curious');
+    }
     if (keys.has('arrowup')) pIn += 1;
     if (keys.has('arrowdown')) pIn -= 1;
-    if (keys.has('a')) yIn += 1;
-    if (keys.has('d')) yIn -= 1;
+    if (keys.has('a') || keys.has('arrowleft')) yIn += 1;
+    if (keys.has('d') || keys.has('arrowright')) yIn -= 1;
     if (keys.has('q')) rIn += 1;
     if (keys.has('e')) rIn -= 1;
     if (keys.has('w')) thrIn += 1;
@@ -809,7 +847,7 @@ function loop(now) {
       if (anomalyPull > 0.25 && !anomWarned) {
         anomWarned = true;
         audio.alarm(2, true);
-        log('KAEL', "WHOA— it's pulling me straight in! I can't hold thrust— need the Emergency Shunt [F] or [6:SHNT]!", 6.2, true, 'panic');
+        log('KAEL', "It's pulling me in! Fire [F]!", 4.4, true, 'panic');
       }
     }
 
@@ -834,7 +872,7 @@ function loop(now) {
         setAct(3);
         audio.alarm(3, true); audio.impact(1.1);
         hurtFlash = 0.85; shake = 1.4; hitCount++; hull = Math.max(52, hull - 14);
-        log('KAEL', "NO, NO— something tore the radiator! Coolant's venting and the nose is pulling left! Press [F] or [6:SHNT]!", 7.2, true, 'panic');
+        log('KAEL', "Coolant's blowing! Nose won't hold straight!", 4.8, true, 'panic');
       }
       for (const rk of icePocket.rocks) {
         const d = Math.hypot(shipPos.x - rk.x, shipPos.y - rk.y, shipPos.z - rk.z);
@@ -860,11 +898,11 @@ function loop(now) {
     if (offVecCd > 0) offVecCd -= dt;
     if (act !== 5 && !fuelWarned && fuel < 40) {
       fuelWarned = true;
-      log('KAEL', "Uh-oh, fuel's under forty percent… maybe stop joy-drifting and pick a direction!", 5.6, false, 'scared');
+      log('KAEL', "Fuel's low… getting nervous here.", 4.2, false, 'scared');
     }
     if (act !== 5 && activeNav.dist > 560 && !lostWarned) {
       lostWarned = true;
-      log('KAEL', "Okay, officially lost in the pitch black. Hit [T] — let's see if anybody's out there.", 6.8, true, 'confused');
+      log('KAEL', "Pure black… where's the ring?", 4.4, true, 'confused');
     }
     if (act !== 5 && activeNav.dist < 320 && lostWarned) lostWarned = false;
 
@@ -878,15 +916,28 @@ function loop(now) {
     }
     lastObjDist = activeNav.dist;
 
-    // After decoding P2's message, flying 200m along vector unleashes the Space Storm -> Crash-land on P2's planet!
+    // After decoding P2's message: Nebula clouds + dodgeable small asteroids (<- / -> arrows) -> 200m Storm -> Crash on P2's planet!
     if (p2Decoded && !crashedToP2 && act !== 5) {
-      stormTravelled += shipVel.length() * dt;
+      if (!nebSpoke) {
+        nebSpoke = true;
+        log('KAEL', "Whoa… look at those glowing clouds!", 4.6, false, 'amazed');
+      }
+      // Sideways dodge lane inside the nebula corridor using <- / -> or A / D
+      nebDodgeX = Math.max(-22, Math.min(22, nebDodgeX - yIn * 22 * dt));
+      nebulaRun.grp.position.x = -nebDodgeX * 0.6;
+      stormTravelled += Math.max(8, shipVel.length()) * dt;
+      nebulaRun.update(dt, true, nebDodgeX, () => {
+        hull = Math.max(24, hull - 6); hitCount++;
+        shake = Math.max(shake, 1.35); hurtFlash = 0.85;
+        audio.impact(1.0);
+        log('KAEL', "Whoa—! Dodge left or right!", 3.2, true, 'panic');
+      });
       if (stormTravelled >= 200 && !stormActive) {
         stormActive = true;
         actLabel.textContent = 'STORM WALL · BRACE FOR IMPACT';
         audio.alarm(3, true);
         audio.thunderCrack();
-        log('KAEL', "WHOA!! That's the storm— lightning everywhere!! Hold on, hold on, I'm getting dragged down toward a planet!", 6.4, true, 'panic');
+        log('KAEL', "Storm! Hold on— losing altitude!", 4.4, true, 'panic');
       }
       if (stormActive) {
         stormLevel = Math.min(1, stormLevel + dt * 0.28);
@@ -904,6 +955,8 @@ function loop(now) {
           triggerAct5();
         }
       }
+    } else {
+      nebulaRun.update(dt, false, 0, null);
     }
 
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!

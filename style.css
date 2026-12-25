@@ -237,7 +237,6 @@ button:disabled { opacity: 0.36; cursor: not-allowed; filter: grayscale(0.7); tr
 .dec-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 12px; }
 .dec-controls label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--amber); letter-spacing: 0.1em; }
 .dec-controls input[type=range] { width: 100%; accent-color: #62f5c8; cursor: pointer; }
-.p2-meet { display: flex; justify-content: center; margin-bottom: 8px; }
 #crack-overlay {
   position: fixed; inset: 0; pointer-events: none; z-index: 4;
   background:
@@ -246,5 +245,26 @@ button:disabled { opacity: 0.36; cursor: not-allowed; filter: grayscale(0.7); tr
     radial-gradient(circle at 22% 18%, rgba(255, 140, 80, 0.14), transparent 36%),
     radial-gradient(circle at 78% 82%, rgba(255, 110, 60, 0.16), transparent 40%);
 }
+/* First-person waking eyelids blink + soft post-crash blur! */
+#eyelids { position: fixed; inset: 0; pointer-events: none; z-index: 8; overflow: hidden; }
+#lid-top, #lid-bot {
+  position: absolute; left: -5%; right: -5%; height: 55%;
+  background: #000;
+  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#lid-top { top: 0; border-radius: 0 0 50% 50%; transform: translateY(-102%); }
+#lid-bot { bottom: 0; border-radius: 50% 50% 0 0; transform: translateY(102%); }
+#eyelids.shut #lid-top { transform: translateY(0%); }
+#eyelids.shut #lid-bot { transform: translateY(0%); }
+#eyelids.squint #lid-top { transform: translateY(-28%); }
+#eyelids.squint #lid-bot { transform: translateY(28%); }
+#game.blurry { filter: blur(6px) brightness(0.8); transition: filter 0.9s ease-out; }
+#game { transition: filter 0.9s ease-out; }
+
+/* Frame the Chapter I ending card compactly at the bottom so P2, flare, smoke & M64 shine above! */
+#ch1-end { background: linear-gradient(180deg, rgba(2,4,10,0) 0%, rgba(2,4,10,0.08) 58%, rgba(2,4,10,0.78) 100%); padding: 14px 20px 18px; }
+.end-card { padding: 14px 20px; width: min(620px, 100%); background: rgba(5, 8, 14, 0.62); }
+.p2-meet { display: none; }
+
 #gal-close { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); pointer-events: auto; }
 @media (max-width: 720px) { #ctrl-hint { display: none; } #trial-box { display: none; } }
