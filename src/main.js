@@ -22,6 +22,9 @@ const ctxPrompt = document.getElementById('ctx-prompt');
 const ctxLabel = document.getElementById('ctx-label');
 const ctxBarWrap = document.getElementById('ctx-bar-wrap');
 const ctxBar = document.getElementById('ctx-bar');
+const hudTarget = document.getElementById('hud-target');
+const htBracket = document.getElementById('ht-bracket');
+const htText = document.getElementById('ht-text');
 const logBox = document.getElementById('log-box');
 const logSpeaker = document.getElementById('log-speaker');
 const logTime = document.getElementById('log-time');
@@ -620,7 +623,7 @@ document.getElementById('btn-gal').addEventListener('click', () => toggleGalaxyC
 document.getElementById('gal-close').addEventListener('click', () => toggleGalaxyChart(false));
 document.getElementById('btn-cam').addEventListener('click', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' })));
 document.getElementById('btn-menu').addEventListener('click', () => {
-  mode = 'title'; titleScreen.classList.remove('hidden'); topBar.classList.add('hidden'); ctrlHint.classList.add('hidden'); logBox.classList.add('hidden'); ctxPrompt.classList.add('hidden'); trialBox.classList.add('hidden'); guideModal.classList.add('hidden');
+  mode = 'title'; titleScreen.classList.remove('hidden'); topBar.classList.add('hidden'); ctrlHint.classList.add('hidden'); logBox.classList.add('hidden'); ctxPrompt.classList.add('hidden'); hudTarget.classList.add('hidden'); trialBox.classList.add('hidden'); guideModal.classList.add('hidden');
 });
 document.getElementById('end-replay').addEventListener('click', enterGame);
 document.getElementById('end-gal').addEventListener('click', () => toggleGalaxyChart(true));
@@ -636,6 +639,7 @@ function loop(now) {
   updateLogs(dt);
 
   if (mode === 'galaxy') {
+    hudTarget.classList.add('hidden');
     galFocus.lerp(galFocusGoal, Math.min(1, dt * 4));
     galR += (galRGoal - galR) * Math.min(1, dt * 5);
     const worldFocus = galFocus.clone().applyEuler(galScene.rotation);
@@ -759,10 +763,10 @@ function loop(now) {
       }
     }
 
-    // Systems simulation (coolant, reactor heat, battery, floodlights)
+    // Systems simulation (coolant, reactor heat, battery clamped 12..100%, floodlights)
     const targetHeat = leaking ? 96 : (sw.cool ? 24 + Math.abs(throttle) * 28 : 52 + Math.abs(throttle) * 42);
     heat += (targetHeat - heat) * dt * (leaking ? 0.14 : 0.25);
-    if (sw.bus) batt = Math.max(12, batt - (sw.lgt ? 0.32 : 0.08) * dt + (sw.drv ? 0.12 : 0) * dt);
+    if (sw.bus) batt = Math.min(100, Math.max(12, batt - (sw.lgt ? 0.32 : 0.08) * dt + (sw.drv ? 0.12 : 0) * dt));
     o2 = Math.max(20, o2 - 0.015 * dt);
     floodLight.intensity = sw.bus && sw.lgt ? 2.4 : 0.0;
 
@@ -783,6 +787,42 @@ function loop(now) {
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
     if (act !== 5 && sw.bus && sw.cool && sw.drv && sw.com) {
       objLine.textContent = `Target: ${activeObj.name} · ${activeNav.dist} m · ${activeNav.cue} · [T] SOS Radio`;
+    }
+
+    // Diegetic windshield HUD target bracket (on-screen lock OR off-screen edge chevron!)
+    if (mode === 'play' && sw.bus && sw.com && act !== 5) {
+      shipRig.updateMatrixWorld(true);
+      const p3 = activeObj.pos.clone();
+      const inFront = activeNav.rel.z < -0.5;
+      p3.project(camera);
+      const sx2 = (p3.x * 0.5 + 0.5) * window.innerWidth;
+      const sy2 = (-p3.y * 0.5 + 0.5) * window.innerHeight;
+      const padX = 52, padTop = 76, padBot = Math.round(window.innerHeight * 0.34);
+      const minY = padTop, maxY = Math.max(minY + 40, window.innerHeight - padBot);
+      const onScreen = inFront && sx2 >= padX && sx2 <= window.innerWidth - padX && sy2 >= minY && sy2 <= maxY;
+      hudTarget.classList.remove('hidden');
+      if (onScreen) {
+        hudTarget.classList.remove('off');
+        hudTarget.style.left = `${sx2}px`;
+        hudTarget.style.top = `${sy2}px`;
+        htBracket.textContent = '◇';
+        htText.textContent = `${activeObj.tag} · ${activeNav.dist} m`;
+      } else {
+        hudTarget.classList.add('off');
+        // Clamp directional arrow cleanly onto the canopy glass edge!
+        let ang = Math.atan2(-activeNav.rel.y, activeNav.rel.x);
+        if (!inFront) ang = activeNav.rel.x >= 0 ? 0 : Math.PI;
+        const cx = window.innerWidth * 0.5, cy = (minY + maxY) * 0.5;
+        const rx = cx - padX, ry = (maxY - minY) * 0.5;
+        const px2 = Math.max(padX, Math.min(window.innerWidth - padX, cx + Math.cos(ang) * rx));
+        const py2 = Math.max(minY, Math.min(maxY, cy + Math.sin(ang) * ry));
+        hudTarget.style.left = `${px2}px`;
+        hudTarget.style.top = `${py2}px`;
+        htBracket.textContent = !inFront ? '↺' : (Math.abs(Math.cos(ang)) > Math.abs(Math.sin(ang)) ? (Math.cos(ang) > 0 ? '▶' : '◀') : (Math.sin(ang) > 0 ? '▼' : '▲'));
+        htText.textContent = `${activeObj.tag} · ${activeNav.dist} m`;
+      }
+    } else {
+      hudTarget.classList.add('hidden');
     }
 
     // RDF signal alignment (aim nose toward active objective!)

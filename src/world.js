@@ -30,15 +30,29 @@ export function buildBuoy07() {
   };
 }
 
+function makeStrobeSprite(hexStr, size = 14) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const ctx = cv.getContext('2d'), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.22, hexStr);
+  g.addColorStop(1.0, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+  s.scale.set(size, size, 1);
+  return s;
+}
+
 export function buildDerelictWreck(label = 'wreck') {
   const grp = new THREE.Group();
-  const rust = new THREE.MeshStandardMaterial({ color: label === 'probe' ? 0x9aa6b2 : 0x5d4c42, roughness: 0.85, metalness: 0.45 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.8, metalness: 0.55 });
-  if (label === 'probe') {
+  const isProbe = label === 'probe';
+  const rust = new THREE.MeshStandardMaterial({ color: isProbe ? 0xb4c2d0 : 0x8a7060, roughness: 0.72, metalness: 0.45, emissive: isProbe ? 0x10282c : 0x1c120d, emissiveIntensity: 0.45 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x384048, roughness: 0.72, metalness: 0.55 });
+  if (isProbe) {
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(2.8, 0), rust);
     const dish = new THREE.Mesh(new THREE.ConeGeometry(3.6, 1.1, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0xd0d8e0, side: THREE.DoubleSide }));
     dish.position.set(0, 2.2, -1.2); dish.rotation.x = -0.9;
-    const p1 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.14, 2.2), new THREE.MeshStandardMaterial({ color: 0x1a3854, roughness: 0.35, metalness: 0.7 }));
+    const p1 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.14, 2.2), new THREE.MeshStandardMaterial({ color: 0x1f4d70, roughness: 0.35, metalness: 0.7 }));
     p1.position.set(6.2, -0.4, 0); p1.rotation.z = -0.22;
     const p2 = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.14, 2.2), dark);
     p2.position.set(-4.8, 0.8, 0.5); p2.rotation.set(0.3, 0.2, 0.45);
@@ -51,15 +65,23 @@ export function buildDerelictWreck(label = 'wreck') {
     broken.position.set(-6, 3.5, -4); broken.rotation.set(0.4, 0.5, 0.2);
     grp.add(hull, keel, broken);
   }
-  const led = new THREE.Mesh(new THREE.SphereGeometry(0.48, 8, 8), new THREE.MeshBasicMaterial({ color: label === 'probe' ? 0x62f5c8 : 0xff7744 }));
-  led.position.set(0, 4.2, 0);
-  grp.add(led);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), new THREE.MeshBasicMaterial({ color: isProbe ? 0x62f5c8 : 0xff9455 }));
+  led.position.set(0, 4.6, 0);
+  const strobe = makeStrobeSprite(isProbe ? 'rgba(98,245,200,0.85)' : 'rgba(255,148,72,0.9)', isProbe ? 18 : 26);
+  strobe.position.set(0, 4.6, 0);
+  const hullLight = new THREE.PointLight(isProbe ? 0x62f5c8 : 0xff9455, 1.4, 48);
+  hullLight.position.set(0, 5.5, 4);
+  grp.add(led, strobe, hullLight);
   return {
     grp, led,
     update(t) {
       grp.rotation.x = Math.sin(t * 0.14) * 0.18;
       grp.rotation.z = Math.cos(t * 0.11) * 0.22;
-      led.visible = Math.sin(t * 3.6) > 0.1;
+      const on = Math.sin(t * 3.4) > -0.15;
+      led.visible = on;
+      strobe.material.opacity = on ? 0.92 : 0.22;
+      const s = isProbe ? (on ? 20 : 10) : (on ? 28 : 13);
+      strobe.scale.set(s, s, 1);
     }
   };
 }
