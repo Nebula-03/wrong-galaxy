@@ -64,7 +64,7 @@ renderer.toneMappingExposure = 1.05;
 
 const spaceScene = new THREE.Scene();
 spaceScene.background = new THREE.Color(0x02040a);
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 4200);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 9000);
 camera.rotation.order = 'YXZ';
 
 const galScene = new THREE.Scene();
@@ -87,14 +87,15 @@ const rimDir = new THREE.DirectionalLight(0x4b94cc, 0.65);
 rimDir.position.set(-140, -60, 180);
 spaceScene.add(amb, sunDir, rimDir);
 
-// Distant photoreal galaxy backdrop inside the cockpit view (big Hoag's Object straight ahead at ~2000 m!)
-const STORM_CENTER = new THREE.Vector3(0, 150, -2195);
-const STORM_ENTRY_RADIUS = 200; // entering triggers at exactly 2000 m from start!
-const GALAXY_CALM_DIST = 50; // 0 -> 50 m inside Hoag: slow & calm clouds/asteroids/objects
-const GALAXY_STORM_STRONG = 250; // 50 -> 250 m (200 m!): slow storm to steer <-/-> -> 250 m+: strong spinning storm -> crash!
+// Distant photoreal galaxy backdrop inside the cockpit view (big Hoag's Object straight ahead at 3500 m!)
+const STORM_CENTER = new THREE.Vector3(0, 0, -3800);
+const STORM_ENTRY_RADIUS = 300; // enters cleanly at 3500 m from start!
+const GALAXY_CALM_DIST = 200; // 3500 -> 3700 m (200 m calm approach)
+const GALAXY_STORM_STRONG = 600; // 3700 -> 4100 m (400 m slow storm to steer <-/->)
+const GALAXY_CRASH_DIST = 900; // 4100 -> 4400 m (300 m heavy spinning storm -> crash at 4400 m!)
 const hoagBackdrop = buildRealHoagObject(34000);
-hoagBackdrop.grp.scale.setScalar(28);
-hoagBackdrop.grp.position.set(0, 150, -2250);
+hoagBackdrop.grp.scale.setScalar(48);
+hoagBackdrop.grp.position.set(0, 120, -4100);
 hoagBackdrop.grp.rotation.set(0.56, 0.12, 0.06);
 spaceScene.add(hoagBackdrop.grp);
 
@@ -118,7 +119,7 @@ orrin4.grp.position.set(-220, -45, -360);
 spaceScene.add(orrin4.grp);
 
 const buoy07 = buildBuoy07();
-buoy07.grp.position.set(0, -6, -42);
+buoy07.grp.position.set(0, -6, -70);
 spaceScene.add(buoy07.grp);
 
 const wreck = buildDerelictWreck('wreck');
@@ -287,7 +288,7 @@ function setAct(n) {
     objLine.textContent = 'Coolant leak! Flip [6:SHNT] or hold [R] to bypass & seal';
   } else if (n === 4) {
     actLabel.textContent = 'ACT IV · INTO HOAG\'S OBJECT';
-    objLine.textContent = 'Fly straight toward Hoag\'s Object (2000 m ahead) · [T] for SOS radio';
+    objLine.textContent = 'Fly straight toward Hoag\'s Object (3500 m ahead) · [T] for SOS radio';
   } else {
     actLabel.textContent = 'ACT V · COLD SILENCE';
     objLine.textContent = 'Unknown sky. Drive depleted. Check [G] Galaxy Chart.';
@@ -429,7 +430,7 @@ function triggerAct5() {
   blinkTimers.push(setTimeout(() => {
     eyelids.className = '';
     canvas.classList.remove('soft');
-    log('P2', "What the fuck— hold on, I'm coming to help you!", 4.4, true, 'shocked');
+    log('P2', "Oh god, is that you? Kael? Hold on, hold on, I am coming for you!", 4.8, true, 'shocked');
   }, 3200));
   blinkTimers.push(setTimeout(() => {
     log('KAEL', "H-help… who… who are you…?", 4.2, true, 'shaky');
@@ -456,12 +457,12 @@ function triggerAct5() {
 // ---------- Interactive Galaxy Chart ([G]) ----------
 const GAL_JUMPS = {
   overview: { pos: [0, 0, 0], r: 36, name: "Hoag's Object", dist: '~600 million ly · Ring Galaxy', fact: 'A dense golden core of ancient stars surrounded by a pitch-black 70,000-ly gulf — the Empty Moat — and a detached outer ring of young blue stars.' },
-  core:     { pos: [0, 0, 0], r: 10.5, name: 'Golden Core', dist: '~24,000 ly diameter', fact: 'Mostly older yellow-orange stars forming an almost perfect sphere. No ship from Orrin-4 has ever crossed to reach it.' },
-  deepcore: { pos: [0, 0, 0], r: 4.2, name: 'Deep Core Interior', dist: 'Heart of Hoag\'s Object', fact: 'Billions of tightly packed ancient stars glow amber in every direction — scientists still debate whether it formed from a galaxy collision billions of years ago.' },
-  moat:     { pos: [7, 0, -5], r: 15, name: 'The Empty Moat', dist: '~70,000 ly dead void', fact: 'Almost completely devoid of stars or gas. Standard radio theory says only thermal static exists here — until Buoy-07 logged a structured pulse.' },
-  debris:   { pos: [7.8, 0, 3.6], r: 7.2, name: 'Tidal Debris Stream', dist: 'Inside the Empty Moat', fact: 'A faint scattering of rogue ancient stars torn out between the golden core and the blue ring — quiet evidence of an old galactic encounter.' },
-  knots:    { pos: [-11.8, 0, 6.5], r: 6.2, name: 'Starburst H-II Knots', dist: 'Outer Blue Ring', fact: 'Blazing pink and electric-blue star nurseries lighting up the detached ring — massive young blue stars born from shocked hydrogen clouds.' },
-  bg:       { pos: [5.4, 0.1, -6.2], r: 3.4, name: 'Hidden Background Ring', dist: 'Billions of ly farther', fact: "A real astronomical oddity inside Hubble's photo of Hoag's Object: a second faint ring galaxy with its own golden core visible straight through the Empty Moat." },
+  core:     { pos: [0, 0, 0], r: 10.5, name: 'Golden Core', dist: '~17,000 ly across', fact: 'A tight, rounded ball of ancient yellow stars with no bar or spiral arms connecting outward.' },
+  deepcore: { pos: [0, 0, 0], r: 3.8, name: 'Deep Core Interior', dist: 'Heart of Hoag\'s Object', fact: 'Billions of tightly packed older stars glow amber in every direction — no ship from Orrin-4 has ever reached it.' },
+  moat:     { pos: [7, 0, -5], r: 15, name: 'The Wide Dark Gap', dist: '~40,000–70,000 ly gap', fact: 'A stark dark stretch separating the yellow core from the outer blue ring — not total nothingness, since faint star clusters hide here.' },
+  debris:   { pos: [-5.8, 0.1, 3.2], r: 5.8, name: 'Hidden Gap Clusters', dist: 'Inside the Dark Gap', fact: 'Faint ancient star clusters and stray rogue stars tucked quietly inside the wide dark stretch between core and ring.' },
+  knots:    { pos: [-12.6, 0, 6.6], r: 6.2, name: 'Young Blue Ring', dist: '~120,000 ly across', fact: 'Hot, massive young blue and pink star clusters encircling the core — slightly wider than the Milky Way, wrapped in a broader invisible HI hydrogen envelope.' },
+  bg:       { pos: [4.8, 0.12, -7.2], r: 3.1, name: 'Hidden Background Ring', dist: '1 o\'clock · Billions of ly', fact: "In famous Hubble views of Hoag's Object, a tiny second ring galaxy with a warm yellow core photobombs straight through the dark gap at one o'clock." },
   buoy:     { pos: [13.5, 0, 1.2], r: 6.5, name: 'Outer Ring · Buoy-07', dist: 'RV-04 Starting Orbit', fact: 'Your six-month relay assignment along the inner lip of the blue star-forming ring, beside twilight ocean world Orrin-4.' },
   anomaly:  { pos: [8.8, 0, -3.5], r: 8.5, name: 'Black Ring Hazard', dist: 'Unmapped Moat Sector', fact: 'A stray gravitational singularity drifting outside your route. Keep clear — getting swallowed destroys RV-04 before you ever reach Hoag\'s Object.' }
 };
@@ -604,6 +605,10 @@ function getNearbyTarget() {
 
 function getActiveObjective() {
   if (act === 5) return { tag: 'BCN', name: 'Unknown M64 Beacon', pos: new THREE.Vector3(40, 0, -280) };
+  // Never tell the player "TURN AROUND" back to an earlier beacon once they're already flying toward Hoag's Object!
+  if (shipPos.z < -620 || shipPos.distanceTo(STORM_CENTER) < 2800) {
+    return { tag: 'HOAG', name: "Hoag's Object", pos: STORM_CENTER };
+  }
   if (!buoyRead) return { tag: 'B07', name: 'Buoy-07', pos: buoy07.grp.position };
   if (!wreckRead) return { tag: 'WRK', name: 'Freighter Wreck', pos: wreck.grp.position };
   if (!probeRead) return { tag: 'P12', name: 'Probe-12', pos: probe12.grp.position };
@@ -995,29 +1000,27 @@ function loop(now) {
       }
     }
 
-    // Storm lives physically inside Hoag's Object (~2000 m straight ahead)!
-    // 0->50 m: slow & calm clouds, objects & occasional asteroids
-    // 50->100 m: storm starts slowly (player steers <- / -> along with it)
-    // 100 m+: storm gets heavier, ship spins out of control -> crashes into P2's planet!
+    // Enter Hoag's Object cleanly at 3500 m straight ahead (also catches wide approach inside the outer ring!)
     const distToGalaxy = Math.max(0, shipPos.distanceTo(STORM_CENTER) - STORM_ENTRY_RADIUS);
-    if (act !== 5 && !insideGalaxy && distToGalaxy <= 0) {
+    const enteredWideRing = shipPos.z <= -3500 && Math.hypot(shipPos.x, shipPos.y) < 820;
+    if (act !== 5 && !insideGalaxy && (distToGalaxy <= 0 || enteredWideRing)) {
       insideGalaxy = true;
       galaxyTravelled = 0;
       stormSpin = 0;
-      shipVel.multiplyScalar(0.32); // calm glide entry!
+      shipVel.multiplyScalar(0.45); // calm glide entry!
       actLabel.textContent = "HOAG'S OBJECT · CALM APPROACH";
       log('KAEL', "Glowing clouds… so quiet here.", 3.8, false, 'amazed');
     }
 
     if (insideGalaxy && !crashedToP2 && act !== 5) {
-      // Keep entry glide slow & readable so 50 m calm and 50 m rising storm actually feel paced right!
-      if (galaxyTravelled < GALAXY_CALM_DIST && shipVel.length() > 22) {
-        shipVel.setLength(22);
+      // Keep entry glide calm & readable through 200 m calm -> 400 m slow storm -> 300 m heavy spinning storm!
+      if (galaxyTravelled < GALAXY_CALM_DIST && shipVel.length() > 36) {
+        shipVel.setLength(36);
       }
       // Sideways dodge lane inside the nebula corridor using <- / -> or A / D
       nebDodgeX = Math.max(-22, Math.min(22, nebDodgeX - yIn * 22 * dt));
       nebulaRun.grp.position.x = -nebDodgeX * 0.6;
-      const travelStep = Math.max(7, Math.min(18, shipVel.length() * 0.55));
+      const travelStep = Math.max(10, Math.min(34, shipVel.length() * 0.65));
       galaxyTravelled += travelStep * dt;
 
       let nebIntensity = 0.0;
@@ -1067,7 +1070,7 @@ function loop(now) {
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
         }
-        if (stormLevel >= 1 && stormStrongTime >= 3.8) {
+        if (galaxyTravelled >= GALAXY_CRASH_DIST && stormStrongTime >= 3.2) {
           triggerAct5();
         }
       }
@@ -1082,9 +1085,10 @@ function loop(now) {
         objLine.textContent = `Inside Hoag's Object · Calm approach (${rem} m)`;
       } else if (insideGalaxy && !stormActive) {
         const rem = Math.max(0, Math.round(GALAXY_STORM_STRONG - galaxyTravelled));
-        objLine.textContent = `Storm building! Peaks in ${rem} m · Steer ← / →`;
+        objLine.textContent = `Slow storm · Steer ← / → (${rem} m to heavy storm)`;
       } else if (stormActive) {
-        objLine.textContent = `SPACE STORM · Spinning out — brace for impact!`;
+        const rem = Math.max(0, Math.round(GALAXY_CRASH_DIST - galaxyTravelled));
+        objLine.textContent = `HEAVY STORM · Spinning out (${rem} m to impact)!`;
       } else {
         objLine.textContent = `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Galaxy: ${Math.round(distToGalaxy)} m`;
       }
