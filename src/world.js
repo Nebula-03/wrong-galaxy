@@ -246,11 +246,40 @@ export function buildNebulaCorridor() {
     spaceObjs.push({ m: om, rx: (Math.random() - 0.5) * 0.35, ry: (Math.random() - 0.5) * 0.35 });
   }
 
+  // Massive final boulder triggered at 4350 m -> slams windshield at 4400 m -> crash into P2's planet!
+  const bigRockGeo = new THREE.DodecahedronGeometry(1, 2);
+  const bp = bigRockGeo.attributes.position;
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+    const k = 0.8 + 0.34 * Math.sin(x * 3.1 + y * 2.7) * Math.cos(z * 2.9);
+    bp.setXYZ(i, x * k, y * k, z * k);
+  }
+  bigRockGeo.computeVertexNormals();
+  const bigRock = new THREE.Mesh(
+    bigRockGeo,
+    new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bumpMap, bumpScale: 0.45, color: 0x8b827c, roughness: 0.88, metalness: 0.14, emissive: 0x24140e, emissiveIntensity: 0.35 })
+  );
+  bigRock.scale.set(9.5, 8.2, 9.5);
+  bigRock.position.set(0, 0.5, -145);
+  bigRock.visible = false;
+  grp.add(bigRock);
+
+  let bigRockActive = false, bigRockProg = 0;
+
   return {
     grp,
+    resetBigRock() { bigRockActive = false; bigRockProg = 0; bigRock.visible = false; bigRock.position.set(0, 0.5, -145); },
+    triggerBigRock() { if (!bigRockActive) { bigRockActive = true; bigRockProg = 0; bigRock.visible = true; bigRock.position.set(0, 0.5, -145); } },
+    bigRockHit() { return bigRockActive && bigRockProg >= 1; },
     update(dt, active, dodgeX, onHit, intensity = 1) {
       grp.visible = active;
       if (!active) return;
+      if (bigRockActive) {
+        bigRockProg = Math.min(1, bigRockProg + dt * 0.68);
+        bigRock.position.set(dodgeX * 0.25, 0.4 - bigRockProg * 0.3, -145 + bigRockProg * 138);
+        bigRock.rotation.x += dt * 1.4;
+        bigRock.rotation.y += dt * 1.1;
+      }
       const k = Math.max(0, Math.min(1, intensity));
       const cloudSpd = 8 + k * 26;
       const rockSpd = 11 + k * 46;
@@ -370,32 +399,38 @@ export function buildCrashLandingScene() {
     smokes.push({ sp, speed: 1.4 + Math.random() * 1.2, drift: (Math.random() - 0.5) * 1.1 });
   }
 
-  // Real 3D Silhouette Figure of P2 stepping slowly toward your tug!
+  // Real 3D Figure of P2 stepping clearly through the smoke right up to your windshield!
   const p2 = new THREE.Group();
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0x2a201b, roughness: 0.78, metalness: 0.3 });
-  const visorMat = new THREE.MeshBasicMaterial({ color: 0xffb45c });
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.9, 0.75), suitMat);
-  torso.position.y = 2.6;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 12), suitMat);
-  head.position.y = 4.05;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.24, 0.26), visorMat);
-  visor.position.set(0, 4.06, 0.44);
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.7, 0.48), suitMat); legL.position.set(-0.36, 0.85, 0);
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.7, 0.48), suitMat); legR.position.set(0.36, 0.85, 0);
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.5, 0.36), suitMat); armL.position.set(-0.9, 2.55, 0); armL.rotation.z = 0.14;
-  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.5, 0.36), suitMat); armR.position.set(0.9, 2.75, 0.35); armR.rotation.x = -0.85;
-  const torchGlow = makeStrobeSprite('rgba(255,190,96,0.92)', 3.6);
-  torchGlow.position.set(0.9, 3.2, 0.95);
-  const torchLight = new THREE.PointLight(0xffb45c, 2.6, 22);
-  torchLight.position.set(0.9, 3.2, 1.1);
-  p2.add(torso, head, visor, legL, legR, armL, armR, torchGlow, torchLight);
-  p2.position.set(3.2, -5.0, -44);
+  const suitMat = new THREE.MeshStandardMaterial({ color: 0x45352d, roughness: 0.72, metalness: 0.28, emissive: 0x1a100b, emissiveIntensity: 0.55 });
+  const trimMat = new THREE.MeshBasicMaterial({ color: 0xffb866 });
+  const visorMat = new THREE.MeshBasicMaterial({ color: 0xffd28a });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.0, 0.8), suitMat);
+  torso.position.y = 2.65;
+  const chestStrip = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.08), trimMat);
+  chestStrip.position.set(0, 2.95, 0.42);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.60, 16, 12), suitMat);
+  head.position.y = 4.2;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.28, 0.28), visorMat);
+  visor.position.set(0, 4.22, 0.48);
+  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.75, 0.5), suitMat); legL.position.set(-0.38, 0.88, 0);
+  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.75, 0.5), suitMat); legR.position.set(0.38, 0.88, 0);
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.55, 0.38), suitMat); armL.position.set(-0.96, 2.6, 0); armL.rotation.z = 0.14;
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.55, 0.38), suitMat); armR.position.set(0.96, 2.8, 0.38); armR.rotation.x = -0.88;
+  const torchGlow = makeStrobeSprite('rgba(255,198,108,0.95)', 4.2);
+  torchGlow.position.set(0.96, 3.3, 1.0);
+  const torchLight = new THREE.PointLight(0xffb866, 3.8, 30);
+  torchLight.position.set(0.96, 3.4, 1.5);
+  const rimLight = new THREE.PointLight(0xffa452, 2.2, 18);
+  rimLight.position.set(-0.6, 4.4, 1.8);
+  p2.add(torso, chestStrip, head, visor, legL, legR, armL, armR, torchGlow, torchLight, rimLight);
+  p2.scale.setScalar(1.22);
+  p2.position.set(2.0, -3.0, -28);
   grp.add(p2);
 
-  let walkProg = 0;
+  let walkProg = 0, walkDelay = 0;
   return {
     grp,
-    reset() { walkProg = 0; p2.position.set(3.2, -5.0, -44); },
+    reset() { walkProg = 0; walkDelay = 0; p2.position.set(2.0, -3.0, -28); },
     update(dt, t) {
       if (!grp.visible) return;
       // Sputtering flare flicker
@@ -410,12 +445,18 @@ export function buildCrashLandingScene() {
           sm.sp.position.x = (Math.random() - 0.5) * 18;
         }
       }
-      // P2 slowly steps closer through the smoke toward Kael's canopy!
-      walkProg = Math.min(1, walkProg + dt * 0.14);
-      const z = -44 + walkProg * 28; // stops cleanly at z = -16 right in front of the glass!
-      p2.position.set(3.2 - walkProg * 1.4, -5.0 + Math.abs(Math.sin(t * 4.5)) * (walkProg < 1 ? 0.14 : 0), z);
-      legL.rotation.x = walkProg < 1 ? Math.sin(t * 4.5) * 0.32 : 0;
-      legR.rotation.x = walkProg < 1 ? -Math.sin(t * 4.5) * 0.32 : 0;
+      // Pause briefly while Kael's eyes are shut, then rush clearly up right in front of the cracked glass!
+      walkDelay += dt;
+      if (walkDelay > 1.4) {
+        walkProg = Math.min(1, walkProg + dt * 0.24);
+      }
+      const z = -28 + walkProg * 18.2; // rushes cleanly to z = -9.8 right above the center dash!
+      const bob = walkProg < 1 && walkDelay > 1.4 ? Math.abs(Math.sin(t * 6.2)) * 0.2 : 0;
+      p2.position.set(2.0 - walkProg * 1.45, -3.0 + walkProg * 0.9 + bob, z);
+      const stride = walkProg < 1 && walkDelay > 1.4 ? Math.sin(t * 6.2) * 0.46 : 0;
+      legL.rotation.x = stride;
+      legR.rotation.x = -stride;
+      armL.rotation.x = -stride * 0.7;
     }
   };
 }

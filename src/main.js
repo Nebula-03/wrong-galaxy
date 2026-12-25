@@ -92,7 +92,8 @@ const STORM_CENTER = new THREE.Vector3(0, 0, -3800);
 const STORM_ENTRY_RADIUS = 300; // enters cleanly at 3500 m from start!
 const GALAXY_CALM_DIST = 200; // 3500 -> 3700 m (200 m calm approach)
 const GALAXY_STORM_STRONG = 600; // 3700 -> 4100 m (400 m slow storm to steer <-/->)
-const GALAXY_CRASH_DIST = 900; // 4100 -> 4400 m (300 m heavy spinning storm -> crash at 4400 m!)
+const GALAXY_BIG_ROCK_DIST = 850; // 4350 m: steady strong storm ends -> last big rock slams windshield!
+const GALAXY_CRASH_DIST = 900; // 4400 m: massive rock impact -> crashes onto P2's planet!
 const hoagBackdrop = buildRealHoagObject(34000);
 hoagBackdrop.grp.scale.setScalar(48);
 hoagBackdrop.grp.position.set(0, 120, -4100);
@@ -341,6 +342,7 @@ function enterGame() {
   gameElapsed = 0; introSpoke = false; nebDodgeX = 0;
   clearBlinkTimers();
   audio.stopEndingMusic();
+  nebulaRun.resetBigRock();
   crashScene.grp.visible = false; crashScene.reset();
   eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft', 'death-shake');
   crackOverlay.className = 'hidden'; fireOverlay.classList.add('hidden'); deathEnd.classList.add('hidden'); decModal.classList.add('hidden');
@@ -889,7 +891,7 @@ function loop(now) {
     const driftYaw = gyroDrift ? -0.09 : 0;
     yaw += (yIn * 0.95 + driftYaw) * dt;
     pitch = Math.max(-1.25, Math.min(1.25, pitch + pIn * 0.85 * dt));
-    if (!stormActive) roll += (rIn * 1.15 - roll * 1.35) * dt;
+    if (!stormActive || galaxyTravelled < GALAXY_BIG_ROCK_DIST) roll += (rIn * 1.15 - roll * 1.35) * dt;
 
     if (sw.bus && sw.drv && act !== 5 && blackoutTimer <= 0) {
       throttle = Math.max(-0.5, Math.min(1.0, throttle + thrIn * 0.85 * dt));
@@ -1047,20 +1049,25 @@ function loop(now) {
       if (galaxyTravelled >= GALAXY_STORM_STRONG && !stormActive) {
         stormActive = true;
         stormStrongTime = 0;
-        actLabel.textContent = 'STORM WALL · BRACE FOR IMPACT';
+        actLabel.textContent = 'STRONG STORM · HOLD STEADY';
         audio.alarm(3, true);
         audio.thunderCrack();
-        log('KAEL', "Storm! Ship's spinning!", 3.4, true, 'panic');
+        log('KAEL', "Strong storm! Holding steady!", 3.4, true, 'panic');
       }
       if (stormActive) {
         stormStrongTime += dt;
-        stormLevel = Math.min(1, 0.42 + stormStrongTime * 0.24);
-        // Heavy spinning tumble as the storm drags RV-04 into P2's planet!
-        stormSpin = Math.min(3.8, stormStrongTime * 1.15);
-        roll += stormSpin * dt;
-        yaw += stormSpin * 0.36 * dt;
-        pitch = Math.max(-1.1, Math.min(1.1, pitch + Math.sin(stormStrongTime * 3.1) * stormSpin * 0.22 * dt));
-        shake = Math.max(shake, 0.65 + stormLevel * 1.35);
+        stormLevel = Math.min(1, 0.42 + stormStrongTime * 0.22);
+        // Stay steady & steerable through 4100 -> 4350 m (gentle sway only — no wild spinning!)
+        if (galaxyTravelled < GALAXY_BIG_ROCK_DIST) {
+          shake = Math.max(shake, 0.45 + stormLevel * 0.55);
+        } else {
+          // 4350 -> 4400 m: final massive rock slams into the windshield!
+          nebulaRun.triggerBigRock();
+          actLabel.textContent = 'IMPACT IMMINENT · BRACE!';
+          shake = Math.max(shake, 1.45);
+          stormSpin = Math.min(2.6, (galaxyTravelled - GALAXY_BIG_ROCK_DIST) * 0.05);
+          roll += stormSpin * dt;
+        }
         stormBoltCd -= dt;
         if (stormBoltCd <= 0) {
           stormBoltCd = 0.85 + Math.random() * 0.95;
@@ -1070,7 +1077,9 @@ function loop(now) {
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
         }
-        if (galaxyTravelled >= GALAXY_CRASH_DIST && stormStrongTime >= 3.2) {
+        if (nebulaRun.bigRockHit() || galaxyTravelled >= GALAXY_CRASH_DIST + 80) {
+          flashEl.style.background = '#fff2df'; flashEl.style.opacity = '0.92';
+          setTimeout(() => { flashEl.style.opacity = '0'; }, 180);
           triggerAct5();
         }
       }
@@ -1088,7 +1097,9 @@ function loop(now) {
         objLine.textContent = `Slow storm · Steer ← / → (${rem} m to heavy storm)`;
       } else if (stormActive) {
         const rem = Math.max(0, Math.round(GALAXY_CRASH_DIST - galaxyTravelled));
-        objLine.textContent = `HEAVY STORM · Spinning out (${rem} m to impact)!`;
+        objLine.textContent = galaxyTravelled < GALAXY_BIG_ROCK_DIST
+          ? `STRONG STORM · Hold steady (${rem} m to impact)`
+          : `BRACE · MASSIVE ROCK INCOMING!`;
       } else {
         objLine.textContent = `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Galaxy: ${Math.round(distToGalaxy)} m`;
       }
