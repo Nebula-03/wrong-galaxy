@@ -292,5 +292,51 @@ button.confirm-teal {
 .end-card { padding: 14px 20px; width: min(620px, 100%); background: rgba(5, 8, 14, 0.62); }
 .p2-meet { display: none; }
 
+/* Black Ring Death — broken burning glass, silent shaky blinking POV & You Lost card */
+#crack-overlay.heavy {
+  background:
+    linear-gradient(124deg, transparent 58%, rgba(255, 228, 210, 0.42) 58.2%, transparent 58.6%),
+    linear-gradient(38deg, transparent 42%, rgba(255, 215, 190, 0.36) 42.18%, transparent 42.55%),
+    linear-gradient(156deg, transparent 66%, rgba(255, 232, 215, 0.38) 66.15%, transparent 66.5%),
+    linear-gradient(18deg, rgba(255, 220, 195, 0.32) 30%, transparent 30.35%),
+    linear-gradient(96deg, transparent 46%, rgba(255, 210, 185, 0.28) 46.18%, transparent 46.48%),
+    radial-gradient(circle at 50% 48%, rgba(15, 4, 2, 0.22), rgba(10, 2, 0, 0.72) 86%);
+}
+#fire-overlay {
+  position: fixed; inset: 0; pointer-events: none; z-index: 6;
+  background:
+    radial-gradient(ellipse 65% 42% at 18% 102%, rgba(255, 128, 24, 0.78), rgba(210, 42, 12, 0.45) 45%, transparent 74%),
+    radial-gradient(ellipse 70% 48% at 52% 106%, rgba(255, 175, 48, 0.85), rgba(220, 52, 14, 0.5) 42%, transparent 76%),
+    radial-gradient(ellipse 62% 40% at 86% 102%, rgba(255, 108, 20, 0.78), rgba(185, 26, 10, 0.42) 44%, transparent 72%),
+    radial-gradient(ellipse 40% 55% at 0% 72%, rgba(255, 76, 18, 0.42), transparent 68%),
+    radial-gradient(ellipse 40% 55% at 100% 70%, rgba(255, 68, 16, 0.4), transparent 68%);
+  mix-blend-mode: screen;
+  animation: fireFlicker 0.22s infinite alternate ease-in-out;
+}
+@keyframes fireFlicker {
+  0%   { opacity: 0.78; transform: translateY(4px) scale(1.01, 0.98); filter: brightness(0.95); }
+  50%  { opacity: 1.00; transform: translateY(-4px) scale(1.03, 1.06); filter: brightness(1.22); }
+  100% { opacity: 0.84; transform: translateY(2px) scale(1.0, 1.02); filter: brightness(1.04); }
+}
+@keyframes deathShake {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  20%  { transform: translate(-7px, 5px) rotate(-0.8deg); }
+  40%  { transform: translate(6px, -4px) rotate(0.7deg); }
+  60%  { transform: translate(-5px, -6px) rotate(-0.6deg); }
+  80%  { transform: translate(7px, 4px) rotate(0.9deg); }
+  100% { transform: translate(-3px, 2px) rotate(-0.3deg); }
+}
+#game.death-shake { animation: deathShake 0.14s infinite linear; filter: blur(3.5px) contrast(1.18) brightness(0.68); }
+#death-end {
+  position: fixed; inset: 0; z-index: 12;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: radial-gradient(circle at center, rgba(16, 4, 2, 0.35), rgba(0, 0, 0, 0.88) 78%);
+}
+.death-card {
+  border-color: rgba(255, 82, 52, 0.55);
+  background: rgba(14, 5, 4, 0.82);
+  box-shadow: 0 0 48px rgba(255, 62, 28, 0.25);
+}
+
 #gal-close { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); pointer-events: auto; }
 @media (max-width: 720px) { #ctrl-hint { display: none; } #trial-box { display: none; } }

@@ -26,6 +26,8 @@ const hudTarget = document.getElementById('hud-target');
 const htBracket = document.getElementById('ht-bracket');
 const htText = document.getElementById('ht-text');
 const crackOverlay = document.getElementById('crack-overlay');
+const fireOverlay = document.getElementById('fire-overlay');
+const deathEnd = document.getElementById('death-end');
 const eyelids = document.getElementById('eyelids');
 const decModal = document.getElementById('decoder-modal');
 const decWave = document.getElementById('dec-wave');
@@ -88,8 +90,9 @@ spaceScene.add(amb, sunDir, rimDir);
 // Distant photoreal galaxy backdrop inside the cockpit view (big Hoag's Object straight ahead at ~2000 m!)
 const STORM_CENTER = new THREE.Vector3(0, 150, -2195);
 const STORM_ENTRY_RADIUS = 200; // entering triggers at exactly 2000 m from start!
-const GALAXY_STORM_STRONG = 200; // 200 m after entering galaxy, storm goes really strong -> crash!
-const hoagBackdrop = buildRealHoagObject(26000);
+const GALAXY_CALM_DIST = 50; // 0 -> 50 m inside Hoag: slow & calm clouds/asteroids/objects
+const GALAXY_STORM_STRONG = 100; // 50 -> 100 m: gentle storm -> 100 m+: heavy spinning storm -> crash!
+const hoagBackdrop = buildRealHoagObject(34000);
 hoagBackdrop.grp.scale.setScalar(28);
 hoagBackdrop.grp.position.set(0, 150, -2250);
 hoagBackdrop.grp.rotation.set(0.56, 0.12, 0.06);
@@ -103,7 +106,7 @@ m64Backdrop.grp.visible = false;
 spaceScene.add(m64Backdrop.grp);
 
 // Interactive Galaxy Chart scene (same photoreal Hoag / M64 scaled for smooth deep zoom!)
-const galHoag = buildRealHoagObject(26000);
+const galHoag = buildRealHoagObject(34000);
 galScene.add(galHoag.grp);
 const galM64 = buildRealM64(22000);
 galM64.grp.visible = false;
@@ -214,7 +217,7 @@ let p2Contacted = false, p2Decoded = false, sosAttempts = 0, sosTargetTries = 3,
 let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
 let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
 let stormActive = false, stormLevel = 0, stormStrongTime = 0, stormBoltCd = 0, crashedToP2 = false;
-let insideGalaxy = false, galaxyTravelled = 0, sosAlertCd = 4.0, sosHintShown = false;
+let insideGalaxy = false, galaxyTravelled = 0, sosAlertCd = 4.0, sosHintShown = false, dead = false, stormSpin = 0;
 let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebDodgeX = 0;
 const blinkTimers = [];
 function clearBlinkTimers() { while (blinkTimers.length) clearTimeout(blinkTimers.pop()); }
@@ -333,12 +336,14 @@ function enterGame() {
   p2Contacted = false; p2Decoded = false; sosAttempts = 0; sosTargetTries = 2 + Math.floor(Math.random() * 3); sosBeepCd = 0;
   lostWarned = false; fuelWarned = false; anomWarned = false; offVecCd = 0;
   decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormStrongTime = 0; stormBoltCd = 0; crashedToP2 = false;
-  insideGalaxy = false; galaxyTravelled = 0; sosAlertCd = 4.0; sosHintShown = false;
+  insideGalaxy = false; galaxyTravelled = 0; sosAlertCd = 4.0; sosHintShown = false; dead = false; stormSpin = 0;
   gameElapsed = 0; introSpoke = false; nebDodgeX = 0;
   clearBlinkTimers();
+  audio.stopEndingMusic();
   crashScene.grp.visible = false; crashScene.reset();
-  eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft');
-  crackOverlay.classList.add('hidden'); decModal.classList.add('hidden');
+  eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft', 'death-shake');
+  crackOverlay.className = 'hidden'; fireOverlay.classList.add('hidden'); deathEnd.classList.add('hidden'); decModal.classList.add('hidden');
+  logQueue.length = 0; logTimer = 0; logBox.classList.add('hidden');
   ['bus', 'cool', 'drv', 'com', 'lgt', 'shnt'].forEach(k => setSwitch(k, false, true));
   setAct(1); updateTrialUI();
   if (!audio.enabled) { audio.toggle(true); syncAudioUi(); }
@@ -347,8 +352,48 @@ function enterGame() {
   // Quiet, eerie silence for the first 15 seconds — Kael speaks once the cabin tension sinks in!
 }
 
+function triggerBlackHoleDeath() {
+  if (dead || crashedToP2) return;
+  dead = true;
+  mode = 'dead';
+  clearBlinkTimers();
+  // Dead silence immediately — NO P2, NO sound, NO planet!
+  audio.stopEndingMusic();
+  audio.stopSpeech();
+  audio.toggle(false);
+  syncAudioUi();
+  logQueue.length = 0; logTimer = 0;
+  logBox.classList.add('hidden');
+  ctxPrompt.classList.add('hidden');
+  hudTarget.classList.add('hidden');
+  trialBox.classList.add('hidden');
+  topBar.classList.add('hidden');
+  ctrlHint.classList.add('hidden');
+  decModal.classList.add('hidden');
+  decOpen = false;
+  crashScene.grp.visible = false;
+  nebulaRun.update(0, false, 0, null);
+  shipVel.set(0, 0, 0); throttle = 0;
+  hurtFlash = 0.72; shake = 2.8;
+  // Shaky, broken, burning cracked screen + rapid dying eye blinks
+  crackOverlay.className = 'heavy';
+  fireOverlay.classList.remove('hidden');
+  canvas.classList.add('death-shake');
+  eyelids.className = 'half';
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'shut'; }, 420));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'squint'; }, 920));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1550));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'half'; }, 2080));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'droop'; }, 2650));
+  blinkTimers.push(setTimeout(() => { eyelids.className = 'fadeout'; }, 3650));
+  blinkTimers.push(setTimeout(() => {
+    canvas.classList.remove('death-shake');
+    deathEnd.classList.remove('hidden');
+  }, 4700));
+}
+
 function triggerAct5() {
-  if (crashedToP2) return;
+  if (crashedToP2 || dead) return;
   crashedToP2 = true;
   act = 5; galaxyTarget = 'm64';
   hoagBackdrop.grp.visible = false; m64Backdrop.grp.visible = true;
@@ -364,7 +409,7 @@ function triggerAct5() {
   pitch = 0.04; yaw = 0; roll = -0.04;
   camView = 'cockpit'; cockpit.root.visible = true; extTug.grp.visible = false;
   setSwitch('lgt', false, true); setSwitch('drv', false, true);
-  crackOverlay.classList.remove('hidden');
+  crackOverlay.className = '';
   audio.impact(1.45); audio.thunderCrack();
   hurtFlash = 0.9; shake = 2.0;
   setAct(5);
@@ -390,6 +435,7 @@ function triggerAct5() {
     log('KAEL', "H-help… who… who are you…?", 4.2, true, 'shaky');
     eyelids.className = 'droop';
     canvas.classList.add('soft');
+    audio.playEndingMusic();
   }, 6200));
   blinkTimers.push(setTimeout(() => {
     eyelids.className = 'fadeout';
@@ -411,10 +457,13 @@ function triggerAct5() {
 const GAL_JUMPS = {
   overview: { pos: [0, 0, 0], r: 36, name: "Hoag's Object", dist: '~600 million ly · Ring Galaxy', fact: 'A dense golden core of ancient stars surrounded by a pitch-black 70,000-ly gulf — the Empty Moat — and a detached outer ring of young blue stars.' },
   core:     { pos: [0, 0, 0], r: 10.5, name: 'Golden Core', dist: '~24,000 ly diameter', fact: 'Mostly older yellow-orange stars forming an almost perfect sphere. No ship from Orrin-4 has ever crossed to reach it.' },
+  deepcore: { pos: [0, 0, 0], r: 4.2, name: 'Deep Core Interior', dist: 'Heart of Hoag\'s Object', fact: 'Billions of tightly packed ancient stars glow amber in every direction — scientists still debate whether it formed from a galaxy collision billions of years ago.' },
   moat:     { pos: [7, 0, -5], r: 15, name: 'The Empty Moat', dist: '~70,000 ly dead void', fact: 'Almost completely devoid of stars or gas. Standard radio theory says only thermal static exists here — until Buoy-07 logged a structured pulse.' },
-  bg:       { pos: [5.4, 0.1, -6.2], r: 6.2, name: 'Hidden Background Ring', dist: 'Billions of ly farther', fact: "A real astronomical oddity inside Hubble's photo of Hoag's Object: a second faint ring galaxy visible straight through the Empty Moat." },
+  debris:   { pos: [7.8, 0, 3.6], r: 7.2, name: 'Tidal Debris Stream', dist: 'Inside the Empty Moat', fact: 'A faint scattering of rogue ancient stars torn out between the golden core and the blue ring — quiet evidence of an old galactic encounter.' },
+  knots:    { pos: [-11.8, 0, 6.5], r: 6.2, name: 'Starburst H-II Knots', dist: 'Outer Blue Ring', fact: 'Blazing pink and electric-blue star nurseries lighting up the detached ring — massive young blue stars born from shocked hydrogen clouds.' },
+  bg:       { pos: [5.4, 0.1, -6.2], r: 3.4, name: 'Hidden Background Ring', dist: 'Billions of ly farther', fact: "A real astronomical oddity inside Hubble's photo of Hoag's Object: a second faint ring galaxy with its own golden core visible straight through the Empty Moat." },
   buoy:     { pos: [13.5, 0, 1.2], r: 6.5, name: 'Outer Ring · Buoy-07', dist: 'RV-04 Starting Orbit', fact: 'Your six-month relay assignment along the inner lip of the blue star-forming ring, beside twilight ocean world Orrin-4.' },
-  anomaly:  { pos: [8.8, 0, -3.5], r: 8.5, name: 'Moat Shear Anomaly', dist: 'Unmapped vector', fact: 'A localized gravitational shear amplifying Probe-12’s final transmission. Crossing without a shunt risks total drive failure.' }
+  anomaly:  { pos: [8.8, 0, -3.5], r: 8.5, name: 'Black Ring Hazard', dist: 'Unmapped Moat Sector', fact: 'A stray gravitational singularity drifting outside your route. Keep clear — getting swallowed destroys RV-04 before you ever reach Hoag\'s Object.' }
 };
 function toggleGalaxyChart(force) {
   const open = typeof force === 'boolean' ? force : mode !== 'galaxy';
@@ -464,7 +513,7 @@ window.addEventListener('keydown', e => {
   if (k === '4') toggleSwitch('com');
   if (k === '5') toggleSwitch('lgt');
   if (k === '6') toggleSwitch('shnt');
-  if (k === 'g' && mode !== 'title') toggleGalaxyChart();
+  if (k === 'g' && mode !== 'title' && mode !== 'dead') toggleGalaxyChart();
   if (k === 'c' && mode === 'play') {
     camView = camView === 'cockpit' ? 'exterior' : 'cockpit';
     cockpit.root.visible = camView === 'cockpit';
@@ -527,7 +576,7 @@ window.addEventListener('pointermove', e => {
 });
 window.addEventListener('pointerup', () => { dragging = false; });
 canvas.addEventListener('wheel', e => {
-  if (mode === 'galaxy') { e.preventDefault(); galRGoal = Math.max(4.5, Math.min(68, galRGoal * Math.exp(e.deltaY * 0.0012))); }
+  if (mode === 'galaxy') { e.preventDefault(); galRGoal = Math.max(2.2, Math.min(72, galRGoal * Math.exp(e.deltaY * 0.0012))); }
   else if (mode === 'play' && camView === 'exterior') { e.preventDefault(); extDist = Math.max(7, Math.min(34, extDist * Math.exp(e.deltaY * 0.001))); }
 }, { passive: false });
 
@@ -748,6 +797,7 @@ document.getElementById('btn-menu').addEventListener('click', () => {
   mode = 'title'; titleScreen.classList.remove('hidden'); topBar.classList.add('hidden'); ctrlHint.classList.add('hidden'); logBox.classList.add('hidden'); ctxPrompt.classList.add('hidden'); hudTarget.classList.add('hidden'); trialBox.classList.add('hidden'); guideModal.classList.add('hidden');
 });
 document.getElementById('end-replay').addEventListener('click', enterGame);
+document.getElementById('death-replay').addEventListener('click', enterGame);
 document.getElementById('end-gal').addEventListener('click', () => toggleGalaxyChart(true));
 
 // ---------- Main Simulation Loop ----------
@@ -774,6 +824,12 @@ function loop(now) {
     if (galHoag.grp.visible) galHoag.update(dt, pxScale);
     if (galM64.grp.visible) galM64.update(dt, pxScale);
     renderer.render(galScene, galCam);
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  if (mode === 'dead') {
+    renderer.render(spaceScene, camera);
     requestAnimationFrame(loop);
     return;
   }
@@ -828,7 +884,7 @@ function loop(now) {
     const driftYaw = gyroDrift ? -0.09 : 0;
     yaw += (yIn * 0.95 + driftYaw) * dt;
     pitch = Math.max(-1.25, Math.min(1.25, pitch + pIn * 0.85 * dt));
-    roll += (rIn * 1.15 - roll * 1.35) * dt;
+    if (!stormActive) roll += (rIn * 1.15 - roll * 1.35) * dt;
 
     if (sw.bus && sw.drv && act !== 5 && blackoutTimer <= 0) {
       throttle = Math.max(-0.5, Math.min(1.0, throttle + thrIn * 0.85 * dt));
@@ -844,11 +900,19 @@ function loop(now) {
     if (keys.has(' ') && sw.bus && sw.drv) shipVel.multiplyScalar(Math.pow(0.18, dt));
     else shipVel.multiplyScalar(Math.pow(0.72, dt));
 
-    // Ambient black hole tremor ONLY when passing close (no pull, no ending, not a story waypoint!)
+    // Black Ring hazard: pulls gently if you fly too close, and kills you silently (NO P2!) if swallowed!
     const distAnom = shipPos.distanceTo(anomaly.grp.position);
-    if (act !== 5 && distAnom < 140) {
-      const prox = Math.max(0, Math.min(1, 1 - distAnom / 140));
-      shake = Math.max(shake, prox * 0.48);
+    if (act !== 5 && !dead && !insideGalaxy && distAnom < 165) {
+      const pull = Math.pow(Math.max(0, 1 - distAnom / 165), 1.4);
+      tmpV.copy(anomaly.grp.position).sub(shipPos).normalize();
+      shipVel.addScaledVector(tmpV, pull * 22 * dt);
+      shake = Math.max(shake, pull * 1.15);
+      if (distAnom < 108 && !fTask && !fBanner) {
+        showBanner('⚠ BLACK RING GRAVITY · STEER AWAY', 'warn', 1.2);
+      }
+      if (distAnom < 34) {
+        triggerBlackHoleDeath();
+      }
     }
     anomalyPull = 0;
 
@@ -932,66 +996,95 @@ function loop(now) {
     }
 
     // Storm lives physically inside Hoag's Object (~2000 m straight ahead)!
-    // Enter galaxy -> Nebula + Clouds + Meteors + Asteroids + building Storm -> +200 m -> really strong storm -> Crash!
+    // 0->50 m: slow & calm clouds, objects & occasional asteroids
+    // 50->100 m: storm starts slowly (player steers <- / -> along with it)
+    // 100 m+: storm gets heavier, ship spins out of control -> crashes into P2's planet!
     const distToGalaxy = Math.max(0, shipPos.distanceTo(STORM_CENTER) - STORM_ENTRY_RADIUS);
     if (act !== 5 && !insideGalaxy && distToGalaxy <= 0) {
       insideGalaxy = true;
       galaxyTravelled = 0;
-      actLabel.textContent = "HOAG'S OBJECT · NEBULA & STORM";
-      log('KAEL', "Glowing clouds… meteors everywhere.", 3.8, false, 'amazed');
+      stormSpin = 0;
+      shipVel.multiplyScalar(0.32); // calm glide entry!
+      actLabel.textContent = "HOAG'S OBJECT · CALM APPROACH";
+      log('KAEL', "Glowing clouds… so quiet here.", 3.8, false, 'amazed');
     }
 
     if (insideGalaxy && !crashedToP2 && act !== 5) {
+      // Keep entry glide slow & readable so 50 m calm and 50 m rising storm actually feel paced right!
+      if (galaxyTravelled < GALAXY_CALM_DIST && shipVel.length() > 22) {
+        shipVel.setLength(22);
+      }
       // Sideways dodge lane inside the nebula corridor using <- / -> or A / D
       nebDodgeX = Math.max(-22, Math.min(22, nebDodgeX - yIn * 22 * dt));
       nebulaRun.grp.position.x = -nebDodgeX * 0.6;
-      galaxyTravelled += Math.max(8, shipVel.length()) * dt;
+      const travelStep = Math.max(7, Math.min(18, shipVel.length() * 0.55));
+      galaxyTravelled += travelStep * dt;
+
+      let nebIntensity = 0.0;
+      if (galaxyTravelled >= GALAXY_CALM_DIST && galaxyTravelled < GALAXY_STORM_STRONG) {
+        const rise = (galaxyTravelled - GALAXY_CALM_DIST) / (GALAXY_STORM_STRONG - GALAXY_CALM_DIST);
+        nebIntensity = 0.1 + rise * 0.45;
+        stormLevel = Math.max(stormLevel, rise * 0.42);
+        shake = Math.max(shake, 0.08 + rise * 0.28);
+        if (actLabel.textContent !== "HOAG'S OBJECT · STORM RISING") {
+          actLabel.textContent = "HOAG'S OBJECT · STORM RISING";
+        }
+      } else if (galaxyTravelled >= GALAXY_STORM_STRONG) {
+        nebIntensity = 1.0;
+      }
+
       nebulaRun.update(dt, true, nebDodgeX, () => {
         hull = Math.max(24, hull - 6); hitCount++;
         shake = Math.max(shake, 1.35); hurtFlash = 0.85;
         audio.impact(1.0);
         // Silent screen warning only — Kael stays quiet (no repetitive "whoa" or "dodge left/right"!)
         showBanner('⚠ HULL IMPACT · DODGE ← / →', 'warn', 1.4);
-      });
-      if (!stormActive) {
-        stormLevel = Math.min(0.35, (galaxyTravelled / GALAXY_STORM_STRONG) * 0.35);
-      }
+      }, nebIntensity);
+
       if (galaxyTravelled >= GALAXY_STORM_STRONG && !stormActive) {
         stormActive = true;
         stormStrongTime = 0;
         actLabel.textContent = 'STORM WALL · BRACE FOR IMPACT';
         audio.alarm(3, true);
         audio.thunderCrack();
-        log('KAEL', "Storm! Losing altitude!", 3.4, true, 'panic');
+        log('KAEL', "Storm! Ship's spinning!", 3.4, true, 'panic');
       }
       if (stormActive) {
         stormStrongTime += dt;
-        stormLevel = Math.min(1, 0.35 + stormStrongTime * 0.35);
-        shake = Math.max(shake, 0.55 + stormLevel * 1.15);
+        stormLevel = Math.min(1, 0.42 + stormStrongTime * 0.24);
+        // Heavy spinning tumble as the storm drags RV-04 into P2's planet!
+        stormSpin = Math.min(3.8, stormStrongTime * 1.15);
+        roll += stormSpin * dt;
+        yaw += stormSpin * 0.36 * dt;
+        pitch = Math.max(-1.1, Math.min(1.1, pitch + Math.sin(stormStrongTime * 3.1) * stormSpin * 0.22 * dt));
+        shake = Math.max(shake, 0.65 + stormLevel * 1.35);
         stormBoltCd -= dt;
         if (stormBoltCd <= 0) {
-          stormBoltCd = 1.0 + Math.random() * 1.1;
+          stormBoltCd = 0.85 + Math.random() * 0.95;
           flashEl.style.background = '#d8c4ff'; flashEl.style.opacity = '0.52';
           setTimeout(() => { flashEl.style.opacity = '0'; }, 110);
           audio.thunderCrack();
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
         }
-        if (stormLevel >= 1 && stormStrongTime >= 3.2) {
+        if (stormLevel >= 1 && stormStrongTime >= 3.8) {
           triggerAct5();
         }
       }
     } else {
-      nebulaRun.update(dt, false, 0, null);
+      nebulaRun.update(dt, false, 0, null, 0);
     }
 
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
     if (act !== 5 && sw.bus && sw.cool && sw.drv && sw.com) {
-      if (insideGalaxy && !stormActive) {
+      if (insideGalaxy && galaxyTravelled < GALAXY_CALM_DIST) {
+        const rem = Math.max(0, Math.round(GALAXY_CALM_DIST - galaxyTravelled));
+        objLine.textContent = `Inside Hoag's Object · Calm approach (${rem} m)`;
+      } else if (insideGalaxy && !stormActive) {
         const rem = Math.max(0, Math.round(GALAXY_STORM_STRONG - galaxyTravelled));
-        objLine.textContent = `Inside Hoag's Object · Storm peaks in ${rem} m · Dodge ← / →`;
+        objLine.textContent = `Storm building! Peaks in ${rem} m · Steer ← / →`;
       } else if (stormActive) {
-        objLine.textContent = `SPACE STORM · Brace for crash landing!`;
+        objLine.textContent = `SPACE STORM · Spinning out — brace for impact!`;
       } else {
         objLine.textContent = `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Galaxy: ${Math.round(distToGalaxy)} m`;
       }

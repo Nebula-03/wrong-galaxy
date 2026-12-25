@@ -234,47 +234,81 @@ export function buildNebulaCorridor() {
   }));
   grp.add(meteors);
 
+  // Occasional slow drifting distant space objects (tumbled hull shards / icy rocks)
+  const objMat = new THREE.MeshStandardMaterial({ color: 0x6b7c8f, roughness: 0.78, metalness: 0.35, emissive: 0x101c28, emissiveIntensity: 0.3 });
+  const spaceObjs = [];
+  for (let i = 0; i < 8; i++) {
+    const geom = i % 2 === 0 ? new THREE.OctahedronGeometry(1.4 + Math.random() * 1.6, 0) : new THREE.BoxGeometry(2.2, 0.9, 3.8);
+    const om = new THREE.Mesh(geom, objMat);
+    const side = (i % 2 === 0 ? -1 : 1) * (14 + Math.random() * 26);
+    om.position.set(side, (Math.random() - 0.5) * 18, -55 - i * 26);
+    grp.add(om);
+    spaceObjs.push({ m: om, rx: (Math.random() - 0.5) * 0.35, ry: (Math.random() - 0.5) * 0.35 });
+  }
+
   return {
     grp,
-    update(dt, active, dodgeX, onHit) {
+    update(dt, active, dodgeX, onHit, intensity = 1) {
       grp.visible = active;
       if (!active) return;
+      const k = Math.max(0, Math.min(1, intensity));
+      const cloudSpd = 8 + k * 26;
+      const rockSpd = 11 + k * 46;
+      const metSpdScale = 0.22 + k * 0.85;
+      meteors.material.opacity = 0.2 + k * 0.58;
+      const activeRockCount = k < 0.08 ? 8 : (k < 0.45 ? 16 : rocks.length);
+
       for (const sp of clouds) {
-        sp.position.z += 28 * dt;
+        sp.position.z += cloudSpd * dt;
         if (sp.position.z > 20) {
           sp.position.z = -210 - Math.random() * 35;
           sp.position.x = (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 58) + dodgeX * 0.15;
         }
       }
-      // Update fast meteor shower streaks
+      for (const so of spaceObjs) {
+        so.m.position.z += (9 + k * 18) * dt;
+        so.m.rotation.x += so.rx * dt;
+        so.m.rotation.y += so.ry * dt;
+        if (so.m.position.z > 18) {
+          so.m.position.z = -210 - Math.random() * 35;
+          so.m.position.x = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 28);
+          so.m.position.y = (Math.random() - 0.5) * 18;
+        }
+      }
+      // Update meteor streaks (calm gentle glide -> intense storm streaks!)
       for (let i = 0; i < metCount; i++) {
         const md = metData[i];
-        md.z += md.spd * dt;
-        md.y -= md.spd * 0.12 * dt;
+        md.z += md.spd * metSpdScale * dt;
+        md.y -= md.spd * metSpdScale * 0.12 * dt;
         if (md.z > 20) {
           md.z = -220 - Math.random() * 40;
           md.x = (Math.random() - 0.5) * 120 + dodgeX * 0.3;
           md.y = 20 + (Math.random() - 0.5) * 45;
         }
-        const k = i * 6;
-        metPos[k] = md.x; metPos[k + 1] = md.y; metPos[k + 2] = md.z;
-        metPos[k + 3] = md.x - 1.2; metPos[k + 4] = md.y + 1.8; metPos[k + 5] = md.z - md.len;
+        const idx = i * 6;
+        metPos[idx] = md.x; metPos[idx + 1] = md.y; metPos[idx + 2] = md.z;
+        metPos[idx + 3] = md.x - 1.2; metPos[idx + 4] = md.y + 1.8; metPos[idx + 5] = md.z - md.len * (0.45 + k * 0.65);
       }
       metGeo.attributes.position.needsUpdate = true;
-      for (const rk of rocks) {
-        rk.m.position.z += 52 * dt;
-        rk.m.rotation.x += rk.rx * dt;
-        rk.m.rotation.y += rk.ry * dt;
+      for (let i = 0; i < rocks.length; i++) {
+        const rk = rocks[i];
+        rk.m.visible = i < activeRockCount;
+        if (!rk.m.visible) continue;
+        rk.m.position.z += rockSpd * dt;
+        rk.m.rotation.x += rk.rx * (0.35 + k * 0.75) * dt;
+        rk.m.rotation.y += rk.ry * (0.35 + k * 0.75) * dt;
         if (rk.hitCd > 0) rk.hitCd -= dt;
         // Local collision check against player's canopy lane (dodgeX)
-        if (rk.hitCd <= 0 && Math.abs(rk.m.position.z) < 3.6 && Math.abs(rk.m.position.x - dodgeX) < rk.r + 2.4 && Math.abs(rk.m.position.y) < rk.r + 2.8) {
+        if (k > 0.05 && rk.hitCd <= 0 && Math.abs(rk.m.position.z) < 3.6 && Math.abs(rk.m.position.x - dodgeX) < rk.r + 2.4 && Math.abs(rk.m.position.y) < rk.r + 2.8) {
           rk.hitCd = 1.2;
           rk.m.position.z = -205 - Math.random() * 40;
           if (onHit) onHit();
         }
         if (rk.m.position.z > 14) {
           rk.m.position.z = -210 - Math.random() * 35;
-          rk.m.position.x = dodgeX + (Math.random() - 0.5) * 44;
+          rk.m.position.x = k < 0.08
+            ? (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 24)
+            : dodgeX + (Math.random() - 0.5) * 44;
           rk.m.position.y = (Math.random() - 0.5) * 18;
         }
       }

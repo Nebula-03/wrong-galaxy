@@ -111,42 +111,71 @@ export function buildRealHoagObject(starCount = 26000) {
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
   const sz = new Float32Array(N), al = new Float32Array(N);
 
-  const coreN = Math.floor(N * 0.30);
-  const ringN = Math.floor(N * 0.50);
-  const miniRingN = Math.floor(N * 0.03); // famous background ring galaxy peeking through Hoag's gap!
-  const bgN = N - coreN - ringN - miniRingN;
+  const coreN = Math.floor(N * 0.28);
+  const ringN = Math.floor(N * 0.48);
+  const knotN = Math.floor(N * 0.08);     // bright starburst H-II nursery clusters along the blue ring
+  const bridgeN = Math.floor(N * 0.025);  // sparse rogue stars & tidal debris across the Empty Moat
+  const miniRingN = Math.floor(N * 0.035);// famous background ring galaxy peeking through Hoag's gap!
+  const bgN = N - coreN - ringN - knotN - bridgeN - miniRingN;
 
   let i = 0;
   // 1. Ancient dense golden spherical core (r = 0..4.4 kpc scaled -> * 90 in world)
   for (let k = 0; k < coreN; k++, i++) {
-    const r = Math.pow(Math.abs(gauss()) * 0.42, 1.35) * 3.8;
+    const r = Math.pow(Math.abs(gauss()) * 0.42, 1.35) * 3.9;
     const u = rnd() * 2 - 1, t = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
     pos[3 * i] = r * s * Math.cos(t); pos[3 * i + 1] = r * u * 0.88; pos[3 * i + 2] = r * s * Math.sin(t);
     const w = rnd();
-    col[3 * i] = 1.0; col[3 * i + 1] = 0.72 + 0.2 * w; col[3 * i + 2] = 0.34 + 0.2 * w;
-    sz[i] = 0.06 + Math.pow(rnd(), 3.6) * 0.14;
-    al[i] = clamp(0.42 + 0.58 * (1 - r / 4.2), 0.15, 0.96);
+    col[3 * i] = 1.0; col[3 * i + 1] = 0.72 + 0.22 * w; col[3 * i + 2] = 0.32 + 0.22 * w;
+    sz[i] = 0.065 + Math.pow(rnd(), 3.4) * 0.16;
+    al[i] = clamp(0.46 + 0.54 * (1 - r / 4.4), 0.16, 0.98);
   }
   // 2. Detached luminous hot blue ring (leaving the pitch-black Empty Moat from r=4 to r=11!)
+  const knotAngles = [];
+  for (let n = 0; n < 14; n++) knotAngles.push((n / 14) * Math.PI * 2 + (rnd() - 0.5) * 0.22);
   for (let k = 0; k < ringN; k++, i++) {
-    const knot = Math.floor(rnd() * 14) / 14 * Math.PI * 2;
-    const a = rnd() < 0.45 ? knot + gauss() * 0.18 : rnd() * Math.PI * 2;
-    const r = 13.5 + gauss() * 1.45;
-    const y = gauss() * 0.38;
+    const knot = knotAngles[Math.floor(rnd() * knotAngles.length)];
+    const a = rnd() < 0.48 ? knot + gauss() * 0.17 : rnd() * Math.PI * 2;
+    const r = 13.5 + gauss() * 1.48;
+    const y = gauss() * 0.42;
     pos[3 * i] = r * Math.cos(a); pos[3 * i + 1] = y; pos[3 * i + 2] = r * Math.sin(a);
-    const hII = rnd() < 0.14;
-    if (hII) { col[3 * i] = 1.0; col[3 * i + 1] = 0.48; col[3 * i + 2] = 0.72; }
-    else { const w = rnd(); col[3 * i] = 0.52 + 0.28 * w; col[3 * i + 1] = 0.78 + 0.2 * w; col[3 * i + 2] = 1.0; }
-    sz[i] = 0.085 + Math.pow(rnd(), 3.0) * 0.20;
-    al[i] = clamp(0.55 + rnd() * 0.55, 0.2, 1.0);
+    const hII = rnd() < 0.18;
+    if (hII) { col[3 * i] = 1.0; col[3 * i + 1] = 0.44; col[3 * i + 2] = 0.76; }
+    else { const w = rnd(); col[3 * i] = 0.48 + 0.32 * w; col[3 * i + 1] = 0.76 + 0.22 * w; col[3 * i + 2] = 1.0; }
+    sz[i] = 0.09 + Math.pow(rnd(), 2.9) * 0.22;
+    al[i] = clamp(0.58 + rnd() * 0.42, 0.22, 1.0);
+  }
+  // 2b. Dense starburst knots (supergiant O/B blue + magenta nurseries for close-up exploration!)
+  for (let k = 0; k < knotN; k++, i++) {
+    const ka = knotAngles[k % knotAngles.length];
+    const kr = 13.5 + ((k % 3) - 1) * 0.75 + gauss() * 0.36;
+    const a = ka + gauss() * 0.065;
+    pos[3 * i] = kr * Math.cos(a); pos[3 * i + 1] = gauss() * 0.26; pos[3 * i + 2] = kr * Math.sin(a);
+    const pink = rnd() < 0.42;
+    col[3 * i] = pink ? 1.0 : 0.42; col[3 * i + 1] = pink ? 0.46 : 0.86; col[3 * i + 2] = 1.0;
+    sz[i] = 0.10 + Math.pow(rnd(), 2.4) * 0.24;
+    al[i] = clamp(0.62 + rnd() * 0.38, 0.3, 1.0);
+  }
+  // 2c. Ultra-sparse tidal debris / rogue ancient stars drifting across the Empty Moat
+  for (let k = 0; k < bridgeN; k++, i++) {
+    const arm = (k % 2 === 0 ? 0.4 : 3.5) + rnd() * 0.9;
+    const r = 4.6 + rnd() * 7.2;
+    pos[3 * i] = r * Math.cos(arm) + gauss() * 0.65;
+    pos[3 * i + 1] = gauss() * 0.48;
+    pos[3 * i + 2] = r * Math.sin(arm) + gauss() * 0.65;
+    col[3 * i] = 0.92; col[3 * i + 1] = 0.76; col[3 * i + 2] = 0.56;
+    sz[i] = 0.055 + rnd() * 0.09;
+    al[i] = 0.24 + rnd() * 0.38;
   }
   // 3. The REAL second faint ring galaxy visible inside Hoag's Object's Empty Moat (around 1 o'clock)!
   for (let k = 0; k < miniRingN; k++, i++) {
     const a = rnd() * Math.PI * 2;
-    const r = k < miniRingN * 0.35 ? rnd() * 0.3 : 0.72 + (rnd() - 0.5) * 0.18;
-    pos[3 * i] = 5.4 + r * Math.cos(a); pos[3 * i + 1] = 0.1; pos[3 * i + 2] = -6.2 + r * Math.sin(a);
-    col[3 * i] = 0.78; col[3 * i + 1] = 0.82; col[3 * i + 2] = 1.0;
-    sz[i] = 0.045 + rnd() * 0.05; al[i] = 0.48 + rnd() * 0.3;
+    const isCore = k < miniRingN * 0.34;
+    const r = isCore ? Math.pow(rnd(), 1.3) * 0.34 : 0.78 + (rnd() - 0.5) * 0.22;
+    pos[3 * i] = 5.4 + r * Math.cos(a); pos[3 * i + 1] = 0.1 + gauss() * 0.04; pos[3 * i + 2] = -6.2 + r * Math.sin(a);
+    if (isCore) { col[3 * i] = 1.0; col[3 * i + 1] = 0.84; col[3 * i + 2] = 0.56; }
+    else { col[3 * i] = 0.68; col[3 * i + 1] = 0.82; col[3 * i + 2] = 1.0; }
+    sz[i] = isCore ? 0.06 + rnd() * 0.07 : 0.048 + rnd() * 0.06;
+    al[i] = 0.56 + rnd() * 0.34;
   }
   // 4. Deep-field distant stars
   for (let k = 0; k < bgN; k++, i++) {
@@ -161,44 +190,72 @@ export function buildRealHoagObject(starCount = 26000) {
   const { pts, mat } = makeShaderPoints(pos, col, sz, al, 980);
   grp.add(pts);
 
-  // Soft warm golden bulge glow
+  // Soft warm golden bulge glow + secondary inner amber shell for deeper close-up look
   const coreGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeGlowTex([[0, 'rgba(255,235,180,0.92)'], [0.22, 'rgba(255,186,96,0.42)'], [0.55, 'rgba(220,118,40,0.12)'], [1, 'rgba(180,80,20,0)']]),
+    map: makeGlowTex([[0, 'rgba(255,244,205,0.96)'], [0.18, 'rgba(255,198,108,0.52)'], [0.48, 'rgba(232,126,44,0.16)'], [1, 'rgba(180,80,20,0)']]),
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false
   }));
-  coreGlow.scale.set(14.5, 14.5, 1);
+  coreGlow.scale.set(16.0, 16.0, 1);
   grp.add(coreGlow);
 
+  // Subtle warm core glow on the REAL Hidden Background Ring Galaxy
+  const miniGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: makeGlowTex([[0, 'rgba(255,232,188,0.82)'], [0.35, 'rgba(150,185,255,0.28)'], [1, 'rgba(100,130,220,0)']]),
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false
+  }));
+  miniGlow.position.set(5.4, 0.1, -6.2);
+  miniGlow.scale.set(2.8, 2.8, 1);
+  grp.add(miniGlow);
+
   // Volumetric H-II emission nebulae & dust clouds along the outer blue ring
-  const nebTex = [makeCloudTexture([95, 175, 255]), makeCloudTexture([255, 95, 140]), makeCloudTexture([145, 130, 255])];
+  const nebTex = [makeCloudTexture([88, 185, 255]), makeCloudTexture([255, 86, 152]), makeCloudTexture([152, 118, 255]), makeCloudTexture([92, 232, 240])];
   const dustTex = makeCloudTexture([10, 12, 18]);
-  for (let k = 0; k < 28; k++) {
-    const a = (k / 28) * Math.PI * 2 + (rnd() - 0.5) * 0.16;
-    const r = 13.5 + (rnd() - 0.5) * 1.8;
+  for (let k = 0; k < 42; k++) {
+    const a = (k / 42) * Math.PI * 2 + (rnd() - 0.5) * 0.14;
+    const r = 13.5 + (rnd() - 0.5) * 2.0;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: nebTex[k % nebTex.length], blending: THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, opacity: 0.20 + rnd() * 0.12, fog: false
+      transparent: true, depthWrite: false, opacity: 0.22 + rnd() * 0.16, fog: false
     }));
-    sp.position.set(r * Math.cos(a), (rnd() - 0.5) * 0.5, r * Math.sin(a));
-    sp.scale.setScalar(3.2 + rnd() * 2.8);
+    sp.position.set(r * Math.cos(a), (rnd() - 0.5) * 0.6, r * Math.sin(a));
+    sp.scale.setScalar(3.4 + rnd() * 3.2);
     sp.material.rotation = rnd() * Math.PI * 2;
     grp.add(sp);
   }
-  for (let k = 0; k < 18; k++) {
-    const a = rnd() * Math.PI * 2, r = 12.2 + (rnd() - 0.5) * 2.2;
+  for (let k = 0; k < 24; k++) {
+    const a = rnd() * Math.PI * 2, r = 12.1 + (rnd() - 0.5) * 2.4;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: dustTex, transparent: true, depthWrite: false, opacity: 0.24 + rnd() * 0.16, fog: false
+      map: dustTex, transparent: true, depthWrite: false, opacity: 0.26 + rnd() * 0.18, fog: false
     }));
-    sp.position.set(r * Math.cos(a), (rnd() - 0.5) * 0.3, r * Math.sin(a));
-    sp.scale.set(2.8, 1.4, 1);
+    sp.position.set(r * Math.cos(a), (rnd() - 0.5) * 0.35, r * Math.sin(a));
+    sp.scale.set(3.2, 1.5, 1);
     grp.add(sp);
   }
 
+  // Subtle glowing amber/violet haze hints marking the inner core rim & tidal knots
+  const rimHaze = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + 0.3;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: nebTex[(k + 1) % 3], blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, opacity: 0.12, fog: false
+    }));
+    sp.position.set(4.1 * Math.cos(a), (rnd() - 0.5) * 0.4, 4.1 * Math.sin(a));
+    sp.scale.setScalar(3.6);
+    grp.add(sp);
+    rimHaze.push(sp);
+  }
+
+  let pulseT = 0;
   return {
     grp, starMat: mat,
     update(dt, pxScale) {
+      pulseT += dt;
       if (pxScale) mat.uniforms.uPixelScale.value = pxScale;
       grp.rotation.y += dt * 0.0022;
+      const g = 15.6 + Math.sin(pulseT * 0.85) * 0.55;
+      coreGlow.scale.set(g, g, 1);
+      rimHaze.forEach((sp, idx) => { sp.material.opacity = 0.09 + 0.05 * Math.sin(pulseT * 0.9 + idx * 1.1); });
     }
   };
 }
