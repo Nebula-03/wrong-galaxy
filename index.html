@@ -28,6 +28,7 @@
     <div class="title-btns">
       <button id="enter-btn" class="primary">PRE-FLIGHT GUIDE &amp; LAUNCH</button>
       <button id="preview-gal-btn">Explore Hoag's Object</button>
+      <button id="goto-ch2-btn" disabled title="Clear Chapter I to unlock Chapter II">🔒 Chapter II (Clear Ch I)</button>
       <button id="title-snd-btn">Audio: Off</button>
     </div>
     <div class="title-meta">
@@ -140,13 +141,14 @@
     </div>
     <div class="eyebrow">End of Chapter I · First Contact</div>
     <h1 style="font-size:clamp(22px,3.8vw,34px);margin-bottom:6px">WELCOME TO THE WRONG GALAXY</h1>
-    <p class="tagline" style="margin-bottom:10px;font-size:13px"><i>P2: "Oh god, is that you? Kael? Hold on, hold on, I am coming for you!"</i><br><span style="opacity:.8">Kael whispers, eyes closing: <i>"H-help… who… who are you…?"</i></span></p>
+    <p class="tagline" style="margin-bottom:10px;font-size:13px"><i>Muque: "Oh god, is that you? Kael? Hold on, hold on, I am coming for you!"</i><br><span style="opacity:.8">Kael whispers, eyes closing: <i>"H-help… who… who are you…?"</i></span></p>
     <div class="title-meta" id="end-stats"></div>
     <div class="title-btns" style="margin-top:10px;margin-bottom:6px">
-      <button id="end-replay" class="primary">Replay Chapter I</button>
+      <button id="end-ch2" class="primary" onclick="location.href='chapter2.html'">Continue to Chapter II →</button>
+      <button id="end-replay">Replay Chapter I</button>
       <button id="end-gal">Inspect M64 Sky [G]</button>
     </div>
-    <div class="title-meta" style="opacity:.65;font-size:10.5px">Chapter II coming next — exploring M64 together with P2</div>
+    <div class="title-meta" style="opacity:.75;font-size:10.5px">Next Mission: Chapter II · Two Skies — Meet Muque inside M64</div>
   </div>
 </div>
 
@@ -245,6 +247,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/main.js?v=9"></script>
+<script type="module" src="src/main.js?v=11"></script>
 </body>
 </html>

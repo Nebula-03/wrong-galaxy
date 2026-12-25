@@ -1,0 +1,438 @@
+// Chapter II Procedural Suspense Audio Engine (100% offline Web Audio + SpeechSynthesis)
+// Plays continuous atmospheric suspense music across ALL of Chapter II:
+//  - Deep evolving D-minor-9th sub-drone pad
+//  - Slow muffled heartbeat / tension pulse
+//  - Sparse eerie glassy harmonic swells
+//  - Distinct voices: Kael (husky male alien) & Muque (warm, clear female alien)
+//  - SFX: violet vial recovery chime, airlock hatch hiss, console locks, prime-number signal pulses
+
+export class Chapter2Audio {
+  constructor() {
+    this.ctx = null;
+    this.enabled = false;
+    this.voiceEnabled = true;
+    this.master = null;
+    this.musicGain = null;
+    this.reverb = null;
+    this.noiseBuf = null;
+    this.droneFilter = null;
+    this.pulseTimer = null;
+    this.swellTimer = null;
+    this.voices = [];
+    this.duckTimer = null;
+    this.tension = 0.45; // 0.35 calm -> 0.9 high suspense
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const lv = () => { this.voices = window.speechSynthesis.getVoices() || []; };
+      lv(); window.speechSynthesis.onvoiceschanged = lv;
+    }
+  }
+
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    this.ctx = ctx;
+
+    // Master DynamicsCompressor so the dramatic score sounds HUGE, loud & clean with zero clipping!
+    this.comp = ctx.createDynamicsCompressor();
+    this.comp.threshold.value = -14;
+    this.comp.knee.value = 18;
+    this.comp.ratio.value = 4;
+    this.comp.attack.value = 0.01;
+    this.comp.release.value = 0.25;
+
+    this.master = ctx.createGain();
+    this.master.gain.value = 0.0;
+    this.master.connect(this.comp);
+    this.comp.connect(ctx.destination);
+
+    // Spacious cathedral/hull reverb
+    const revLen = Math.floor(ctx.sampleRate * 2.8);
+    const revBuf = ctx.createBuffer(2, revLen, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = revBuf.getChannelData(ch);
+      for (let i = 0; i < revLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / revLen, 2.0) * 0.5;
+    }
+    this.reverb = ctx.createConvolver();
+    this.reverb.buffer = revBuf;
+    const rg = ctx.createGain(); rg.gain.value = 0.62;
+    this.reverb.connect(rg); rg.connect(this.master);
+
+    // Noise buffer for hatch hiss / ambient air
+    this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const nd = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+    // Continuous dramatic music bus (full & audible on laptop speakers AND headphones!)
+    this.musicGain = ctx.createGain();
+    this.musicGain.gain.value = 1.15;
+    this.musicGain.connect(this.master);
+
+    this.droneFilter = ctx.createBiquadFilter();
+    this.droneFilter.type = 'lowpass';
+    this.droneFilter.frequency.value = 820; // clear warm midrange (not buried sub-bass!)
+    this.droneFilter.Q.value = 1.2;
+    this.droneFilter.connect(this.musicGain);
+
+    // Slow breathing filter sweep for living cinematic swells
+    const lfo = ctx.createOscillator(), lfoG = ctx.createGain();
+    lfo.frequency.value = 0.09; lfoG.gain.value = 260;
+    lfo.connect(lfoG); lfoG.connect(this.droneFilter.frequency);
+    lfo.start();
+
+    // Rich Interstellar-style organ/synth chord pad (clearly audible across D2–F4!)
+    const freqs = [
+      { f: 73.42,  type: 'sawtooth', g: 0.14, det: -5 },
+      { f: 110.00, type: 'sawtooth', g: 0.13, det:  4 },
+      { f: 146.83, type: 'triangle', g: 0.16, det: -3 },
+      { f: 220.00, type: 'sawtooth', g: 0.08, det:  5 },
+      { f: 261.63, type: 'sine',     g: 0.09, det:  2 },
+      { f: 349.23, type: 'triangle', g: 0.06, det: -2 }
+    ];
+    this.padOscs = [];
+    for (const def of freqs) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = def.type; o.frequency.value = def.f; o.detune.value = def.det;
+      g.gain.value = def.g;
+      o.connect(g); g.connect(this.droneFilter);
+      o.start();
+      this.padOscs.push({ o, base: def.f });
+    }
+
+    // Subtle atmospheric cabin air bed
+    const airSrc = ctx.createBufferSource(); airSrc.buffer = this.noiseBuf; airSrc.loop = true;
+    const airBp = ctx.createBiquadFilter(); airBp.type = 'bandpass'; airBp.frequency.value = 380; airBp.Q.value = 1.2;
+    const airG = ctx.createGain(); airG.gain.value = 0.032;
+    airSrc.connect(airBp); airBp.connect(airG); airG.connect(this.musicGain);
+    airSrc.start();
+  }
+
+  toggle(force) {
+    this.init();
+    if (!this.ctx) return false;
+    this.enabled = typeof force === 'boolean' ? force : !this.enabled;
+    if (this.enabled) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.master.gain.setTargetAtTime(1.0, this.ctx.currentTime, 0.35);
+      this.startSuspenseLoops();
+    } else {
+      this.master.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.12);
+      this.stopSpeech();
+      clearTimeout(this.pulseTimer);
+      clearTimeout(this.swellTimer);
+      clearTimeout(this.arpTimer);
+    }
+    return this.enabled;
+  }
+
+  setTension(val) {
+    this.tension = Math.max(0.25, Math.min(1.0, val));
+    if (this.ctx && this.droneFilter) {
+      this.droneFilter.frequency.setTargetAtTime(620 + this.tension * 520, this.ctx.currentTime, 0.8);
+    }
+  }
+
+  duck(ms = 2400) {
+    if (!this.ctx || !this.musicGain) return;
+    clearTimeout(this.duckTimer);
+    this.musicGain.gain.setTargetAtTime(0.68, this.ctx.currentTime, 0.18);
+    this.duckTimer = setTimeout(() => {
+      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(1.15, this.ctx.currentTime, 0.7);
+    }, ms);
+  }
+
+  startSuspenseLoops() {
+    clearTimeout(this.pulseTimer);
+    clearTimeout(this.swellTimer);
+    clearTimeout(this.arpTimer);
+    // 1. Audible dramatic chord progression (Dm -> Bb -> Gm -> A) + soaring Interstellar organ feel!
+    const chords = [
+      [73.42, 110.00, 146.83, 220.00, 261.63, 349.23], // Dm7
+      [58.27, 116.54, 146.83, 233.08, 293.66, 349.23], // Bbmaj7
+      [49.00,  98.00, 146.83, 196.00, 233.08, 293.66], // Gm
+      [55.00, 110.00, 164.81, 220.00, 277.18, 329.63]  // A (dramatic lift!)
+    ];
+    let chordIdx = 0;
+
+    // 2. Dramatic driving arpeggio ostinato (clearly audible right through laptop speakers!)
+    const arpPatterns = [
+      [293.66, 440.00, 349.23, 523.25], // Dm
+      [293.66, 466.16, 349.23, 587.33], // Bb
+      [293.66, 392.00, 466.16, 392.00], // Gm
+      [277.18, 329.63, 440.00, 554.37]  // A
+    ];
+    let arpStep = 0;
+    const tickArp = () => {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const pat = arpPatterns[chordIdx % arpPatterns.length];
+      const f = pat[arpStep % pat.length];
+      arpStep++;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      const amp = 0.09 + this.tension * 0.075;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(amp, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+      o.connect(g); g.connect(this.musicGain); g.connect(this.reverb);
+      o.start(now); o.stop(now + 0.66);
+      const stepMs = Math.max(300, 540 - this.tension * 190);
+      this.arpTimer = setTimeout(tickArp, stepMs);
+    };
+
+    // 3. Punchy dramatic low-mid pulse / cinematic war drum heartbeat!
+    const tickPulse = () => {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      [0, 0.28].forEach((offset, idx) => {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(idx === 0 ? 110 : 88, now + offset);
+        o.frequency.exponentialRampToValueAtTime(40, now + offset + 0.22);
+        const amp = (idx === 0 ? 0.28 : 0.16) * (0.7 + this.tension * 0.45);
+        g.gain.setValueAtTime(0.0001, now + offset);
+        g.gain.exponentialRampToValueAtTime(amp, now + offset + 0.014);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.28);
+        o.connect(g); g.connect(this.musicGain);
+        o.start(now + offset); o.stop(now + offset + 0.3);
+      });
+      const interval = Math.max(1050, 2100 - this.tension * 750);
+      this.pulseTimer = setTimeout(tickPulse, interval);
+    };
+
+    // 4. Slow soaring chord shift & dramatic high bell melody
+    const tickSwell = () => {
+      if (!this.enabled || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      chordIdx = (chordIdx + 1) % chords.length;
+      if (this.padOscs) {
+        const ch = chords[chordIdx];
+        this.padOscs.forEach((p, i) => {
+          p.o.frequency.setTargetAtTime(ch[i], now, 1.1);
+        });
+      }
+      const notes = [587.33, 659.25, 698.46, 880.00, 523.25];
+      const f = notes[chordIdx % notes.length];
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(f, now);
+      const amp = 0.11 + this.tension * 0.06;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(amp, now + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 4.4);
+      o.connect(g); g.connect(this.reverb);
+      o.start(now); o.stop(now + 4.6);
+      this.swellTimer = setTimeout(tickSwell, 5600);
+    };
+    tickArp();
+    tickPulse();
+    this.swellTimer = setTimeout(tickSwell, 3400);
+  }
+
+  toggleVoice() {
+    this.voiceEnabled = !this.voiceEnabled;
+    if (!this.voiceEnabled) this.stopSpeech();
+    return this.voiceEnabled;
+  }
+
+  stopSpeech() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+  }
+
+  speak(speaker, text, mood = 'calm') {
+    if (!this.enabled || !this.voiceEnabled) return;
+    this.duck(Math.max(2200, text.length * 68));
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      const s = window.speechSynthesis;
+      s.cancel();
+      const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', '));
+      const en = this.voices.filter(v => /^en/i.test(v.lang));
+      const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
+      const femRe = /zira|samantha|victoria|karen|aria|jenny|sonia|libby|emma|ava|maya|hazel|susan|female/i;
+      const maleVoices = en.filter(v => maleRe.test(v.name));
+      const femVoices = en.filter(v => femRe.test(v.name));
+      const otherVoices = en.filter(v => !maleRe.test(v.name));
+
+      if (speaker === 'MUQUE') {
+        const map = { warm: [1.05, 0.94], calm: [1.02, 0.92], serious: [0.96, 0.89], amazed: [1.09, 0.97], urgent: [1.08, 1.06] };
+        const pr = map[mood] || map.calm;
+        u.pitch = pr[0]; u.rate = pr[1];
+        if (femVoices.length) u.voice = femVoices[0];
+        else if (otherVoices.length) u.voice = otherVoices[0];
+        else if (en.length >= 2) u.voice = en[1];
+      } else {
+        // Kael (P1): warm, husky, casual alien man
+        const map = { calm: [0.82, 0.96], weak: [0.80, 0.72], curious: [0.92, 0.94], amazed: [0.98, 0.95], happy: [1.02, 1.06], scared: [1.04, 1.08] };
+        const pr = map[mood] || map.calm;
+        u.pitch = pr[0]; u.rate = pr[1];
+        if (maleVoices.length) u.voice = maleVoices[0];
+        else if (en.length) u.voice = en[0];
+      }
+      u.volume = mood === 'weak' ? 0.72 : 0.92;
+      s.speak(u);
+    } catch (_) {}
+  }
+
+  chime(freq = 520, dur = 0.45) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.06, now + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    o.connect(g); g.connect(this.reverb || this.master);
+    o.start(now); o.stop(now + dur + 0.04);
+  }
+
+  drinkPotion() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Soft glowing violet shimmer ascending as Kael recovers!
+    [349.23, 440, 523.25, 659.25, 783.99].forEach((f, i) => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = now + 0.18 + i * 0.16;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.075, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      o.connect(g); g.connect(this.reverb);
+      o.start(t); o.stop(t + 1.15);
+    });
+  }
+
+  hatchHiss() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1400, now); bp.frequency.exponentialRampToValueAtTime(320, now + 1.1);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.16, now + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(now); src.stop(now + 1.3);
+  }
+
+  stationLock(idx = 0) {
+    if (!this.enabled || !this.ctx) return;
+    const base = 360 + idx * 95;
+    this.chime(base, 0.28);
+    setTimeout(() => this.chime(base * 1.25, 0.42), 95);
+  }
+
+  // Plays the signature prime-number pulse (2 · 3 · 5 · 7 · 11!)
+  playPrimeSequence(mode = 'both') {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const primes = [2, 3, 5, 7, 11];
+    let t = now + 0.05;
+    for (const p of primes) {
+      if (mode === 'buoy' || mode === 'both') {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'sine'; o.frequency.value = 523.25; // C5 — Buoy-07
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.075, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09 + p * 0.015);
+        o.connect(g); g.connect(this.reverb);
+        o.start(t); o.stop(t + 0.14 + p * 0.015);
+      }
+      if (mode === 'm64' || mode === 'both') {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = 'triangle'; o.frequency.value = mode === 'both' ? 659.25 : 587.33; // E5 locked harmony!
+        const off = mode === 'both' ? 0 : 0;
+        g.gain.setValueAtTime(0.0001, t + off);
+        g.gain.exponentialRampToValueAtTime(0.068, t + off + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.10 + p * 0.015);
+        o.connect(g); g.connect(this.reverb);
+        o.start(t + off); o.stop(t + off + 0.15 + p * 0.015);
+      }
+      t += 0.24 + p * 0.032;
+    }
+  }
+
+  // Act IV Flight Trial SFX & subtle thruster hum
+  levelPass() {
+    if (!this.enabled || !this.ctx) return;
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      setTimeout(() => this.chime(f, 0.45), i * 85);
+    });
+  }
+
+  rockHit() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(115, now); o.frequency.exponentialRampToValueAtTime(28, now + 0.35);
+    g.gain.setValueAtTime(0.32, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+    o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.4);
+  }
+
+  ventCool() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2200, now); bp.frequency.exponentialRampToValueAtTime(600, now + 0.65);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.11, now + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+    src.connect(bp); bp.connect(g); g.connect(this.master);
+    src.start(now); src.stop(now + 0.72);
+  }
+
+  ensureEngine() {
+    if (!this.ctx || this.engOsc) return;
+    this.engOsc = this.ctx.createOscillator();
+    this.engOsc.type = 'triangle';
+    this.engOsc.frequency.value = 46;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 160;
+    this.engGain = this.ctx.createGain(); this.engGain.gain.value = 0;
+    this.engOsc.connect(lp); lp.connect(this.engGain); this.engGain.connect(this.master);
+    this.engOsc.start();
+  }
+
+  updateEngine(speedRatio = 0) {
+    if (!this.enabled || !this.ctx) return;
+    this.ensureEngine();
+    const t = this.ctx.currentTime;
+    const s = Math.max(0, Math.min(1, speedRatio));
+    this.engGain.gain.setTargetAtTime(s * 0.14, t, 0.12);
+    this.engOsc.frequency.setTargetAtTime(42 + s * 62, t, 0.12);
+  }
+
+  // Live 3-step repair audio cues (step 1: weld sparks, step 2: shield charge, step 3: vent + spool)
+  repairWork(step = 1) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (step === 1) {
+      for (let i = 0; i < 8; i++) {
+        const t = now + i * 0.28 + Math.random() * 0.08;
+        const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+        const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800 + Math.random() * 2200; bp.Q.value = 3.0;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.10, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        src.connect(bp); bp.connect(g); g.connect(this.master);
+        src.start(t); src.stop(t + 0.2);
+      }
+    } else if (step === 2) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(180, now); o.frequency.exponentialRampToValueAtTime(640, now + 2.4);
+      g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.09, now + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, now + 2.7);
+      o.connect(g); g.connect(this.reverb || this.master);
+      o.start(now); o.stop(now + 2.8);
+    } else {
+      this.ventCool();
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(55, now + 0.5); o.frequency.exponentialRampToValueAtTime(165, now + 2.6);
+      g.gain.setValueAtTime(0.0001, now + 0.5); g.gain.linearRampToValueAtTime(0.09, now + 1.0); g.gain.exponentialRampToValueAtTime(0.0001, now + 2.8);
+      o.connect(g); g.connect(this.master);
+      o.start(now + 0.5); o.stop(now + 2.9);
+    }
+  }
+}

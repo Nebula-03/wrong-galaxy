@@ -221,14 +221,19 @@ export class DeadBandAudio {
       const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', ').replace(/[▓▒░▚▀█▟]/g, ''));
       const en = this.voices.filter(v => /^en/i.test(v.lang));
       const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
+      const femRe = /zira|samantha|victoria|karen|aria|jenny|sonia|libby|emma|ava|maya|hazel|susan|female/i;
       const maleVoices = en.filter(v => maleRe.test(v.name));
+      const femVoices = en.filter(v => femRe.test(v.name));
       const otherVoices = en.filter(v => !maleRe.test(v.name));
 
-      if (speaker === 'P2') {
-        if (mood === 'garbled') { u.pitch = 0.56; u.rate = 0.78; }
-        else if (mood === 'shocked') { u.pitch = 0.90; u.rate = 1.16; }
-        else { u.pitch = 0.72; u.rate = 0.90; }
-        if (otherVoices.length) u.voice = otherVoices[0];
+      if (speaker === 'MUQUE' || speaker === 'P2') {
+        if (mood === 'garbled') { u.pitch = 0.62; u.rate = 0.80; }
+        else if (mood === 'shocked') { u.pitch = 1.08; u.rate = 1.14; }
+        else if (mood === 'warm') { u.pitch = 1.04; u.rate = 0.94; }
+        else if (mood === 'serious') { u.pitch = 0.96; u.rate = 0.90; }
+        else { u.pitch = 1.02; u.rate = 0.94; }
+        if (femVoices.length) u.voice = femVoices[0];
+        else if (otherVoices.length) u.voice = otherVoices[0];
         else if (en.length >= 2) u.voice = en[1];
       } else if (speaker === 'COMMS' || speaker === 'TRAFFIC') {
         u.pitch = 0.88; u.rate = 1.06;
@@ -425,19 +430,19 @@ export class DeadBandAudio {
     const ctx = this.ctx, now = ctx.currentTime;
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(0.0001, now);
-    bus.gain.linearRampToValueAtTime(0.24, now + 4.0);
+    bus.gain.linearRampToValueAtTime(0.62, now + 2.4);
     bus.connect(this.reverb || this.master);
     bus.connect(this.master);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(260, now);
-    lp.frequency.exponentialRampToValueAtTime(640, now + 9.0);
-    lp.frequency.exponentialRampToValueAtTime(340, now + 20.0);
+    lp.frequency.setValueAtTime(380, now);
+    lp.frequency.exponentialRampToValueAtTime(1150, now + 8.5);
+    lp.frequency.exponentialRampToValueAtTime(520, now + 22.0);
     lp.connect(bus);
     this._endNodes = [bus];
     this._endTimers = [];
 
-    // Slow, aching, sad space chord progression: Am9 -> Fmaj7 -> Dm9 -> Em7 -> Am (long breathing swells)
+    // Slow, aching, sad space chord progression: Am9 -> Fmaj7 -> Dm9 -> Em7 -> Am (loud, soft & deeply dramatic!)
     const chords = [
       { t: 0.0,  dur: 5.8, notes: [55.00, 110.00, 164.81, 196.00, 246.94] },
       { t: 4.8,  dur: 5.8, notes: [43.65, 130.81, 164.81, 220.00, 261.63] },
@@ -448,13 +453,13 @@ export class DeadBandAudio {
     for (const ch of chords) {
       for (let i = 0; i < ch.notes.length; i++) {
         const osc = ctx.createOscillator(), g = ctx.createGain();
-        // Pure soft sine bass + gentle warm triangle strings (zero harsh buzz!)
+        // Rich pure sine bass + warm soft triangle strings (loud & full without harsh buzz!)
         osc.type = i === 0 ? 'sine' : 'triangle';
         osc.frequency.setValueAtTime(ch.notes[i], now + ch.t);
         osc.detune.setValueAtTime((i % 2 === 0 ? -4 : 4), now + ch.t);
-        const peak = i === 0 ? 0.075 : 0.028;
+        const peak = i === 0 ? 0.145 : 0.068;
         g.gain.setValueAtTime(0.0001, now + ch.t);
-        g.gain.linearRampToValueAtTime(peak, now + ch.t + 2.2);
+        g.gain.linearRampToValueAtTime(peak, now + ch.t + 1.8);
         g.gain.exponentialRampToValueAtTime(0.0001, now + ch.t + ch.dur);
         osc.connect(g); g.connect(lp);
         osc.start(now + ch.t); osc.stop(now + ch.t + ch.dur + 0.15);
@@ -462,20 +467,20 @@ export class DeadBandAudio {
       }
     }
 
-    // Soft distant sad felt-piano / echoing star notes drifting slowly as eyes close
+    // Loud, soft, echoing sad felt-piano / star melody notes drifting slowly as eyes close
     const notes = [
-      [1.4, 523.25], [3.6, 493.88], [6.0, 440.00], [8.8, 392.00],
-      [11.2, 440.00], [13.8, 523.25], [16.4, 493.88], [19.4, 440.00], [22.2, 329.63]
+      [0.8, 523.25], [3.2, 493.88], [5.8, 440.00], [8.6, 392.00],
+      [11.0, 440.00], [13.6, 523.25], [16.2, 493.88], [19.2, 440.00], [22.0, 329.63]
     ];
     for (const [offset, freq] of notes) {
       const o = ctx.createOscillator(), g = ctx.createGain();
-      const nlp = ctx.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 980;
+      const nlp = ctx.createBiquadFilter(); nlp.type = 'lowpass'; nlp.frequency.value = 1500;
       o.type = 'sine'; o.frequency.value = freq;
       g.gain.setValueAtTime(0.0001, now + offset);
-      g.gain.linearRampToValueAtTime(0.036, now + offset + 0.14);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 4.2);
+      g.gain.linearRampToValueAtTime(0.095, now + offset + 0.10);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 4.4);
       o.connect(nlp); nlp.connect(g); g.connect(this.reverb || this.master);
-      o.start(now + offset); o.stop(now + offset + 4.4);
+      o.start(now + offset); o.stop(now + offset + 4.6);
       this._endNodes.push(o);
     }
   }

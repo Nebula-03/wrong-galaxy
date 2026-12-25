@@ -220,7 +220,7 @@ let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
 let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
 let stormActive = false, stormLevel = 0, stormStrongTime = 0, stormBoltCd = 0, crashedToP2 = false;
 let insideGalaxy = false, galaxyTravelled = 0, sosAlertCd = 4.0, sosHintShown = false, dead = false, stormSpin = 0;
-let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebDodgeX = 0;
+let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebDodgeX = 0, nebDodgeY = 0;
 const blinkTimers = [];
 function clearBlinkTimers() { while (blinkTimers.length) clearTimeout(blinkTimers.pop()); }
 // Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
@@ -339,7 +339,7 @@ function enterGame() {
   lostWarned = false; fuelWarned = false; anomWarned = false; offVecCd = 0;
   decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormStrongTime = 0; stormBoltCd = 0; crashedToP2 = false;
   insideGalaxy = false; galaxyTravelled = 0; sosAlertCd = 4.0; sosHintShown = false; dead = false; stormSpin = 0;
-  gameElapsed = 0; introSpoke = false; nebDodgeX = 0;
+  gameElapsed = 0; introSpoke = false; nebDodgeX = 0; nebDodgeY = 0;
   clearBlinkTimers();
   audio.stopEndingMusic();
   nebulaRun.resetBigRock();
@@ -375,7 +375,7 @@ function triggerBlackHoleDeath() {
   decModal.classList.add('hidden');
   decOpen = false;
   crashScene.grp.visible = false;
-  nebulaRun.update(0, false, 0, null);
+  nebulaRun.update(0, false, 0, 0, null);
   shipVel.set(0, 0, 0); throttle = 0;
   hurtFlash = 0.72; shake = 2.8;
   // Shaky, broken, burning cracked screen + rapid dying eye blinks
@@ -398,13 +398,15 @@ function triggerBlackHoleDeath() {
 function triggerAct5() {
   if (crashedToP2 || dead) return;
   crashedToP2 = true;
+  try { localStorage.setItem('wg_ch1_cleared', '1'); } catch (_) {}
+  syncCh2UnlockUi();
   act = 5; galaxyTarget = 'm64';
   hoagBackdrop.grp.visible = false; m64Backdrop.grp.visible = true;
   m64Backdrop.grp.position.set(0, 260, -1080);
   m64Backdrop.grp.scale.setScalar(29);
   orrin4.grp.visible = false; buoy07.grp.visible = false; wreck.grp.visible = false;
   icePocket.grp.visible = false; probe12.grp.visible = false; anomaly.grp.visible = false;
-  nebulaRun.update(0, false, 0, null);
+  nebulaRun.update(0, false, 0, 0, null);
   crashScene.reset(); crashScene.grp.visible = true;
   galHoag.grp.visible = false; galM64.grp.visible = true;
   stormActive = false; stormLevel = 0;
@@ -800,7 +802,24 @@ document.getElementById('btn-voice').addEventListener('click', e => {
 document.getElementById('btn-gal').addEventListener('click', () => toggleGalaxyChart(true));
 document.getElementById('gal-close').addEventListener('click', () => toggleGalaxyChart(false));
 document.getElementById('btn-cam').addEventListener('click', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' })));
+function isCh1Cleared() {
+  try { return localStorage.getItem('wg_ch1_cleared') === '1'; } catch (_) { return false; }
+}
+function syncCh2UnlockUi() {
+  const btn = document.getElementById('goto-ch2-btn');
+  if (!btn) return;
+  const unlocked = isCh1Cleared();
+  btn.disabled = !unlocked;
+  btn.textContent = unlocked ? 'Chapter II: Two Skies' : '🔒 Chapter II (Clear Ch I)';
+  btn.title = unlocked ? 'Play Chapter II: Two Skies' : 'Clear Chapter I to unlock Chapter II';
+}
+document.getElementById('goto-ch2-btn')?.addEventListener('click', () => {
+  if (isCh1Cleared()) location.href = 'chapter2.html';
+});
+syncCh2UnlockUi();
+
 document.getElementById('btn-menu').addEventListener('click', () => {
+  syncCh2UnlockUi();
   mode = 'title'; titleScreen.classList.remove('hidden'); topBar.classList.add('hidden'); ctrlHint.classList.add('hidden'); logBox.classList.add('hidden'); ctxPrompt.classList.add('hidden'); hudTarget.classList.add('hidden'); trialBox.classList.add('hidden'); guideModal.classList.add('hidden');
 });
 document.getElementById('end-replay').addEventListener('click', enterGame);
@@ -891,7 +910,14 @@ function loop(now) {
     const driftYaw = gyroDrift ? -0.09 : 0;
     yaw += (yIn * 0.95 + driftYaw) * dt;
     pitch = Math.max(-1.25, Math.min(1.25, pitch + pIn * 0.85 * dt));
-    if (!stormActive || galaxyTravelled < GALAXY_BIG_ROCK_DIST) roll += (rIn * 1.15 - roll * 1.35) * dt;
+    if (!stormActive || galaxyTravelled < GALAXY_BIG_ROCK_DIST) {
+      roll += (rIn * 1.15 - roll * 1.35) * dt;
+    }
+    // Easy, buttery-smooth 4-way arrow steering inside the storm (gentle banking without fighting you!)
+    if (insideGalaxy && !crashedToP2 && galaxyTravelled < GALAXY_BIG_ROCK_DIST) {
+      pitch += (pIn * 0.18 - pitch) * Math.min(1, dt * 3.5);
+      roll += (-yIn * 0.22 - roll) * Math.min(1, dt * 3.5);
+    }
 
     if (sw.bus && sw.drv && act !== 5 && blackoutTimer <= 0) {
       throttle = Math.max(-0.5, Math.min(1.0, throttle + thrIn * 0.85 * dt));
@@ -1019,9 +1045,11 @@ function loop(now) {
       if (galaxyTravelled < GALAXY_CALM_DIST && shipVel.length() > 36) {
         shipVel.setLength(36);
       }
-      // Sideways dodge lane inside the nebula corridor using <- / -> or A / D
-      nebDodgeX = Math.max(-22, Math.min(22, nebDodgeX - yIn * 22 * dt));
-      nebulaRun.grp.position.x = -nebDodgeX * 0.6;
+      // Easy full 4-way arrow steering inside the storm (<- / -> AND up / down!)
+      nebDodgeX = Math.max(-26, Math.min(26, nebDodgeX - yIn * 30 * dt));
+      nebDodgeY = Math.max(-14, Math.min(14, nebDodgeY + pIn * 22 * dt));
+      nebulaRun.grp.position.x = -nebDodgeX * 0.65;
+      nebulaRun.grp.position.y = -nebDodgeY * 0.65;
       const travelStep = Math.max(10, Math.min(34, shipVel.length() * 0.65));
       galaxyTravelled += travelStep * dt;
 
@@ -1038,13 +1066,17 @@ function loop(now) {
         nebIntensity = 1.0;
       }
 
-      nebulaRun.update(dt, true, nebDodgeX, () => {
+      const rockProgress = galaxyTravelled >= GALAXY_BIG_ROCK_DIST
+        ? Math.min(1, (galaxyTravelled - GALAXY_BIG_ROCK_DIST) / (GALAXY_CRASH_DIST - GALAXY_BIG_ROCK_DIST))
+        : null;
+
+      nebulaRun.update(dt, true, nebDodgeX, nebDodgeY, () => {
         hull = Math.max(24, hull - 6); hitCount++;
         shake = Math.max(shake, 1.35); hurtFlash = 0.85;
         audio.impact(1.0);
         // Silent screen warning only — Kael stays quiet (no repetitive "whoa" or "dodge left/right"!)
-        showBanner('⚠ HULL IMPACT · DODGE ← / →', 'warn', 1.4);
-      }, nebIntensity);
+        showBanner('⚠ HULL IMPACT · STEER ← → ↑ ↓', 'warn', 1.4);
+      }, nebIntensity, rockProgress);
 
       if (galaxyTravelled >= GALAXY_STORM_STRONG && !stormActive) {
         stormActive = true;
@@ -1061,7 +1093,7 @@ function loop(now) {
         if (galaxyTravelled < GALAXY_BIG_ROCK_DIST) {
           shake = Math.max(shake, 0.45 + stormLevel * 0.55);
         } else {
-          // 4350 -> 4400 m: final massive rock slams into the windshield!
+          // 4350 -> 4400 m: one last massive asteroid slams straight into the windshield at 4400 m!
           nebulaRun.triggerBigRock();
           actLabel.textContent = 'IMPACT IMMINENT · BRACE!';
           shake = Math.max(shake, 1.45);
@@ -1077,14 +1109,14 @@ function loop(now) {
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
         }
-        if (nebulaRun.bigRockHit() || galaxyTravelled >= GALAXY_CRASH_DIST + 80) {
+        if (galaxyTravelled >= GALAXY_CRASH_DIST || nebulaRun.bigRockHit()) {
           flashEl.style.background = '#fff2df'; flashEl.style.opacity = '0.92';
           setTimeout(() => { flashEl.style.opacity = '0'; }, 180);
           triggerAct5();
         }
       }
     } else {
-      nebulaRun.update(dt, false, 0, null, 0);
+      nebulaRun.update(dt, false, 0, 0, null, 0);
     }
 
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
@@ -1094,12 +1126,12 @@ function loop(now) {
         objLine.textContent = `Inside Hoag's Object · Calm approach (${rem} m)`;
       } else if (insideGalaxy && !stormActive) {
         const rem = Math.max(0, Math.round(GALAXY_STORM_STRONG - galaxyTravelled));
-        objLine.textContent = `Slow storm · Steer ← / → (${rem} m to heavy storm)`;
+        objLine.textContent = `Slow storm · Steer ← → ↑ ↓ (${rem} m to heavy storm)`;
       } else if (stormActive) {
         const rem = Math.max(0, Math.round(GALAXY_CRASH_DIST - galaxyTravelled));
         objLine.textContent = galaxyTravelled < GALAXY_BIG_ROCK_DIST
-          ? `STRONG STORM · Hold steady (${rem} m to impact)`
-          : `BRACE · MASSIVE ROCK INCOMING!`;
+          ? `STRONG STORM · Steer ← → ↑ ↓ (${rem} m to impact)`
+          : `BRACE · MASSIVE ASTEROID INCOMING!`;
       } else {
         objLine.textContent = `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Galaxy: ${Math.round(distToGalaxy)} m`;
       }

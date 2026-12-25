@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wrong Galaxy — Chapter II: Two Skies</title>
+<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="ch2.css?v=5">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Soft human eyelids POV for waking inside Muque's outpost -->
+<div id="eyelids" class="hidden">
+  <div id="lid-top"></div>
+  <div id="lid-bot"></div>
+</div>
+
+<!-- New Mission Card (opens seamlessly after Chapter I!) -->
+<div id="ch2-mission">
+  <div class="title-wrap ch2-card">
+    <div class="eyebrow" id="ch2-eyebrow">Wrong Galaxy · Chapter II · New Mission</div>
+    <h1 id="ch2-title">TWO SKIES</h1>
+    <p class="tagline" id="ch2-tagline">Stranded on a scorched basalt world inside <b>M64 · The Evil Eye</b>, Kael wakes up in the listening outpost of <b>Muque</b> — far from Hoag's Object, beside a signal neither of them understands.</p>
+    <div class="title-btns">
+      <button id="ch2-begin" class="primary">BEGIN CHAPTER II</button>
+      <button onclick="location.href='index.html'">Back to Chapter I</button>
+    </div>
+    <div class="title-meta">
+      <span>Act I · Outpost &amp; Violet Vial</span>
+      <span>Act II · 180° Big Ship Tour</span>
+      <span>Act III · Twin Signals</span>
+      <span>Act IV · 5 Flight Trials</span>
+    </div>
+  </div>
+</div>
+
+<!-- Minimal Top Bar -->
+<div id="top-bar" class="hidden">
+  <div id="act-pill">
+    <span id="act-label">ACT I · WAKING UNDER M64</span>
+    <span id="obj-line">Recover inside Muque's outpost</span>
+  </div>
+  <div class="top-actions">
+    <button id="btn-snd" class="on" title="Mute / Unmute Suspense Music (M)">Music</button>
+    <button id="btn-voice" class="on" title="Toggle Spoken Voices">Voice</button>
+    <button onclick="location.href='index.html'" title="Chapter I">Ch I</button>
+  </div>
+</div>
+
+<!-- Live Speaker Log Box (Kael / Muque) -->
+<div id="log-box" class="hidden">
+  <div id="log-meta"><span id="log-speaker">MUQUE</span><span id="log-time"></span></div>
+  <div id="log-text"></div>
+</div>
+
+<!-- Action Prompt ([F] Drink Violet Vial / Follow Muque / Board Ship / Inspect Station) -->
+<div id="ctx-prompt" class="hidden">
+  <div id="ctx-label"></div>
+</div>
+
+<!-- Hover tooltip for clickable 3D bridge consoles -->
+<div id="switch-tip" class="hidden"></div>
+
+<!-- Live Act II Guided Checklist -->
+<div id="ch2-steps" class="hidden">
+  <div class="trial-title">SHIP BRIEFING · MQ-01</div>
+  <div id="st-reactor">○ [1] Reactor Core</div>
+  <div id="st-shields">○ [2] Shield Grid</div>
+  <div id="st-helm">○ [3] Main Helm</div>
+  <div id="st-starmap">○ [4] Star Map</div>
+  <div id="st-array">○ [5] Deep Array</div>
+</div>
+
+<!-- 180° Look-Around Quick Controls inside Muque's Bridge -->
+<div id="look-bar" class="hidden">
+  <button data-ang="1.04">◀ Left Consoles</button>
+  <button data-ang="0.00" class="active">Center Helm</button>
+  <button data-ang="-1.04">Right Array ▶</button>
+</div>
+
+<!-- Act III: Side-by-Side Signal Comparison Console -->
+<div id="compare-modal" class="hidden">
+  <div class="guide-sheet cmp-sheet">
+    <div class="guide-head">
+      <div>
+        <div class="eyebrow" style="margin-bottom:2px;color:#c79eff">MQ-01 · Deep-Space Signal Comparator</div>
+        <h2>BUOY-07 vs. M64 RECORDING</h2>
+      </div>
+      <div class="guide-stamp" id="cmp-badge">UNVERIFIED</div>
+    </div>
+
+    <div class="dist-strip">
+      <div class="dist-node"><b>Hoag's Object</b><span>~600M ly · Kael's Home</span></div>
+      <div class="dist-arrow">── 580M ly ──▶</div>
+      <div class="dist-node"><b>M64 · Evil Eye</b><span>~17M ly · Muque's Outpost</span></div>
+      <div class="dist-arrow">── ??? ly ──▶</div>
+      <div class="dist-node unk"><b>Unknown Galaxy</b><span>Faint Life Signal</span></div>
+    </div>
+
+    <div class="cmp-grid">
+      <div class="cmp-box">
+        <h4>Kael · Buoy-07 (Hoag's Object)</h4>
+        <canvas id="wf-buoy" width="320" height="92"></canvas>
+      </div>
+      <div class="cmp-box">
+        <h4>Muque · M64 Array (Here)</h4>
+        <canvas id="wf-m64" width="320" height="92"></canvas>
+      </div>
+    </div>
+
+    <div class="cmp-status" id="cmp-status">Play both recordings to compare the prime-number pattern (2 · 3 · 5 · 7 · 11).</div>
+
+    <div class="dec-btns" style="flex-wrap:wrap">
+      <button id="cmp-buoy">▶ Play Buoy-07</button>
+      <button id="cmp-m64">▶ Play M64 Signal</button>
+      <button id="cmp-both" class="primary" style="flex:1">⚡ Compare &amp; Overlay Both</button>
+    </div>
+
+    <div class="guide-foot" style="margin-top:12px">
+      <div class="g-tip">Same sequence. Same bearing. Unknown distant galaxy (far ahead of M64).</div>
+      <button id="cmp-next" class="confirm-teal" disabled>Decide Next Move →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Act III: The Decision Between Kael & Muque -->
+<div id="decision-modal" class="hidden">
+  <div class="guide-sheet" style="width:min(620px,100%)">
+    <div class="guide-head">
+      <div>
+        <div class="eyebrow" style="margin-bottom:2px;color:#c79eff">MQ-01 Bridge · The Decision</div>
+        <h2>"WILL YOU COME WITH ME?"</h2>
+      </div>
+      <div class="guide-stamp">MUQUE</div>
+    </div>
+    <p class="tagline" style="margin-bottom:8px;font-size:13.5px">
+      <i>"I can't trace a life signal across intergalactic space alone — and your tug is scrap. Hoag's Object is half a billion light-years away. If we follow this call together, we might finally find who's waiting out there."</i>
+    </p>
+    <div class="choice-list">
+      <button class="choice-btn" data-choice="scared">
+        <b>KAEL · HONEST</b>
+        "I'm terrified, honestly… but I can't stay stuck here either. Let's go."
+      </button>
+      <button class="choice-btn" data-choice="curious">
+        <b>KAEL · CURIOUS</b>
+        "If someone out there is calling the way I did… we owe it to them to answer."
+      </button>
+      <button class="choice-btn" data-choice="home">
+        <b>KAEL · QUIET</b>
+        "Give me one last look at Hoag's Object on the map. Then I'm with you."
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Live Act IV Co-Pilot Trial Flights HUD (5 Levels to earn mission clearance!) -->
+<div id="trial-hud" class="hidden">
+  <div class="trial-title">ACT IV · CO-PILOT TRIALS</div>
+  <div id="tr-1">○ 1 · Lift-Off &amp; Burn</div>
+  <div id="tr-2">○ 2 · Yaw &amp; Pitch Trim</div>
+  <div id="tr-3">○ 3 · Retro-Brake Stop</div>
+  <div id="tr-4">○ 4 · Debris Slalom</div>
+  <div id="tr-5">○ 5 · Shear Vector Lock</div>
+</div>
+
+<!-- Fixed center aim crosshair (shows where to line up markers & vector gate!) -->
+<div id="aim-reticle" class="hidden"></div>
+
+<!-- Windshield target reticle during Act IV trials -->
+<div id="flight-target" class="hidden">
+  <span id="ft-mark">◇</span>
+  <span id="ft-txt">ALPHA</span>
+</div>
+
+<!-- Compact bottom flight telemetry bar (SPD / SHD / HEAT / Progress) -->
+<div id="flight-bar" class="hidden">
+  <div class="fb-stats">
+    <span>SPD <b id="fb-spd">0</b> m/s</span>
+    <span>SHD <b id="fb-shd">100</b>%</span>
+    <span>HEAT <b id="fb-heat">24</b>%</span>
+    <span id="fb-hits-wrap" class="hidden">HITS <b id="fb-hits">0</b>/5</span>
+    <span class="fb-lvl" id="fb-lvl">LEVEL 1 / 5</span>
+  </div>
+  <div id="fb-goal">Hold [W] to accelerate past 45 m/s</div>
+  <div class="fb-prog-wrap"><div id="fb-prog"></div></div>
+</div>
+
+<div id="hurt-vignette"></div>
+<div id="crack-overlay" class="hidden"></div>
+
+<!-- Act IV: Crash & Muque Takes Charge — Compact Bottom 3-Step Live Repair Card (shows 3D bridge & sparks!) -->
+<div id="repair-modal" class="hidden">
+  <div class="guide-sheet rep-card">
+    <div class="guide-head" style="margin-bottom:6px">
+      <div>
+        <div class="eyebrow" style="margin-bottom:1px;color:#ff846b">MQ-01 · Exceeded 5 Asteroid Hits</div>
+        <h2 style="font-size:15px">MUQUE REPAIRING SHIP</h2>
+      </div>
+      <div class="guide-stamp" id="rep-badge">REPAIR 0 / 3</div>
+    </div>
+    <div class="rep-list">
+      <button class="rep-btn" id="rep-1" data-rep="1">
+        <b>PROCESS 1 / 3</b> Weld Hull Breach &amp; Cracked Glass
+        <div class="rep-prog"><div id="rep-bar-1"></div></div>
+      </button>
+      <button class="rep-btn" id="rep-2" data-rep="2" disabled>
+        <b>PROCESS 2 / 3</b> Rebuild Deflector Shield Grid (100%)
+        <div class="rep-prog"><div id="rep-bar-2"></div></div>
+      </button>
+      <button class="rep-btn" id="rep-3" data-rep="3" disabled>
+        <b>PROCESS 3 / 3</b> Vent Core &amp; Re-align Thrusters
+        <div class="rep-prog"><div id="rep-bar-3"></div></div>
+      </button>
+    </div>
+    <div class="guide-foot" style="margin-top:8px">
+      <div class="g-tip" id="rep-hint">Click Process 1 to watch Muque weld the hull breach.</div>
+      <button id="rep-resume" class="confirm-teal" disabled>Resume Training →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Chapter II Ending Card -->
+<div id="ch2-end" class="hidden">
+  <div class="title-wrap ch2-card">
+    <div class="eyebrow" style="color:#c79eff">End of Chapter II · Co-Pilot Certified (5 / 5)</div>
+    <h1 style="font-size:clamp(24px,4vw,38px);margin-bottom:8px">TWO SKIES, ONE VECTOR</h1>
+    <p class="tagline" id="ch2-end-line" style="margin-bottom:14px">
+      Inside <b>MQ-01</b>, Kael passes all 5 co-pilot flight trials beside <b>Muque</b>. Far beyond M64, an unknown spiral galaxy pulses with the exact same prime-number signal — waiting in Chapter III.
+    </p>
+    <div class="title-meta" style="margin-bottom:12px">
+      <span>Flight Trials: <b style="color:#62f5c8">5 / 5 Passed</b></span>
+      <span>Status: <b style="color:#62f5c8">Mission Eligible</b></span>
+    </div>
+    <div class="title-btns">
+      <button id="ch2-replay" class="primary">Replay Chapter II</button>
+      <button onclick="location.href='index.html'">Back to Chapter I</button>
+    </div>
+    <div class="title-meta" style="opacity:.7;font-size:10.5px">Chapter III coming next — Launching MQ-01 from M64 toward the unknown signal</div>
+  </div>
+</div>
+
+<div id="ctrl-hint" class="hidden">
+  <b>Drag</b> or <b>A / D / ← →</b> Look 180° · <b>1–5</b> / Click Stations · <b>F</b> Interact · <b>M</b> Music
+</div>
+
+<script src="three.min.js"></script>
+<script type="module" src="src/ch2_main.js?v=10"></script>
+</body>
+</html>

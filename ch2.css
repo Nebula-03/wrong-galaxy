@@ -1,0 +1,193 @@
+/* Chapter II: Two Skies — scoped styles layered cleanly over style.css */
+#ch2-mission {
+  position: fixed; inset: 0; z-index: 12;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding: 28px;
+  background: linear-gradient(180deg, rgba(2,4,10,0.08) 0%, rgba(2,4,10,0.28) 52%, rgba(2,4,10,0.88) 100%);
+}
+.ch2-card {
+  width: min(650px, 100%);
+  border-color: rgba(184, 156, 255, 0.38);
+  background: rgba(8, 7, 16, 0.72);
+  box-shadow: 0 0 42px rgba(138, 78, 255, 0.16);
+}
+#ch2-eyebrow { color: #c79eff; }
+
+/* Subtle violet recovery tint before Kael drinks Muque's potion */
+#game.weak { filter: blur(6.5px) brightness(0.76) saturate(0.78); transition: filter 1.8s ease-out; }
+#game.recovering { filter: blur(2.0px) brightness(0.92); transition: filter 1.8s ease-out; }
+
+/* Muque vs Kael log box colors */
+#log-box.mood-muque {
+  border-left-color: #c79eff;
+  border-color: rgba(199, 158, 255, 0.44);
+}
+#log-box.mood-muque #log-meta { color: #d5b8ff; }
+
+/* Violet vial prompt variant */
+#ctx-prompt.violet {
+  border-color: #c785ff;
+  color: #ebd4ff;
+  background: rgba(24, 10, 42, 0.90);
+  box-shadow: 0 0 28px rgba(178, 88, 255, 0.45);
+}
+
+/* 180° Bridge Look-Around Bar */
+#look-bar {
+  position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 6px; z-index: 5;
+  padding: 5px 8px; border-radius: 8px;
+  background: rgba(6, 11, 18, 0.78); border: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
+#look-bar button { padding: 4px 10px; font-size: 10.5px; }
+#look-bar button.active { border-color: var(--teal); color: var(--teal); background: rgba(16, 44, 42, 0.85); }
+
+/* Chapter II Live Bridge Checklist */
+#ch2-steps {
+  position: fixed; top: 58px; right: 12px; z-index: 4;
+  min-width: 215px; padding: 9px 12px; border-radius: 8px;
+  background: rgba(6, 11, 18, 0.80); border: 1px solid rgba(199, 158, 255, 0.28);
+  font-size: 11px; line-height: 1.65; color: rgba(226, 235, 242, 0.88);
+  backdrop-filter: blur(8px);
+}
+#ch2-steps .trial-title { color: #c79eff; font-size: 9.5px; letter-spacing: 0.16em; font-weight: 700; margin-bottom: 3px; }
+#ch2-steps .ok { color: #62f5c8; text-decoration: line-through; opacity: 0.7; }
+#ch2-steps .cur { color: #fff; font-weight: 700; }
+
+/* Dual-Signal Comparison Modal (Act III) */
+#compare-modal, #decision-modal, #ch2-end {
+  position: fixed; inset: 0; z-index: 11;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px;
+  background: rgba(3, 5, 11, 0.80); backdrop-filter: blur(8px);
+}
+.cmp-sheet { width: min(760px, 100%); }
+.cmp-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0;
+}
+.cmp-box {
+  padding: 10px 12px; border-radius: 8px;
+  background: rgba(7, 13, 20, 0.86); border: 1px solid var(--line);
+}
+.cmp-box h4 {
+  margin: 0 0 6px; font-size: 10.5px; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--amber);
+}
+.cmp-box canvas { width: 100%; height: 92px; display: block; border-radius: 4px; background: #040910; }
+.dist-strip {
+  display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 8px;
+  padding: 10px 12px; border-radius: 8px; margin: 10px 0 12px;
+  background: rgba(14, 10, 26, 0.78); border: 1px solid rgba(199, 158, 255, 0.30);
+  text-align: center; font-size: 11px;
+}
+.dist-node b { display: block; color: #f4f7fa; font-size: 12px; }
+.dist-node span { color: var(--muted); font-size: 10px; }
+.dist-node.unk b { color: #ff9ab2; }
+.dist-arrow { color: #c79eff; font-size: 14px; }
+.cmp-status {
+  text-align: center; font-size: 12px; padding: 7px 10px; border-radius: 6px;
+  background: rgba(8, 16, 24, 0.85); border: 1px solid var(--line); color: var(--muted);
+  margin-bottom: 12px;
+}
+.cmp-status.locked { border-color: #62f5c8; color: #8affdc; background: rgba(8, 34, 28, 0.88); font-weight: 700; }
+
+/* Decision Choice Buttons */
+.choice-list { display: flex; flex-direction: column; gap: 9px; margin: 14px 0 4px; }
+.choice-btn {
+  text-align: left; padding: 12px 15px; border-radius: 8px;
+  background: rgba(14, 16, 28, 0.88); border: 1px solid rgba(199, 158, 255, 0.34);
+  font-family: system-ui, -apple-system, sans-serif; font-size: 13.5px; color: var(--fg);
+}
+.choice-btn:hover { border-color: #62f5c8; background: rgba(16, 36, 40, 0.92); transform: translateX(3px); }
+.choice-btn b { display: block; color: #d5b8ff; font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; margin-bottom: 2px; }
+
+/* Live Act IV Co-Pilot Trial Flights HUD */
+#trial-hud {
+  position: fixed; top: 58px; right: 12px; z-index: 4;
+  min-width: 215px; padding: 9px 12px; border-radius: 8px;
+  background: rgba(6, 11, 18, 0.82); border: 1px solid rgba(98, 245, 200, 0.34);
+  font-size: 11px; line-height: 1.68; color: rgba(226, 235, 242, 0.88);
+  backdrop-filter: blur(8px);
+}
+#trial-hud .trial-title { color: #62f5c8; font-size: 9.5px; letter-spacing: 0.16em; font-weight: 700; margin-bottom: 3px; }
+#trial-hud .ok { color: #62f5c8; text-decoration: line-through; opacity: 0.72; }
+#trial-hud .cur { color: #fff; font-weight: 700; }
+
+#aim-reticle {
+  position: fixed; left: 50%; top: 34%; width: 42px; height: 42px;
+  transform: translate(-50%, -50%); pointer-events: none; z-index: 3;
+  border: 1.5px solid rgba(255, 255, 255, 0.42); border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+#aim-reticle::before, #aim-reticle::after {
+  content: ''; position: absolute; background: rgba(255, 255, 255, 0.58);
+}
+#aim-reticle::before { left: 50%; top: -8px; bottom: -8px; width: 1.5px; transform: translateX(-50%); }
+#aim-reticle::after { top: 50%; left: -8px; right: -8px; height: 1.5px; transform: translateY(-50%); }
+#aim-reticle.lock { border-color: #ffd27a; box-shadow: 0 0 18px rgba(255, 210, 122, 0.55); }
+#aim-reticle.lock::before, #aim-reticle.lock::after { background: #ffd27a; }
+
+#flight-target {
+  position: fixed; z-index: 4; pointer-events: none;
+  transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 5px;
+  background: rgba(5, 14, 18, 0.68);
+  border: 1.5px solid #62f5c8;
+  color: #9effe0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+  box-shadow: 0 0 18px rgba(98, 245, 200, 0.35);
+}
+#flight-target.lock { border-color: #ffd27a; color: #ffe2a4; box-shadow: 0 0 22px rgba(255, 210, 122, 0.45); }
+#ft-mark { font-size: 15px; line-height: 1; }
+
+#flight-bar {
+  position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+  width: min(460px, calc(100% - 28px)); z-index: 5;
+  padding: 8px 14px; border-radius: 9px;
+  background: rgba(6, 12, 20, 0.84); border: 1px solid rgba(98, 245, 200, 0.38);
+  backdrop-filter: blur(8px);
+}
+.fb-stats { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-bottom: 4px; }
+.fb-stats b { color: var(--fg); }
+.fb-lvl { color: #62f5c8; font-weight: 700; letter-spacing: 0.08em; }
+#fb-goal { font-family: system-ui, sans-serif; font-size: 12px; color: var(--fg); text-align: center; margin-bottom: 5px; }
+.fb-prog-wrap { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+#fb-prog { height: 100%; width: 0%; background: linear-gradient(90deg, #c79eff, #62f5c8); transition: width 0.08s linear; }
+
+/* Act IV Live 3-Process Ship Repair Card — sits low so 3D Muque, sparks & shield pulse shine above! */
+#repair-modal {
+  position: fixed; left: 0; right: 0; bottom: 18px; z-index: 12;
+  display: flex; justify-content: center; padding: 0 16px;
+  pointer-events: none;
+}
+.rep-card {
+  width: min(640px, 100%); pointer-events: auto; padding: 12px 16px;
+  background: rgba(10, 10, 18, 0.86); border-color: rgba(255, 132, 107, 0.52);
+  backdrop-filter: blur(8px);
+}
+.rep-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rep-btn {
+  text-align: left; padding: 8px 10px; border-radius: 7px;
+  background: rgba(18, 14, 24, 0.90); border: 1px solid rgba(255, 132, 107, 0.48);
+  color: var(--fg); font-size: 11.5px; line-height: 1.3;
+}
+.rep-btn b { display: block; font-size: 9px; letter-spacing: 0.12em; color: #ff9c84; margin-bottom: 2px; }
+.rep-btn.working { border-color: #ffd27a; background: rgba(34, 24, 12, 0.92); color: #ffe8b0; }
+.rep-btn.working b { color: #ffd27a; }
+.rep-btn.done {
+  border-color: #62f5c8; background: rgba(10, 36, 30, 0.92); color: #9effe0;
+}
+.rep-btn.done b { color: #62f5c8; }
+.rep-prog { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); margin-top: 6px; overflow: hidden; }
+.rep-prog div { height: 100%; width: 0%; background: linear-gradient(90deg, #ffb469, #62f5c8); transition: width 0.08s linear; }
+#fb-hits-wrap.warn { color: #ffb469; }
+#fb-hits-wrap.danger { color: #ff6262; font-weight: 700; }
+
+@media (max-width: 720px) {
+  .rep-list { grid-template-columns: 1fr; }
+  .cmp-grid { grid-template-columns: 1fr; }
+  .dist-strip { grid-template-columns: 1fr; }
+  .dist-arrow { transform: rotate(90deg); }
+  #ch2-steps, #trial-hud { display: none; }
+}

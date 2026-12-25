@@ -271,12 +271,12 @@ export function buildNebulaCorridor() {
     resetBigRock() { bigRockActive = false; bigRockProg = 0; bigRock.visible = false; bigRock.position.set(0, 0.5, -145); },
     triggerBigRock() { if (!bigRockActive) { bigRockActive = true; bigRockProg = 0; bigRock.visible = true; bigRock.position.set(0, 0.5, -145); } },
     bigRockHit() { return bigRockActive && bigRockProg >= 1; },
-    update(dt, active, dodgeX, onHit, intensity = 1) {
+    update(dt, active, dodgeX, dodgeY = 0, onHit, intensity = 1, rockProgress = null) {
       grp.visible = active;
       if (!active) return;
       if (bigRockActive) {
-        bigRockProg = Math.min(1, bigRockProg + dt * 0.68);
-        bigRock.position.set(dodgeX * 0.25, 0.4 - bigRockProg * 0.3, -145 + bigRockProg * 138);
+        bigRockProg = rockProgress !== null ? Math.max(0, Math.min(1, rockProgress)) : Math.min(1, bigRockProg + dt * 0.68);
+        bigRock.position.set(dodgeX * 0.72, dodgeY * 0.72 + (1 - bigRockProg) * 0.8, -145 + bigRockProg * 141);
         bigRock.rotation.x += dt * 1.4;
         bigRock.rotation.y += dt * 1.1;
       }
@@ -327,8 +327,8 @@ export function buildNebulaCorridor() {
         rk.m.rotation.x += rk.rx * (0.35 + k * 0.75) * dt;
         rk.m.rotation.y += rk.ry * (0.35 + k * 0.75) * dt;
         if (rk.hitCd > 0) rk.hitCd -= dt;
-        // Local collision check against player's canopy lane (dodgeX)
-        if (k > 0.05 && rk.hitCd <= 0 && Math.abs(rk.m.position.z) < 3.6 && Math.abs(rk.m.position.x - dodgeX) < rk.r + 2.4 && Math.abs(rk.m.position.y) < rk.r + 2.8) {
+        // Local 4-way collision check against player's canopy lane (dodgeX, dodgeY)
+        if (k > 0.05 && rk.hitCd <= 0 && Math.abs(rk.m.position.z) < 3.6 && Math.abs(rk.m.position.x - dodgeX) < rk.r + 2.2 && Math.abs(rk.m.position.y - dodgeY) < rk.r + 2.4) {
           rk.hitCd = 1.2;
           rk.m.position.z = -205 - Math.random() * 40;
           if (onHit) onHit();
@@ -338,7 +338,7 @@ export function buildNebulaCorridor() {
           rk.m.position.x = k < 0.08
             ? (Math.random() < 0.5 ? -1 : 1) * (12 + Math.random() * 24)
             : dodgeX + (Math.random() - 0.5) * 44;
-          rk.m.position.y = (Math.random() - 0.5) * 18;
+          rk.m.position.y = dodgeY + (Math.random() - 0.5) * 20;
         }
       }
     }
