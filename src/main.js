@@ -85,10 +85,13 @@ const rimDir = new THREE.DirectionalLight(0x4b94cc, 0.65);
 rimDir.position.set(-140, -60, 180);
 spaceScene.add(amb, sunDir, rimDir);
 
-// Distant photoreal galaxy backdrop inside the cockpit view
+// Distant photoreal galaxy backdrop inside the cockpit view (big Hoag's Object straight ahead at ~2000 m!)
+const STORM_CENTER = new THREE.Vector3(0, 150, -2195);
+const STORM_ENTRY_RADIUS = 200; // entering triggers at exactly 2000 m from start!
+const GALAXY_STORM_STRONG = 200; // 200 m after entering galaxy, storm goes really strong -> crash!
 const hoagBackdrop = buildRealHoagObject(26000);
-hoagBackdrop.grp.scale.setScalar(26);
-hoagBackdrop.grp.position.set(0, 190, -1450);
+hoagBackdrop.grp.scale.setScalar(28);
+hoagBackdrop.grp.position.set(0, 150, -2250);
 hoagBackdrop.grp.rotation.set(0.56, 0.12, 0.06);
 spaceScene.add(hoagBackdrop.grp);
 
@@ -210,9 +213,9 @@ let guideFromFlight = false;
 let p2Contacted = false, p2Decoded = false, sosAttempts = 0, sosTargetTries = 3, sosBeepCd = 0;
 let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
 let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
-let stormActive = false, stormStartDist = 0, stormLevel = 0, stormTravelled = 0, stormBoltCd = 0, crashedToP2 = false;
-let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebSpoke = false, nebDodgeX = 0, p2AutoPinged = false;
-const STORM_EDGE_DIST = 500; // Storm sits 500 m out from start; P2 signals back within 100 m (400 m+ out)!
+let stormActive = false, stormLevel = 0, stormStrongTime = 0, stormBoltCd = 0, crashedToP2 = false;
+let insideGalaxy = false, galaxyTravelled = 0, sosAlertCd = 4.0, sosHintShown = false;
+let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebDodgeX = 0;
 const blinkTimers = [];
 function clearBlinkTimers() { while (blinkTimers.length) clearTimeout(blinkTimers.pop()); }
 // Interactive [F] download/patch/shunt + [T] SOS radio progress & confirmation state
@@ -262,17 +265,6 @@ function handleShuntOrPatch() {
     audio.logChime();
     setTimeout(() => setSwitch('shnt', false, true), 900);
     if (act === 3) setAct(4);
-  } else if (anomalyPull > 0.22 && !shuntDone) {
-    shuntDone = true;
-    showBanner('⚡ EMERGENCY SHUNT FIRED', 'done', 2.2);
-    audio.shuntBlast();
-    flashEl.style.background = '#d8eeff'; flashEl.style.opacity = '0.95';
-    setTimeout(() => { flashEl.style.opacity = '0'; }, 240);
-    shake = 2.4;
-    blackoutTimer = 2.8;
-    fuel = Math.max(18, fuel - 38);
-    hull = Math.max(42, hull - 18);
-    setTimeout(() => triggerAct5(), 2600);
   } else {
     log('KAEL', "Not yet. Save that breaker.", 3.6, true, 'confused');
     setTimeout(() => setSwitch('shnt', false, true), 500);
@@ -291,8 +283,8 @@ function setAct(n) {
     actLabel.textContent = 'ACT III · SYSTEMS FAILURE';
     objLine.textContent = 'Coolant leak! Flip [6:SHNT] or hold [R] to bypass & seal';
   } else if (n === 4) {
-    actLabel.textContent = 'ACT IV · THE HORIZON TEAR';
-    objLine.textContent = 'Track the signal to the Moat Anomaly · Fire [6:SHNT] / [F] to break free';
+    actLabel.textContent = 'ACT IV · INTO HOAG\'S OBJECT';
+    objLine.textContent = 'Fly straight toward Hoag\'s Object (2000 m ahead) · [T] for SOS radio';
   } else {
     actLabel.textContent = 'ACT V · COLD SILENCE';
     objLine.textContent = 'Unknown sky. Drive depleted. Check [G] Galaxy Chart.';
@@ -340,8 +332,9 @@ function enterGame() {
   blackoutTimer = 0; shuntDone = false; anomalyPull = 0; hitCount = 0; shake = 0; hurtFlash = 0; fTask = null; fBanner = null;
   p2Contacted = false; p2Decoded = false; sosAttempts = 0; sosTargetTries = 2 + Math.floor(Math.random() * 3); sosBeepCd = 0;
   lostWarned = false; fuelWarned = false; anomWarned = false; offVecCd = 0;
-  decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormTravelled = 0; stormBoltCd = 0; crashedToP2 = false;
-  gameElapsed = 0; introSpoke = false; nebSpoke = false; nebDodgeX = 0; p2AutoPinged = false;
+  decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormStrongTime = 0; stormBoltCd = 0; crashedToP2 = false;
+  insideGalaxy = false; galaxyTravelled = 0; sosAlertCd = 4.0; sosHintShown = false;
+  gameElapsed = 0; introSpoke = false; nebDodgeX = 0;
   clearBlinkTimers();
   crashScene.grp.visible = false; crashScene.reset();
   eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft');
@@ -439,11 +432,12 @@ function toggleGalaxyChart(force) {
       document.getElementById('gal-jumps').classList.remove('hidden');
     }
     galUi.classList.remove('hidden'); titleScreen.classList.add('hidden'); ch1End.classList.add('hidden'); ctrlHint.classList.add('hidden');
+    ctxPrompt.classList.add('hidden'); trialBox.classList.add('hidden'); hudTarget.classList.add('hidden'); topBar.classList.add('hidden');
   } else {
     galUi.classList.add('hidden');
     if (act === 5 && ch1End.classList.contains('hidden')) { mode = 'ending'; ch1End.classList.remove('hidden'); }
-    else if (topBar.classList.contains('hidden')) { mode = 'title'; titleScreen.classList.remove('hidden'); }
-    else { mode = 'play'; ctrlHint.classList.remove('hidden'); }
+    else if (topBar.classList.contains('hidden') && !buoyRead && !sw.bus && gameElapsed === 0) { mode = 'title'; titleScreen.classList.remove('hidden'); }
+    else { mode = 'play'; topBar.classList.remove('hidden'); ctrlHint.classList.remove('hidden'); updateTrialUI(); }
   }
 }
 document.querySelectorAll('#gal-jumps button').forEach(b => b.addEventListener('click', () => {
@@ -539,8 +533,7 @@ canvas.addEventListener('wheel', e => {
 
 // ---------- Interactions (Buoy-07, Wreck, Probe-12, Leak, Shunt) ----------
 function getNearbyTarget() {
-  if (act === 5) return null;
-  if (anomalyPull > 0.20 && !shuntDone) return { id: 'shunt', ready: true, label: '[F] / Click · FIRE EMERGENCY SHUNT' };
+  if (act === 5 || !sw.bus) return null;
   if (leaking) return { id: 'patch', ready: true, label: '[F] / [R] · Bypass Coolant Leak' };
   const dB = shipPos.distanceTo(buoy07.grp.position);
   if (!buoyRead) {
@@ -565,7 +558,7 @@ function getActiveObjective() {
   if (!buoyRead) return { tag: 'B07', name: 'Buoy-07', pos: buoy07.grp.position };
   if (!wreckRead) return { tag: 'WRK', name: 'Freighter Wreck', pos: wreck.grp.position };
   if (!probeRead) return { tag: 'P12', name: 'Probe-12', pos: probe12.grp.position };
-  return { tag: 'ANM', name: 'Moat Anomaly', pos: anomaly.grp.position };
+  return { tag: 'HOAG', name: "Hoag's Object", pos: STORM_CENTER };
 }
 function getRelativeTurn(targetPos) {
   const invQ = shipRig.quaternion.clone().invert();
@@ -607,28 +600,28 @@ function playDecoderStage(step) {
   decClarity = pct;
   if (step === 0) {
     decStatus.textContent = 'DISTORTED · 25%';
-    decText.textContent = "…kzz— Careful… storm… 100 m… kzz… help…";
+    decText.textContent = "…kzz— Who… talking to… kzz… alien… mission… kzz… help…";
     decHint.innerHTML = 'Heavy static! Click <b>Filter &amp; Replay Voice</b> to clean up P2’s voice.';
     audio.playRadioBurst(0.22, 3.0);
-    audio.speak('P2', 'kzz... careful... storm... hundred meters... help... kzz', 'garbled');
+    audio.speak('P2', 'kzz... who are you... talking to... alien... mission... help... kzz', 'garbled');
   } else if (step < decTargetSteps) {
     decStatus.textContent = `FILTERING · ${Math.round(pct * 100)}%`;
-    decText.textContent = "Careful… violent storm 100 m ahead… way to my planet… I'm waiting… need help…";
+    decText.textContent = "Who are you…? Who am I talking to…? Are you an alien…? On a mission… maybe you can help me…";
     decHint.innerHTML = 'Almost clear! Hit <b>Filter &amp; Replay Voice</b> once more.';
     audio.playRadioBurst(0.62, 3.2);
-    audio.speak('P2', "Careful... violent storm 100 meters ahead... way to my planet... waiting... need help...", 'garbled');
+    audio.speak('P2', "Who are you? Who am I talking to? Are you an alien? On a mission... maybe you can help me...", 'garbled');
   } else {
     decStatus.textContent = 'LOCKED · 100%';
-    decText.textContent = "Be careful! There is a storm 100 m ahead — that is the way to my planet. I'm waiting, I need help!";
+    decText.textContent = "Who are you? Who am I talking to? Are you an alien? I am on a mission, and maybe you can help me.";
     decText.classList.add('locked');
-    decHint.innerHTML = 'Voice crystal clear! Click <b>✓ Msg Received · Continue →</b> to push through the storm.';
+    decHint.innerHTML = 'Voice crystal clear! Click <b>✓ Msg Received · Continue →</b> to close radio.';
     decBoost.textContent = '↻ Replay Clear Voice';
     decLock.disabled = false;
     decLock.className = 'confirm-teal';
     decLock.textContent = '✓ Msg Received · Continue →';
     audio.sosPing();
     audio.playRadioBurst(0.95, 1.4);
-    audio.speak('P2', "Be careful! There is a storm 100 meters ahead. That is the way to my planet. I'm waiting, I need help!", 'calm');
+    audio.speak('P2', "Who are you? Who am I talking to? Are you an alien? I am on a mission, and maybe you can help me.", 'calm');
   }
 }
 decBoost.addEventListener('click', () => {
@@ -658,48 +651,21 @@ decLock.addEventListener('click', () => {
   if (decLock.disabled) return;
   decOpen = false; p2Decoded = true; p2Contacted = true;
   decModal.classList.add('hidden');
-  stormStartDist = shipPos.length();
-  stormTravelled = 0;
-  const obj = getActiveObjective();
-  const nav = getRelativeTurn(obj.pos);
-  lastObjDist = nav.dist;
-  showBanner('✓ P2 DECODED · STORM 100 m AHEAD', 'done', 3.4);
-  log('P2', "Follow your vector — 100 meters to the storm. I need your help down here!", 6.2, true, 'calm');
-  log('KAEL', "Okay… holding steady. Coming.", 3.6, false, 'scared');
+  showBanner('✓ P2 MESSAGE RECEIVED', 'done', 2.8);
+  log('P2', "I am on a mission, and maybe you can help me.", 5.2, true, 'calm');
+  log('KAEL', "Wait… an alien? Who is he?", 3.8, false, 'curious');
 });
 
 function deliverP2Reply() {
   sosAttempts++;
-  const distFromStart = shipPos.length();
-  const nearStorm = distFromStart >= STORM_EDGE_DIST - 100; // within 100 m of the 500 m storm edge!
-
-  // Too far from the storm (< 400 m explored): P2 is out of range — explore deeper first!
-  if (!p2Contacted && !nearStorm) {
-    const need = Math.max(10, Math.round((STORM_EDGE_DIST - 100) - distFromStart));
-    showBanner(`OUT OF RANGE · EXPLORE ${need} m DEEPER FOR SIGNAL`, 'far', 3.2);
-    audio.switchClick(false);
-    if (sosAttempts === 1) log('KAEL', "Too far… just static.", 3.4, true, 'confused');
-    return;
-  }
-
-  // Within 100 m of the storm: quick tension before locking onto P2's alien voice
-  if (!p2Contacted && !p2AutoPinged && sosAttempts < Math.min(sosTargetTries, 3)) {
-    showBanner(`FAINT SIGNAL NEARBY · TRY [T] AGAIN`, 'far', 2.8);
-    audio.switchClick(false);
-    log('KAEL', "Still static… closer now.", 3.4, true, 'curious');
-    return;
-  }
   if (!p2Decoded) {
-    showBanner('⚠ INCOMING ALIEN VOICE — DECODING…', 'warn', 2.2);
-    log('P2', "▚▀█ kzz— careful… storm… 100… ▓▒░", 3.2, true, 'garbled');
-    log('KAEL', "Wait— a voice?", 3.0, false, 'curious');
-    setTimeout(() => { if (!p2Decoded) openDecoder(); }, 600);
+    showBanner('⚠ INCOMING ALIEN VOICE — DECODING…', 'warn', 2.0);
+    log('P2', "▚▀█ kzz— who are you… mission… ▓▒░", 3.0, true, 'garbled');
+    setTimeout(() => { if (!p2Decoded) openDecoder(); }, 450);
     return;
   }
-  const obj = getActiveObjective();
-  const nav = getRelativeTurn(obj.pos);
-  showBanner(`📡 P2: ${obj.name.toUpperCase()} · ${nav.dist} m (${nav.cue})`, 'done', 3.2);
-  log('P2', `Storm is straight ahead — push through, I'm waiting below!`, 5.4, true, 'calm');
+  showBanner('📡 P2: "I am on a mission, and maybe you can help me."', 'done', 3.4);
+  log('P2', "I am on a mission, and maybe you can help me.", 5.0, true, 'calm');
 }
 
 function finishInteract(id) {
@@ -721,10 +687,10 @@ function finishInteract(id) {
     log('KAEL', "Wait… they never made it back.", 4.6, false, 'scared');
   } else if (id === 'probe') {
     probeRead = true; logsFound++;
-    showBanner('✓ PROBE-12 DECRYPTED · TRACK [ANM] ON RADAR', 'done', 3.0);
+    showBanner('✓ PROBE-12 DECRYPTED · HEAD INTO [HOAG]', 'done', 3.0);
     audio.logChime();
-    log('PROBE-12', "FINAL VECTOR LOCKED: Bearing forward deep into the Moat. Gravity shear rising — turn back.", 6.8, true, 'calm');
-    log('KAEL', "Stars are bending… what is that?", 4.6, false, 'curious');
+    log('PROBE-12', "FINAL VECTOR LOCKED: Straight ahead into Hoag's Object.", 6.0, true, 'calm');
+    log('KAEL', "Stars are glowing ahead… let's go.", 4.4, false, 'curious');
     if (act < 4) setAct(4);
   }
 }
@@ -878,19 +844,13 @@ function loop(now) {
     if (keys.has(' ') && sw.bus && sw.drv) shipVel.multiplyScalar(Math.pow(0.18, dt));
     else shipVel.multiplyScalar(Math.pow(0.72, dt));
 
-    // Act 4: Moat Anomaly gravitational pull!
+    // Ambient black hole tremor ONLY when passing close (no pull, no ending, not a story waypoint!)
     const distAnom = shipPos.distanceTo(anomaly.grp.position);
-    anomalyPull = (act !== 5 && distAnom < 200) ? Math.max(0, Math.min(1, 1 - distAnom / 195)) : 0;
-    if (anomalyPull > 0 && !shuntDone) {
-      tmpV.copy(anomaly.grp.position).sub(shipPos).normalize();
-      shipVel.addScaledVector(tmpV, anomalyPull * 24 * dt);
-      shake = Math.max(shake, anomalyPull * 0.72);
-      if (anomalyPull > 0.25 && !anomWarned) {
-        anomWarned = true;
-        audio.alarm(2, true);
-        log('KAEL', "It's pulling me in! Fire [F]!", 4.4, true, 'panic');
-      }
+    if (act !== 5 && distAnom < 140) {
+      const prox = Math.max(0, Math.min(1, 1 - distAnom / 140));
+      shake = Math.max(shake, prox * 0.48);
     }
+    anomalyPull = 0;
 
     shipPos.addScaledVector(shipVel, dt);
     shipRig.position.copy(shipPos);
@@ -957,26 +917,35 @@ function loop(now) {
     }
     lastObjDist = activeNav.dist;
 
-    // Only once player explores within 100m of the 500m storm edge (>= 400m out), P2 signals back!
-    const distFromStart = shipPos.length();
-    if (act !== 5 && !p2AutoPinged && !p2Decoded && sw.bus && sw.com && distFromStart >= STORM_EDGE_DIST - 100) {
-      p2AutoPinged = true;
-      showBanner('📡 INCOMING SIGNAL · 100 m FROM STORM!', 'done', 3.4);
-      audio.sosPing();
-      log('P2', "▚▀█ kzz— careful… storm… 100 m… ▓▒░", 3.4, true, 'garbled');
-      setTimeout(() => { if (!p2Decoded && !decOpen && act !== 5) openDecoder(); }, 700);
+    // Subtle repeating distress "beep-beep" whenever bus & comms are on until P2 is answered with [T]!
+    if (act !== 5 && sw.bus && sw.com && !p2Decoded && !decOpen && !fTask && !insideGalaxy) {
+      sosAlertCd -= dt;
+      if (sosAlertCd <= 0) {
+        sosAlertCd = 6.5;
+        audio.sosBeep();
+        setTimeout(() => { if (mode === 'play' && !p2Decoded && !decOpen) audio.sosBeep(); }, 210);
+        if (!sosHintShown) {
+          sosHintShown = true;
+          showBanner('📡 DISTRESS BEEP · Press [T] to Answer', 'far', 2.8);
+        }
+      }
     }
 
-    // After decoding P2's message: next 100m enters Nebula + Clouds + Meteor Shower + Asteroids -> Storm -> Crash!
-    if (p2Decoded && !crashedToP2 && act !== 5) {
-      if (!nebSpoke) {
-        nebSpoke = true;
-        log('KAEL', "Glowing clouds… meteors everywhere.", 3.8, false, 'amazed');
-      }
+    // Storm lives physically inside Hoag's Object (~2000 m straight ahead)!
+    // Enter galaxy -> Nebula + Clouds + Meteors + Asteroids + building Storm -> +200 m -> really strong storm -> Crash!
+    const distToGalaxy = Math.max(0, shipPos.distanceTo(STORM_CENTER) - STORM_ENTRY_RADIUS);
+    if (act !== 5 && !insideGalaxy && distToGalaxy <= 0) {
+      insideGalaxy = true;
+      galaxyTravelled = 0;
+      actLabel.textContent = "HOAG'S OBJECT · NEBULA & STORM";
+      log('KAEL', "Glowing clouds… meteors everywhere.", 3.8, false, 'amazed');
+    }
+
+    if (insideGalaxy && !crashedToP2 && act !== 5) {
       // Sideways dodge lane inside the nebula corridor using <- / -> or A / D
       nebDodgeX = Math.max(-22, Math.min(22, nebDodgeX - yIn * 22 * dt));
       nebulaRun.grp.position.x = -nebDodgeX * 0.6;
-      stormTravelled += Math.max(8, shipVel.length()) * dt;
+      galaxyTravelled += Math.max(8, shipVel.length()) * dt;
       nebulaRun.update(dt, true, nebDodgeX, () => {
         hull = Math.max(24, hull - 6); hitCount++;
         shake = Math.max(shake, 1.35); hurtFlash = 0.85;
@@ -984,26 +953,31 @@ function loop(now) {
         // Silent screen warning only — Kael stays quiet (no repetitive "whoa" or "dodge left/right"!)
         showBanner('⚠ HULL IMPACT · DODGE ← / →', 'warn', 1.4);
       });
-      if (stormTravelled >= 100 && !stormActive) {
+      if (!stormActive) {
+        stormLevel = Math.min(0.35, (galaxyTravelled / GALAXY_STORM_STRONG) * 0.35);
+      }
+      if (galaxyTravelled >= GALAXY_STORM_STRONG && !stormActive) {
         stormActive = true;
+        stormStrongTime = 0;
         actLabel.textContent = 'STORM WALL · BRACE FOR IMPACT';
         audio.alarm(3, true);
         audio.thunderCrack();
         log('KAEL', "Storm! Losing altitude!", 3.4, true, 'panic');
       }
       if (stormActive) {
-        stormLevel = Math.min(1, stormLevel + dt * 0.28);
+        stormStrongTime += dt;
+        stormLevel = Math.min(1, 0.35 + stormStrongTime * 0.35);
         shake = Math.max(shake, 0.55 + stormLevel * 1.15);
         stormBoltCd -= dt;
         if (stormBoltCd <= 0) {
-          stormBoltCd = 1.1 + Math.random() * 1.3;
+          stormBoltCd = 1.0 + Math.random() * 1.1;
           flashEl.style.background = '#d8c4ff'; flashEl.style.opacity = '0.52';
           setTimeout(() => { flashEl.style.opacity = '0'; }, 110);
           audio.thunderCrack();
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
         }
-        if (stormLevel >= 1 && stormTravelled > 310) {
+        if (stormLevel >= 1 && stormStrongTime >= 3.2) {
           triggerAct5();
         }
       }
@@ -1013,16 +987,13 @@ function loop(now) {
 
     // Live top-bar guidance so the player ALWAYS knows what act & which way to turn!
     if (act !== 5 && sw.bus && sw.cool && sw.drv && sw.com) {
-      if (p2Decoded && !stormActive) {
-        const rem = Math.max(0, Math.round(100 - stormTravelled));
-        objLine.textContent = `Nebula ahead! Space Storm in ${rem} m · Dodge ← / →`;
+      if (insideGalaxy && !stormActive) {
+        const rem = Math.max(0, Math.round(GALAXY_STORM_STRONG - galaxyTravelled));
+        objLine.textContent = `Inside Hoag's Object · Storm peaks in ${rem} m · Dodge ← / →`;
       } else if (stormActive) {
-        objLine.textContent = `SPACE STORM · ${Math.max(0, Math.round(310 - stormTravelled))} m to planet impact!`;
+        objLine.textContent = `SPACE STORM · Brace for crash landing!`;
       } else {
-        const remEdge = Math.max(0, Math.round((STORM_EDGE_DIST - 100) - shipPos.length()));
-        objLine.textContent = remEdge > 0
-          ? `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Storm edge: ${remEdge} m`
-          : `Target: ${activeObj.name} · ${activeNav.dist} m · [T] Answer P2!`;
+        objLine.textContent = `Target: ${activeObj.name} (${activeNav.dist} m · ${activeNav.cue}) · Galaxy: ${Math.round(distToGalaxy)} m`;
       }
     }
 
@@ -1081,7 +1052,8 @@ function loop(now) {
           makeBlip(wreck.grp.position, '#ff784f', wreckRead ? '' : 'WRK', false, activeObj.tag === 'WRK'),
           makeBlip(icePocket.grp.position, '#78a0be', 'ICE'),
           makeBlip(probe12.grp.position, '#62f5c8', probeRead ? '' : 'P12', true, activeObj.tag === 'P12'),
-          makeBlip(anomaly.grp.position, '#d8b0ff', 'ANM', true, activeObj.tag === 'ANM')
+          makeBlip(STORM_CENTER, '#ffd27a', 'HOAG', true, activeObj.tag === 'HOAG'),
+          makeBlip(anomaly.grp.position, '#8f72aa', '', false, false)
         ];
 
     const warn = leaking || heat > 78 || anomalyPull > 0.35 || stormActive;
