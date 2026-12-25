@@ -9,9 +9,10 @@
 <body>
 <canvas id="game"></canvas>
 
-<!-- Subtle impact / red damage edge vignette -->
+<!-- Subtle impact / red damage edge vignette & cracked glass flash -->
 <div id="flash"></div>
 <div id="hurt-vignette"></div>
+<div id="crack-overlay" class="hidden"></div>
 
 <!-- Minimalist, atmospheric Title Screen over live photoreal Hoag's Object -->
 <div id="title-screen">
@@ -89,18 +90,54 @@
   <button id="gal-close" class="primary">Return to Cockpit [G]</button>
 </div>
 
-<!-- Chapter 1 Ending Card (set under the unfamiliar counter-rotating sky of M64!) -->
+<!-- In-world Alien Signal Decoder (tune Freq & Phase to decode P2's distorted warning!) -->
+<div id="decoder-modal" class="hidden">
+  <div class="guide-sheet dec-sheet">
+    <div class="guide-head">
+      <div>
+        <div class="eyebrow" style="margin-bottom:2px">RV-04 · Deep-Space Signal Decoder</div>
+        <h2>INCOMING ALIEN TRANSMISSION · P2</h2>
+      </div>
+      <div class="guide-stamp" id="dec-status">SCRAMBLED</div>
+    </div>
+    <canvas id="dec-wave" width="600" height="110"></canvas>
+    <div id="dec-text" class="dec-garble">▚▀█ kzz— ▟█ ST0RM— 200M— ▓▒░ ... KZZT ...</div>
+    <div class="dec-controls">
+      <label>FREQUENCY <span id="dec-f-val">0</span> MHz
+        <input id="dec-freq" type="range" min="100" max="900" value="220">
+      </label>
+      <label>PHASE <span id="dec-p-val">0</span>°
+        <input id="dec-phase" type="range" min="0" max="100" value="80">
+      </label>
+    </div>
+    <div class="guide-foot">
+      <div class="g-tip" id="dec-hint">Slide <b>FREQUENCY</b> and <b>PHASE</b> until the wave turns solid teal &amp; clarity hits <b>100%</b>.</div>
+      <button id="dec-lock" class="primary" disabled>Lock &amp; Reply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Chapter 1 Ending Card — Crash-landed on P2's ember planet, meeting P2 face-to-face! -->
 <div id="ch1-end" class="hidden">
   <div class="title-wrap end-card">
-    <div class="eyebrow">End of Chapter I · Off-Chart</div>
-    <h1>COLD SILENCE</h1>
-    <p class="tagline"><i>"Log 041. Hoag's Object is gone from every bearing. Fuel at 24%. Radio dead — except one faint artificial beacon inside a galaxy that spins backwards. I am not alone out here. Heading toward it."</i></p>
+    <div class="p2-meet">
+      <svg viewBox="0 0 96 96" width="84" height="84" style="filter:drop-shadow(0 0 18px rgba(255,160,90,0.45))">
+        <path d="M22 44 L30 20 L48 15 L66 20 L74 44 L68 74 L48 84 L28 74 Z" fill="#4f311c" stroke="#ffb469" stroke-width="2.5"/>
+        <path d="M24 38 L72 38 L68 53 L28 53 Z" fill="#120c08" stroke="#ffd496" stroke-width="2"/>
+        <line x1="30" y1="45" x2="44" y2="45" stroke="#ffb469" stroke-width="4" stroke-linecap="round"/>
+        <line x1="52" y1="45" x2="66" y2="45" stroke="#ffb469" stroke-width="4" stroke-linecap="round"/>
+        <path d="M40 65 Q48 69 56 65" fill="none" stroke="#ffcf96" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div class="eyebrow">End of Chapter I · First Contact</div>
+    <h1>WELCOME TO THE WRONG GALAXY</h1>
+    <p class="tagline">Smoke curls past your cracked canopy. Footsteps crunch on hot stone. A tall visored alien shines an amber flare inside:<br><i>"You're actually alive? Nobody flies a relay tug straight through that storm… Come on, rookie. You're a long way from home."</i></p>
     <div class="title-meta" id="end-stats"></div>
     <div class="title-btns" style="margin-top:14px">
       <button id="end-replay" class="primary">Replay Chapter I</button>
       <button id="end-gal">Inspect M64 Sky [G]</button>
     </div>
-    <div class="title-meta" style="margin-top:10px;opacity:.62">Chapter II (Solitary Survival in M64) · Chapter III (First Contact with P2)</div>
+    <div class="title-meta" style="margin-top:10px;opacity:.65">Chapter II coming next — exploring M64 together with P2</div>
   </div>
 </div>
 

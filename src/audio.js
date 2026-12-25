@@ -1,7 +1,8 @@
-// Grounded, atmospheric Web Audio engine for "Wrong Galaxy — Chapter I: The Dead Band".
-// Zero external files: cabin hum, hull creaks, clicky physical switches, turbine spool-up,
-// live RDF radio static morphing into the ghost harmonic pulse, coolant hiss, alarms,
-// gravitational shear rumble, and multi-layered hull impacts.
+// Grounded, scary & emotional Web Audio engine for "Wrong Galaxy — Chapter I: The Dead Band".
+// - Kael (P1): casual, cute, husky, funny alien man voice + playful vocal chirp
+// - P2: mysterious alien voice (distorted/garbled before decoding -> clear resonant once tuned!)
+// - Real SOS transmit beeps (random wait tension), radio static->harmonic tuning,
+//   howling space storm + thunder cracks, coolant hiss, alarms, and heavy crash boom!
 
 export class DeadBandAudio {
   constructor() {
@@ -19,6 +20,8 @@ export class DeadBandAudio {
     this.sigOsc = null;
     this.leakGain = null;
     this.anomalyGain = null;
+    this.stormWindGain = null;
+    this.stormWindFilt = null;
     this.creakTimer = null;
     this.voices = [];
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -38,7 +41,7 @@ export class DeadBandAudio {
     this.master.gain.value = 0.0;
     this.master.connect(ctx.destination);
 
-    // Subtle metallic cabin reverb
+    // Metallic cabin reverb
     const revLen = Math.floor(ctx.sampleRate * 2.2);
     const revBuf = ctx.createBuffer(2, revLen, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -56,7 +59,7 @@ export class DeadBandAudio {
     const nd = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < nLen; i++) nd[i] = Math.random() * 2 - 1;
 
-    // 1. Quiet reactor / cabin ventilation hum (rises when MAIN BUS turns on)
+    // 1. Quiet reactor / cabin ventilation hum
     this.humGain = ctx.createGain(); this.humGain.gain.value = 0.0;
     const hOsc = ctx.createOscillator(); hOsc.type = 'triangle'; hOsc.frequency.value = 54;
     const hOsc2 = ctx.createOscillator(); hOsc2.type = 'sine'; hOsc2.frequency.value = 108.4;
@@ -71,14 +74,14 @@ export class DeadBandAudio {
     this.driveOsc.connect(dLp); dLp.connect(this.driveGain); this.driveGain.connect(this.master);
     this.driveOsc.start();
 
-    // 3. Live Radio Static (softens when nose aligns toward signal!)
+    // 3. Live Radio Static
     const sSrc = ctx.createBufferSource(); sSrc.buffer = this.noiseBuf; sSrc.loop = true;
     this.staticFilt = ctx.createBiquadFilter(); this.staticFilt.type = 'bandpass'; this.staticFilt.frequency.value = 1450; this.staticFilt.Q.value = 1.6;
     this.staticGain = ctx.createGain(); this.staticGain.gain.value = 0.0;
     sSrc.connect(this.staticFilt); this.staticFilt.connect(this.staticGain); this.staticGain.connect(this.master);
     sSrc.start();
 
-    // 4. Haunting deep-space prime-pattern harmonic pulse (locked via RDF!)
+    // 4. Haunting prime-pattern pulse
     this.sigGain = ctx.createGain(); this.sigGain.gain.value = 0.0;
     this.sigOsc = ctx.createOscillator(); this.sigOsc.type = 'sine'; this.sigOsc.frequency.value = 220;
     const sg2 = ctx.createOscillator(); sg2.type = 'sine'; sg2.frequency.value = 330.3;
@@ -100,6 +103,13 @@ export class DeadBandAudio {
     this.anomalyGain = ctx.createGain(); this.anomalyGain.gain.value = 0.0;
     aSrc.connect(aLp); aLp.connect(this.anomalyGain); this.anomalyGain.connect(this.master);
     aSrc.start();
+
+    // 7. Howling Space Storm wind / debris roar!
+    const wSrc = ctx.createBufferSource(); wSrc.buffer = this.noiseBuf; wSrc.loop = true;
+    this.stormWindFilt = ctx.createBiquadFilter(); this.stormWindFilt.type = 'bandpass'; this.stormWindFilt.frequency.value = 340; this.stormWindFilt.Q.value = 2.4;
+    this.stormWindGain = ctx.createGain(); this.stormWindGain.gain.value = 0.0;
+    wSrc.connect(this.stormWindFilt); this.stormWindFilt.connect(this.stormWindGain); this.stormWindGain.connect(this.master);
+    wSrc.start();
   }
 
   toggle(force) {
@@ -107,7 +117,7 @@ export class DeadBandAudio {
     if (!this.ctx) return false;
     this.enabled = typeof force === 'boolean' ? force : !this.enabled;
     if (this.ctx.state === 'suspended') this.ctx.resume();
-    this.master.gain.setTargetAtTime(this.enabled ? 0.62 : 0.0, this.ctx.currentTime, 0.18);
+    this.master.gain.setTargetAtTime(this.enabled ? 0.65 : 0.0, this.ctx.currentTime, 0.18);
     if (this.enabled) this.scheduleCreak();
     else { clearTimeout(this.creakTimer); this.stopSpeech(); }
     return this.enabled;
@@ -125,70 +135,87 @@ export class DeadBandAudio {
     }
   }
 
-  // Cute, husky, slightly funny alien vocal warble right as Kael starts talking!
+  // Cute, husky, funny alien vocal chirp before Kael speaks
   alienChirp(mood = 'calm') {
     if (!this.enabled || !this.ctx) return;
     const ctx = this.ctx, now = ctx.currentTime;
-    const base = {
-      calm: 185, amazed: 225, happy: 255, confused: 155, scared: 270, panic: 315
-    }[mood] || 185;
-    // Two soft breathy pitch-bending syllables with playful vibrato
-    [0, 0.085].forEach((off, idx) => {
+    const base = { calm: 190, amazed: 230, happy: 265, confused: 155, scared: 280, panic: 325 }[mood] || 190;
+    [0, 0.08].forEach((off, idx) => {
       const t = now + off;
       const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lfoG = ctx.createGain();
       const filt = ctx.createBiquadFilter(), g = ctx.createGain();
       o.type = 'sawtooth';
-      const f0 = idx === 0 ? base * 0.9 : base * 1.12;
-      const f1 = idx === 0 ? base * 1.24 : base * (mood === 'confused' ? 0.78 : mood === 'happy' ? 1.38 : 0.96);
-      o.frequency.setValueAtTime(f0, t);
-      o.frequency.exponentialRampToValueAtTime(f1, t + 0.075);
-      lfo.frequency.value = 18; lfoG.gain.value = 14;
+      o.frequency.setValueAtTime(idx === 0 ? base * 0.88 : base * 1.14, t);
+      o.frequency.exponentialRampToValueAtTime(idx === 0 ? base * 1.28 : base * (mood === 'confused' ? 0.74 : 1.02), t + 0.072);
+      lfo.frequency.value = 19; lfoG.gain.value = 15;
       lfo.connect(lfoG); lfoG.connect(o.frequency);
-      filt.type = 'bandpass'; filt.frequency.value = base * 2.4; filt.Q.value = 2.6; // warm husky formant!
+      filt.type = 'bandpass'; filt.frequency.value = base * 2.3; filt.Q.value = 2.6;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.055, t + 0.018);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.095);
+      g.gain.linearRampToValueAtTime(0.052, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
       o.connect(filt); filt.connect(g); g.connect(this.reverb || this.master);
-      o.start(t); lfo.start(t); o.stop(t + 0.11); lfo.stop(t + 0.11);
+      o.start(t); lfo.start(t); o.stop(t + 0.1); lfo.stop(t + 0.1);
+    });
+  }
+
+  // Strange echoing alien shimmer for P2 (distorted when scrambled, warm & eerie when decoded!)
+  p2AlienTone(garbled = false) {
+    if (!this.enabled || !this.ctx) return;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const freqs = garbled ? [168, 251, 319, 134] : [146, 220];
+    freqs.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = garbled ? 'square' : 'triangle';
+      const t = now + i * (garbled ? 0.07 : 0.09);
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * (garbled ? 0.62 + Math.random() * 0.8 : 1.08), t + 0.12);
+      const lp = ctx.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = garbled ? 880 : 420;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(garbled ? 0.055 : 0.045, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      o.connect(lp); lp.connect(g); g.connect(this.reverb || this.master);
+      o.start(t); o.stop(t + 0.18);
     });
   }
 
   speak(speaker, text, mood = 'calm') {
     if (!this.enabled || !this.voiceEnabled) return;
     if (speaker === 'KAEL') this.alienChirp(mood);
+    else if (speaker === 'P2') this.p2AlienTone(mood === 'garbled');
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       const s = window.speechSynthesis;
       s.cancel();
-      const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', '));
+      const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', ').replace(/[▓▒░▚▀█▟]/g, ''));
       const en = this.voices.filter(v => /^en/i.test(v.lang));
       const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
       const maleVoices = en.filter(v => maleRe.test(v.name));
       const otherVoices = en.filter(v => !maleRe.test(v.name));
 
       if (speaker === 'P2') {
-        u.pitch = 0.86; u.rate = 0.96;
+        // Distinct deeper alien veteran voice — choppy & weird when garbled, calm & commanding when clear!
+        if (mood === 'garbled') { u.pitch = 0.56; u.rate = 0.78; }
+        else { u.pitch = 0.72; u.rate = 0.90; }
         if (otherVoices.length) u.voice = otherVoices[0];
         else if (en.length >= 2) u.voice = en[1];
       } else if (speaker === 'COMMS' || speaker === 'TRAFFIC') {
-        u.pitch = 0.84; u.rate = 1.05;
+        u.pitch = 0.88; u.rate = 1.06;
         if (en.length >= 2) u.voice = en[1];
       } else if (speaker === 'LOG' || speaker === 'PROBE-12') {
-        u.pitch = 0.70; u.rate = 0.88;
+        u.pitch = 0.68; u.rate = 0.88;
         if (en.length >= 2) u.voice = en[en.length - 1];
       } else if (speaker === 'RV-04') {
-        u.pitch = 1.30; u.rate = 1.12;
-        if (otherVoices.length) u.voice = otherVoices[0];
+        u.pitch = 1.32; u.rate = 1.12;
       } else {
-        // Kael (P1): cute, husky, funny alien man voice (warm lower-mid pitch + bouncy emotional cadence!)
+        // Kael (P1): casual, warm, husky, funny alien man!
         const m = {
-          calm:     [0.78, 0.94],
-          amazed:   [0.88, 0.90],
-          happy:    [0.92, 1.08],
-          confused: [0.70, 0.82],
-          scared:   [0.98, 1.12],
-          panic:    [1.08, 1.24]
-        }[mood] || [0.78, 0.94];
+          calm:     [0.80, 0.98],
+          amazed:   [0.90, 0.94],
+          happy:    [0.96, 1.12],
+          confused: [0.72, 0.86],
+          scared:   [1.02, 1.14],
+          panic:    [1.12, 1.28]
+        }[mood] || [0.80, 0.98];
         u.pitch = m[0]; u.rate = m[1];
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
@@ -198,7 +225,19 @@ export class DeadBandAudio {
     } catch (_) {}
   }
 
-  // Distress SOS radio ping sound!
+  // Waiting SOS transmit beep (plays repeatedly while waiting 2–5s for a reply!)
+  sosBeep() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 920;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.07, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    o.connect(g); g.connect(this.reverb || this.master);
+    o.start(now); o.stop(now + 0.16);
+  }
+
   sosPing() {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -214,7 +253,28 @@ export class DeadBandAudio {
     });
   }
 
-  updateContinuous({ busOn, driveOn, commsOn, throttle, signalAlign, leaking, anomalyPull, now }) {
+  offVectorBeep() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(420, now); o.frequency.setValueAtTime(340, now + 0.09);
+    g.gain.setValueAtTime(0.055, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.24);
+  }
+
+  thunderCrack() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const lp = ctxOrLp(this.ctx, now);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.45, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    src.connect(lp); lp.connect(ng); ng.connect(this.master);
+    src.start(now); src.stop(now + 1.2);
+  }
+
+  updateContinuous({ busOn, driveOn, commsOn, throttle, signalAlign, leaking, anomalyPull, stormLevel, now }) {
     if (!this.enabled || !this.ctx) return;
     const t = this.ctx.currentTime;
     this.humGain.gain.setTargetAtTime(busOn ? 0.10 : 0.018, t, 0.25);
@@ -222,11 +282,10 @@ export class DeadBandAudio {
     this.driveGain.gain.setTargetAtTime(driveOn ? 0.035 + thr * 0.11 : 0.0, t, 0.12);
     this.driveOsc.frequency.setTargetAtTime(42 + thr * 68, t, 0.12);
 
-    // Radio static drops as alignment sharpens; haunting prime pulse rises!
     if (commsOn) {
       const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(now * 0.0042), 3);
       const staticLvl = 0.012 + (1 - signalAlign) * 0.042;
-      this.staticGain.gain.setTargetAtTime(staticLvl + anomalyPull * 0.09, t, 0.1);
+      this.staticGain.gain.setTargetAtTime(staticLvl + anomalyPull * 0.09 + (stormLevel || 0) * 0.08, t, 0.1);
       this.staticFilt.frequency.setTargetAtTime(900 + signalAlign * 1100 + Math.sin(now * 0.003) * 180, t, 0.1);
       this.sigGain.gain.setTargetAtTime(signalAlign * signalAlign * 0.095 * pulse, t, 0.08);
       this.sigOsc.frequency.setTargetAtTime(anomalyPull > 0.2 ? 196 + anomalyPull * 42 : 220, t, 0.25);
@@ -236,9 +295,11 @@ export class DeadBandAudio {
     }
     this.leakGain.gain.setTargetAtTime(leaking ? 0.075 : 0.0, t, 0.2);
     this.anomalyGain.gain.setTargetAtTime(anomalyPull * 0.34, t, 0.15);
+    const st = stormLevel || 0;
+    this.stormWindGain.gain.setTargetAtTime(st * 0.28, t, 0.18);
+    this.stormWindFilt.frequency.setTargetAtTime(240 + st * 380 + Math.sin(now * 0.0028) * 160, t, 0.14);
   }
 
-  // Tactile physical switch click
   switchClick(on = true) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -246,31 +307,21 @@ export class DeadBandAudio {
     o.type = 'triangle';
     o.frequency.setValueAtTime(on ? 420 : 280, now);
     o.frequency.exponentialRampToValueAtTime(on ? 190 : 120, now + 0.045);
-    g.gain.setValueAtTime(0.18, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-    o.connect(g); g.connect(this.master);
-    o.start(now); o.stop(now + 0.06);
+    g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.06);
   }
 
-  // Heavy relay / reactor ignition spool-up
   engineBoot() {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(38, now);
-    o.frequency.exponentialRampToValueAtTime(165, now + 1.15);
-    o.frequency.exponentialRampToValueAtTime(72, now + 1.9);
-    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(180, now);
-    f.frequency.exponentialRampToValueAtTime(840, now + 0.9);
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.12, now + 0.55);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 2.0);
-    o.connect(f); f.connect(g); g.connect(this.master);
-    o.start(now); o.stop(now + 2.1);
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(38, now);
+    o.frequency.exponentialRampToValueAtTime(165, now + 1.15); o.frequency.exponentialRampToValueAtTime(72, now + 1.9);
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(180, now); f.frequency.exponentialRampToValueAtTime(840, now + 0.9);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.12, now + 0.55); g.gain.exponentialRampToValueAtTime(0.0001, now + 2.0);
+    o.connect(f); f.connect(g); g.connect(this.master); o.start(now); o.stop(now + 2.1);
   }
 
-  // Subtle muted submarine-style warning klaxon
   alarm(beeps = 2, urgent = false) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -278,34 +329,25 @@ export class DeadBandAudio {
       const t = now + i * (urgent ? 0.24 : 0.36);
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = 'triangle';
-      o.frequency.setValueAtTime(urgent ? 720 : 480, t);
-      o.frequency.linearRampToValueAtTime(urgent ? 510 : 390, t + 0.16);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.09, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-      o.connect(g); g.connect(this.reverb || this.master);
-      o.start(t); o.stop(t + 0.22);
+      o.frequency.setValueAtTime(urgent ? 720 : 480, t); o.frequency.linearRampToValueAtTime(urgent ? 510 : 390, t + 0.16);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g); g.connect(this.reverb || this.master); o.start(t); o.stop(t + 0.22);
     }
   }
 
-  // Multi-layered hull collision / rock scrape
   impact(strength = 1) {
     if (!this.enabled || !this.ctx) return;
-    const now = this.ctx.currentTime, s = Math.min(strength, 1.4);
+    const now = this.ctx.currentTime, s = Math.min(strength, 1.5);
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = 'sine';
-    o.frequency.setValueAtTime(115 * s, now);
-    o.frequency.exponentialRampToValueAtTime(24, now + 0.42);
-    g.gain.setValueAtTime(0.42 * s, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
-    o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.48);
+    o.type = 'sine'; o.frequency.setValueAtTime(120 * s, now); o.frequency.exponentialRampToValueAtTime(22, now + 0.45);
+    g.gain.setValueAtTime(0.45 * s, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    o.connect(g); g.connect(this.master); o.start(now); o.stop(now + 0.5);
 
     const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
-    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(640, now);
-    bp.frequency.exponentialRampToValueAtTime(140, now + 0.32); bp.Q.value = 1.1;
-    const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.3 * s, now);
-    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
-    src.connect(bp); bp.connect(ng); ng.connect(this.master); src.start(now); src.stop(now + 0.38);
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(720, now);
+    bp.frequency.exponentialRampToValueAtTime(130, now + 0.36); bp.Q.value = 1.0;
+    const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.36 * s, now); ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+    src.connect(bp); bp.connect(ng); ng.connect(this.master); src.start(now); src.stop(now + 0.4);
   }
 
   logChime() {
@@ -315,11 +357,8 @@ export class DeadBandAudio {
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = 'sine'; o.frequency.value = f;
       const t = now + i * 0.08;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.055, t + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
-      o.connect(g); g.connect(this.reverb || this.master);
-      o.start(t); o.stop(t + 0.45);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.055, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+      o.connect(g); g.connect(this.reverb || this.master); o.start(t); o.stop(t + 0.45);
     });
   }
 
@@ -327,18 +366,13 @@ export class DeadBandAudio {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(48, now);
-    o.frequency.exponentialRampToValueAtTime(290, now + 0.85);
-    o.frequency.exponentialRampToValueAtTime(32, now + 2.4);
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(48, now);
+    o.frequency.exponentialRampToValueAtTime(290, now + 0.85); o.frequency.exponentialRampToValueAtTime(32, now + 2.4);
     const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 600;
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.linearRampToValueAtTime(0.26, now + 0.3);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.26, now + 0.3); g.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
     o.connect(lp); lp.connect(g); g.connect(this.master); o.start(now); o.stop(now + 2.6);
   }
 
-  // Random eerie hull groan / thermal ping inside deep space
   scheduleCreak() {
     clearTimeout(this.creakTimer);
     if (!this.enabled || !this.ctx) return;
@@ -348,16 +382,21 @@ export class DeadBandAudio {
         const o = this.ctx.createOscillator(), g = this.ctx.createGain();
         o.type = 'triangle';
         const f = 92 + Math.random() * 88;
-        o.frequency.setValueAtTime(f, now);
-        o.frequency.exponentialRampToValueAtTime(f * (0.68 + Math.random() * 0.18), now + 1.4);
+        o.frequency.setValueAtTime(f, now); o.frequency.exponentialRampToValueAtTime(f * (0.68 + Math.random() * 0.18), now + 1.4);
         const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240;
-        g.gain.setValueAtTime(0.0001, now);
-        g.gain.exponentialRampToValueAtTime(0.032, now + 0.32);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
+        g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.032, now + 0.32); g.gain.exponentialRampToValueAtTime(0.0001, now + 1.65);
         o.connect(lp); lp.connect(g); g.connect(this.reverb || this.master);
         o.start(now); o.stop(now + 1.75);
       }
       this.scheduleCreak();
     }, 6500 + Math.random() * 7500);
   }
+}
+
+function ctxOrLp(ctx, now) {
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(1600, now);
+  lp.frequency.exponentialRampToValueAtTime(110, now + 0.9);
+  return lp;
 }

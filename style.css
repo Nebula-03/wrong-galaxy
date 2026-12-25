@@ -215,5 +215,34 @@ h1 {
 .trial-title { font-size: 9.5px; letter-spacing: 0.16em; color: var(--teal); font-weight: 700; margin-bottom: 4px; }
 #trial-box .ok { color: #62f5c8; text-decoration: line-through; opacity: 0.85; }
 
+/* Alien Signal Decoder modal */
+#decoder-modal {
+  position: fixed; inset: 0; z-index: 13;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; background: rgba(2, 4, 10, 0.78); backdrop-filter: blur(8px);
+}
+.dec-sheet { width: min(620px, 100%); }
+#dec-wave {
+  width: 100%; height: 110px; display: block; border-radius: 6px;
+  background: #040a10; border: 1px solid rgba(99, 216, 196, 0.35); margin-bottom: 10px;
+}
+.dec-garble {
+  padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; min-height: 52px;
+  background: rgba(14, 10, 22, 0.85); border: 1px solid rgba(195, 155, 255, 0.45);
+  color: #d9beff; font-size: 13px; line-height: 1.45; letter-spacing: 0.04em;
+}
+.dec-garble.locked { background: rgba(8, 30, 26, 0.88); border-color: #62f5c8; color: #9effdf; }
+.dec-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 12px; }
+.dec-controls label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--amber); letter-spacing: 0.1em; }
+.dec-controls input[type=range] { width: 100%; accent-color: #62f5c8; cursor: pointer; }
+.p2-meet { display: flex; justify-content: center; margin-bottom: 8px; }
+#crack-overlay {
+  position: fixed; inset: 0; pointer-events: none; z-index: 4;
+  background:
+    linear-gradient(128deg, transparent 48%, rgba(215, 235, 255, 0.28) 48.2%, transparent 48.5%),
+    linear-gradient(38deg, transparent 56%, rgba(215, 235, 255, 0.22) 56.2%, transparent 56.5%),
+    radial-gradient(circle at 22% 18%, rgba(255, 140, 80, 0.14), transparent 36%),
+    radial-gradient(circle at 78% 82%, rgba(255, 110, 60, 0.16), transparent 40%);
+}
 #gal-close { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); pointer-events: auto; }
 @media (max-width: 720px) { #ctrl-hint { display: none; } #trial-box { display: none; } }

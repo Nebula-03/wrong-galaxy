@@ -73,15 +73,25 @@ export function buildCockpit() {
     root.add(m);
   });
 
-  // Subtle top warning annunciator strip right above the switches
+  // Subtle top warning annunciator strip + CLICKABLE physical 3D SOS DISTRESS BUTTON!
   const warnMat = new THREE.MeshBasicMaterial({ color: 0x203538 });
-  const warnBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.018, 0.02), warnMat);
-  warnBar.position.set(0, -0.175, -0.71);
+  const warnBar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.018, 0.02), warnMat);
+  warnBar.position.set(-0.07, -0.175, -0.71);
   root.add(warnBar);
+
+  const sosBtnMat = new THREE.MeshStandardMaterial({ color: 0x5c3688, emissive: 0x2b124a, emissiveIntensity: 0.7, roughness: 0.35, metalness: 0.4 });
+  const sosBtn = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.042, 0.030), sosBtnMat);
+  sosBtn.position.set(0.22, -0.172, -0.70);
+  const sosPlate = makeLabelPlate('T:SOS', 0.105, 0.024);
+  sosPlate.position.set(0.22, -0.172, -0.684);
+  const sosHit = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.068, 0.06), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  sosHit.position.set(0.22, -0.172, -0.695);
+  sosHit.userData = { action: 'sos', tip: 'T · Transmit SOS Distress Call' };
+  root.add(sosBtn, sosPlate, sosHit);
 
   // ---------- 6 Clickable Physical 3D Breaker Switches (dead-center on console!) ----------
   const switches = {};
-  const clickables = [];
+  const clickables = [sosHit];
   SWITCH_DEFS.forEach((def, idx) => {
     const x = -0.25 + idx * 0.10;
     const grp = new THREE.Group();
@@ -303,6 +313,17 @@ export function buildCockpit() {
     } else {
       cabinLight.color.setHex(0x4a5560); cabinLight.intensity = 0.16;
       warnMat.color.setHex(0x1a1c20);
+    }
+
+    if (tel.sosBusy) {
+      const sp = 0.5 + 0.5 * Math.sin(now * 0.022);
+      sosBtnMat.color.setHex(sp > 0.5 ? 0xd8a8ff : 0x6b3a9c);
+      sosBtnMat.emissive.setHex(sp > 0.5 ? 0x9944ff : 0x220c3b);
+      sosBtn.position.z = -0.706;
+    } else {
+      sosBtnMat.color.setHex(tel.p2Decoded ? 0x2e8f76 : 0x5c3688);
+      sosBtnMat.emissive.setHex(tel.p2Decoded ? 0x10473a : 0x2b124a);
+      sosBtn.position.z = -0.70;
     }
 
     drawMFDs(tel, now);
