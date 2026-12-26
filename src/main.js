@@ -9,9 +9,9 @@
 import { DeadBandAudio } from './audio.js?v=2';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
-import { buildRealHoagObject, buildRealM64 } from './galaxies.js';
-import { buildCockpit, buildExteriorTug } from './cockpit.js';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildNebulaCorridor, buildCrashLandingScene } from './world.js';
+import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
+import { buildCockpit, buildExteriorTug } from './cockpit.js?v=18';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=18';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -101,6 +101,11 @@ hoagBackdrop.grp.scale.setScalar(48);
 hoagBackdrop.grp.position.set(0, 120, -4100);
 hoagBackdrop.grp.rotation.set(0.56, 0.12, 0.06);
 spaceScene.add(hoagBackdrop.grp);
+
+// Dramatic distant violet/magenta/blue/gold nebula waiting right inside Hoag's Object (matches nebula_ref.mp4!)
+const distantNebula = buildDistantStormNebula();
+distantNebula.grp.position.set(0, 15, -3520);
+spaceScene.add(distantNebula.grp);
 
 const m64Backdrop = buildRealM64(22000);
 m64Backdrop.grp.scale.setScalar(24);
@@ -353,7 +358,7 @@ function closeGuideAndLaunch() {
 
 function enterGame() {
   mode = 'play'; galaxyTarget = 'hoag';
-  hoagBackdrop.grp.visible = true; m64Backdrop.grp.visible = false;
+  hoagBackdrop.grp.visible = true; distantNebula.grp.visible = true; m64Backdrop.grp.visible = false;
   orrin4.grp.visible = true; buoy07.grp.visible = true; wreck.grp.visible = true;
   icePocket.grp.visible = true; probe12.grp.visible = true; anomaly.grp.visible = true;
   shipPos.set(0, 0, 0); shipVel.set(0, 0, 0); yaw = 0; pitch = 0; roll = 0; throttle = 0;
@@ -429,7 +434,7 @@ function triggerAct5() {
   saveCloudProgress({ ch1Cleared: true }, true);
   syncCh2UnlockUi();
   act = 5; galaxyTarget = 'm64';
-  hoagBackdrop.grp.visible = false; m64Backdrop.grp.visible = true;
+  hoagBackdrop.grp.visible = false; distantNebula.grp.visible = false; m64Backdrop.grp.visible = true;
   m64Backdrop.grp.position.set(0, 260, -1080);
   m64Backdrop.grp.scale.setScalar(29);
   orrin4.grp.visible = false; buoy07.grp.visible = false; wreck.grp.visible = false;
@@ -476,6 +481,7 @@ function triggerAct5() {
   }, 8500));
   blinkTimers.push(setTimeout(() => {
     canvas.classList.remove('soft', 'blurry');
+    eyelids.className = '';
     mode = 'ending';
     endStats.innerHTML =
       `<span>Logs: <b>${logsFound}/3</b></span>` +
@@ -896,8 +902,10 @@ function loop(now) {
 
   // Space backdrop & world landmark animation
   if (hoagBackdrop.grp.visible) hoagBackdrop.update(dt, pxScale);
+  if (distantNebula.grp.visible) distantNebula.update(t);
   if (m64Backdrop.grp.visible) m64Backdrop.update(dt, pxScale);
   orrin4.sphere.rotation.y += dt * 0.02;
+  if (orrin4.clouds) orrin4.clouds.rotation.y += dt * 0.032;
   buoy07.update(t); wreck.update(t); probe12.update(t); anomaly.update(t, camera);
 
   crashScene.update(dt, t);

@@ -2,7 +2,7 @@
 // Proportioned so ALL 6 physical switches, BOTH live CRT MFDs, the animated flight stick,
 // and the sliding throttle lever fit cleanly inside the lower viewport on any aspect ratio!
 
-import { makeHullMaps } from './textures.js';
+import { makeHullMaps } from './textures.js?v=18';
 
 export const SWITCH_DEFS = [
   { id: 'bus',  key: '1', label: 'BUS',  color: 0x62f5c8, tip: 'Main Power Bus' },

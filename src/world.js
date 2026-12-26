@@ -2,7 +2,7 @@
 // Zero neon rings — industrial relays, abandoned hulks, dark pitted ice/rock, and a
 // real gravitational-lensing shear anomaly inspired by solar-system-4d!
 
-import { makeRockMaps, buildAlienPlanet } from './textures.js';
+import { makeRockMaps, buildAlienPlanet } from './textures.js?v=18';
 
 export function buildBuoy07() {
   const grp = new THREE.Group();
@@ -160,36 +160,234 @@ export function buildOrrin4() {
   return buildAlienPlanet('orrin', 92);
 }
 
-// Soft procedural volumetric cloud texture for the Nebula Corridor & rising crash smoke
-function makeNebTex(rgb) {
-  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const ctx = cv.getContext('2d'), g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  g.addColorStop(0.0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.9)`);
-  g.addColorStop(0.38, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.42)`);
-  g.addColorStop(1.0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+// Noise helpers for volumetric billowing nebula clouds & dark dust pillars (inspired by nebula_ref.mp4!)
+function nHash2(x, y) { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); }
+function nVal2(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  return (nHash2(xi, yi) * (1 - u) + nHash2(xi + 1, yi) * u) * (1 - v) +
+         (nHash2(xi, yi + 1) * (1 - u) + nHash2(xi + 1, yi + 1) * u) * v;
+}
+function nFbm2(x, y) {
+  let s = 0, a = 0.5, f = 1;
+  for (let i = 0; i < 4; i++) { s += a * nVal2(x * f, y * f); f *= 2.05; a *= 0.5; }
+  return s;
+}
+
+// Soft domain-warped billowing nebula / dark dust pillar texture
+function makeNebTex(rgb, seed = 0, darkPillar = false) {
+  const S = 192, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(S, S), d = img.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
+    const fall = Math.max(0, 1 - Math.sqrt(u * u + v * v));
+    const q1 = nFbm2(x / S * 3.4 + seed * 3.1, y / S * 3.4 - seed * 1.7);
+    const q2 = nFbm2(x / S * 6.8 + q1 * 2.1, y / S * 6.8 - q1 * 1.9);
+    const rim = darkPillar ? Math.max(0, 1 - Math.abs(q2 - 0.52) * 5.2) : q2;
+    const alpha = Math.pow(fall, darkPillar ? 1.35 : 1.55) * Math.min(1, Math.max(0, (q1 * 0.68 + q2 * 0.32 - (darkPillar ? 0.34 : 0.28)) * 2.45));
+    const i = (y * S + x) * 4;
+    if (darkPillar) {
+      d[i] = Math.min(255, rgb[0] + rim * 145);
+      d[i + 1] = Math.min(255, rgb[1] + rim * 78);
+      d[i + 2] = Math.min(255, rgb[2] + rim * 195);
+    } else {
+      d[i] = Math.min(255, rgb[0] * (0.68 + 0.55 * rim));
+      d[i + 1] = Math.min(255, rgb[1] * (0.68 + 0.5 * rim));
+      d[i + 2] = Math.min(255, rgb[2] * (0.72 + 0.52 * rim));
+    }
+    d[i + 3] = Math.round(alpha * 255);
+  }
+  ctx.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
 }
 
-// Glowing Nebula Corridor with rushing small asteroids to dodge with <- / -> arrows!
+// Crisp bright pinpoint star with classic 4-point diffraction spikes (exact nebula_ref.mp4 signature!)
+function makeSpikeStarTex(rgbStr = 'rgba(205,225,255,1)') {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), h = S / 2;
+  const g = c.createRadialGradient(h, h, 0, h, h, h * 0.65);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.12, rgbStr);
+  g.addColorStop(0.42, rgbStr.replace(/,1\)$/, ',0.24)'));
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.fillRect(0, 0, S, S);
+  c.strokeStyle = rgbStr.replace(/,1\)$/, ',0.85)');
+  c.lineWidth = 2.2;
+  c.beginPath(); c.moveTo(h, 4); c.lineTo(h, S - 4); c.moveTo(4, h); c.lineTo(S - 4, h); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 1.1;
+  c.beginPath(); c.moveTo(h, 14); c.lineTo(h, S - 14); c.moveTo(14, h); c.lineTo(S - 14, h); c.stroke();
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+}
+
+// Far-away looming volumetric nebula visible straight ahead inside Hoag's Object (0 -> 3500 m approach!)
+export function buildDistantStormNebula() {
+  const grp = new THREE.Group();
+  const violetTex = makeNebTex([126, 72, 235], 1.2, false);
+  const blueTex   = makeNebTex([92, 168, 255], 3.4, false);
+  const roseTex   = makeNebTex([224, 72, 152], 5.1, false);
+  const goldTex   = makeNebTex([248, 184, 108], 7.3, false);
+  const pillarTex = makeNebTex([8, 4, 16], 2.7, true);
+  const texs = [violetTex, blueTex, roseTex, goldTex];
+
+  // Layered luminous emission glow mass
+  for (let i = 0; i < 20; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: texs[i % texs.length], blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, opacity: 0.24 + (i % 3) * 0.08, fog: false
+    }));
+    const ang = (i / 20) * Math.PI * 2;
+    const rad = i < 4 ? 40 + i * 28 : 130 + (i % 5) * 78;
+    sp.position.set(Math.cos(ang) * rad * 1.4, Math.sin(ang) * rad * 0.65, -i * 10);
+    const sz = i < 4 ? 480 : 340 + (i % 4) * 110;
+    sp.scale.set(sz * 1.35, sz * 0.9, 1);
+    sp.material.rotation = (i * 0.9) % (Math.PI * 2);
+    grp.add(sp);
+  }
+  // Dramatic opaque dark billowing dust pillars silhouetted across the glowing nebula core
+  for (let i = 0; i < 8; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: pillarTex, transparent: true, depthWrite: false, opacity: 0.62, fog: false
+    }));
+    sp.position.set((i - 3.5) * 115, ((i % 2) ? 1 : -1) * 58, 35 + i * 6);
+    sp.scale.set(290 + (i % 3) * 80, 210 + (i % 2) * 75, 1);
+    sp.material.rotation = i * 1.1;
+    grp.add(sp);
+  }
+  // Classic 4-point diffraction spike stars shining inside the distant nebula
+  const sBlue = makeSpikeStarTex('rgba(162,210,255,1)');
+  const sGold = makeSpikeStarTex('rgba(255,212,138,1)');
+  const sRose = makeSpikeStarTex('rgba(255,152,225,1)');
+  const sArr = [sBlue, sGold, sRose];
+  const spikes = [];
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: sArr[i % 3], blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false
+    }));
+    sp.position.set((Math.random() - 0.5) * 780, (Math.random() - 0.5) * 340, 60 + Math.random() * 80);
+    const base = 75 + Math.random() * 90;
+    sp.scale.set(base, base, 1);
+    grp.add(sp);
+    spikes.push({ sp, base, ph: Math.random() * 6.28 });
+  }
+  return {
+    grp,
+    update(t) {
+      if (!grp.visible) return;
+      grp.rotation.z = Math.sin(t * 0.04) * 0.06;
+      for (const s of spikes) {
+        const k = s.base * (0.88 + 0.16 * Math.sin(t * 1.8 + s.ph));
+        s.sp.scale.set(k, k, 1);
+      }
+    }
+  };
+}
+
+// 360° Volumetric Nebula Sky Dome shader (matches nebula_ref.mp4: deep indigo void,
+// violet/magenta/electric-blue clouds, warm golden shockwave ridges & dark opaque dust pillars!)
+const NEB_DOME_VERT = `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const NEB_DOME_FRAG = `
+  uniform float uTime;
+  uniform float uFade;
+  varying vec3 vDir;
+  float h3(vec3 p) { p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float vn3(vec3 x) {
+    vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+      mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z
+    );
+  }
+  float fbm(vec3 p) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 4; i++) { s += a * vn3(p); p *= 2.07; a *= 0.5; }
+    return s;
+  }
+  void main() {
+    vec3 d = normalize(vDir);
+    vec3 p = d * 2.6 + vec3(0.0, 0.0, uTime * 0.035);
+    float q = fbm(p);
+    float r = fbm(p + vec3(q * 1.9, -q * 1.5, q * 1.2) + vec3(1.7, 9.2, 4.3));
+    float fil = fbm(p * 2.2 + vec3(r * 1.4, -r * 1.1, uTime * 0.025));
+
+    // Sweeping luminous ionization arc across the forward dome (signature curve from video!)
+    float arcDist = abs(length(d.xy - vec2(0.18, -0.06)) - 0.58 + (q - 0.5) * 0.24);
+    float arc = exp(-arcDist * arcDist * 18.0);
+    float ridge = smoothstep(0.46, 0.66, fil) * smoothstep(0.84, 0.62, fil);
+
+    vec3 deepVoid = vec3(0.014, 0.008, 0.032);
+    vec3 violet   = vec3(0.32, 0.14, 0.68);
+    vec3 elecBlue = vec3(0.36, 0.62, 1.00);
+    vec3 magenta  = vec3(0.86, 0.24, 0.58);
+    vec3 amber    = vec3(1.00, 0.72, 0.36);
+
+    vec3 col = deepVoid;
+    col += violet   * smoothstep(0.30, 0.78, q) * 0.92;
+    col += magenta  * smoothstep(0.44, 0.86, r) * 0.62;
+    col += elecBlue * (arc * 0.78 + smoothstep(0.56, 0.92, fil) * 0.52);
+    col += amber    * ridge * (0.42 + arc * 0.95);
+
+    // Dark opaque billowing dust pillars silhouetted right in front of the glowing clouds!
+    float dust = smoothstep(0.54, 0.78, fbm(p * 1.65 + vec3(3.1, -2.4, 5.2) + q * 0.8));
+    col = mix(col, vec3(0.012, 0.007, 0.022), dust * 0.82);
+
+    // Crisp bright pinpoint stars shining through the thin nebula clouds
+    float st = pow(h3(floor(d * 180.0)), 42.0);
+    col += vec3(0.85, 0.92, 1.0) * st * 2.2 * (1.0 - dust * 0.65);
+
+    gl_FragColor = vec4(col, uFade);
+  }`;
+
+// Glowing Volumetric Nebula Corridor with dark dust pillars, 4-point spike stars & dodgeable asteroids!
 export function buildNebulaCorridor() {
   const grp = new THREE.Group();
   grp.visible = false;
 
-  const palettes = [[90, 210, 255], [255, 110, 175], [165, 110, 255], [255, 175, 95]];
-  const texs = palettes.map(makeNebTex);
+  // Full 360° volumetric nebula sky dome enveloping the cockpit inside the storm
+  const domeMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uFade: { value: 0 } },
+    vertexShader: NEB_DOME_VERT, fragmentShader: NEB_DOME_FRAG,
+    side: THREE.BackSide, transparent: true, depthWrite: false, fog: false
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(285, 40, 28), domeMat);
+  grp.add(dome);
+
+  const palettes = [[118, 72, 232], [86, 178, 255], [224, 72, 158], [248, 178, 96]];
+  const texs = palettes.map((c, idx) => makeNebTex(c, idx * 2.1 + 1, false));
+  const darkPillarTex = makeNebTex([8, 4, 16], 4.2, true);
+
   const clouds = [];
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 30; i++) {
+    const isDark = i % 5 === 0;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: texs[i % texs.length], blending: THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, opacity: 0.24 + Math.random() * 0.16, fog: false
+      map: isDark ? darkPillarTex : texs[i % texs.length],
+      blending: isDark ? THREE.NormalBlending : THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, opacity: isDark ? 0.68 : 0.22 + Math.random() * 0.14, fog: false
     }));
     const side = (i % 2 === 0 ? -1 : 1) * (10 + Math.random() * 58);
     sp.position.set(side, (Math.random() - 0.5) * 44, -25 - Math.random() * 210);
-    const s = 26 + Math.random() * 34;
-    sp.scale.set(s * 1.25, s * 0.85, 1);
+    const s = 30 + Math.random() * 36;
+    sp.scale.set(s * 1.35, s * 0.9, 1);
+    sp.material.rotation = Math.random() * Math.PI * 2;
     grp.add(sp);
     clouds.push(sp);
+  }
+
+  // Crisp glowing 4-point diffraction spike stars drifting past inside the nebula
+  const spkTexs = [
+    makeSpikeStarTex('rgba(162,212,255,1)'),
+    makeSpikeStarTex('rgba(255,208,132,1)'),
+    makeSpikeStarTex('rgba(235,148,255,1)')
+  ];
+  const spkStars = [];
+  for (let i = 0; i < 14; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: spkTexs[i % 3], blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9, fog: false
+    }));
+    sp.position.set((Math.random() - 0.5) * 110, (Math.random() - 0.5) * 55, -25 - Math.random() * 210);
+    const sz = 4.5 + Math.random() * 6.5;
+    sp.scale.set(sz, sz, 1);
+    grp.add(sp);
+    spkStars.push(sp);
   }
 
   // Rushing small dodgeable asteroids flying past the canopy!
@@ -268,7 +466,7 @@ export function buildNebulaCorridor() {
 
   return {
     grp,
-    resetBigRock() { bigRockActive = false; bigRockProg = 0; bigRock.visible = false; bigRock.position.set(0, 0.5, -145); },
+    resetBigRock() { bigRockActive = false; bigRockProg = 0; bigRock.visible = false; bigRock.position.set(0, 0.5, -145); domeMat.uniforms.uFade.value = 0; },
     triggerBigRock() { if (!bigRockActive) { bigRockActive = true; bigRockProg = 0; bigRock.visible = true; bigRock.position.set(0, 0.5, -145); } },
     bigRockHit() { return bigRockActive && bigRockProg >= 1; },
     update(dt, active, dodgeX, dodgeY = 0, onHit, intensity = 1, rockProgress = null) {
@@ -281,11 +479,22 @@ export function buildNebulaCorridor() {
         bigRock.rotation.y += dt * 1.1;
       }
       const k = Math.max(0, Math.min(1, intensity));
+      domeMat.uniforms.uTime.value += dt * (0.65 + k * 2.1);
+      domeMat.uniforms.uFade.value = Math.min(0.95, domeMat.uniforms.uFade.value + dt * 0.45);
       const cloudSpd = 8 + k * 26;
       const rockSpd = 11 + k * 46;
       const metSpdScale = 0.22 + k * 0.85;
       meteors.material.opacity = 0.2 + k * 0.58;
       const activeRockCount = k < 0.08 ? 8 : (k < 0.45 ? 16 : rocks.length);
+
+      for (const ss of spkStars) {
+        ss.position.z += (cloudSpd * 0.75) * dt;
+        if (ss.position.z > 20) {
+          ss.position.z = -215 - Math.random() * 35;
+          ss.position.x = (Math.random() - 0.5) * 110 + dodgeX * 0.2;
+          ss.position.y = (Math.random() - 0.5) * 55 + dodgeY * 0.2;
+        }
+      }
 
       for (const sp of clouds) {
         sp.position.z += cloudSpd * dt;
