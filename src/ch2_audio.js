@@ -6,6 +6,12 @@
 //  - Distinct voices: Kael (husky male alien) & Muque (warm, clear female alien)
 //  - SFX: violet vial recovery chime, airlock hatch hiss, console locks, prime-number signal pulses
 
+// Music mix levels (balanced below dialogue & SFX while staying warm and audible)
+const MUSIC_LEVEL = 0.80;
+const MUSIC_DUCK  = 0.48;
+const MUSIC_WET   = 0.64;
+const MUSIC_WET_DUCK = 0.38;
+
 export class Chapter2Audio {
   constructor() {
     this.ctx = null;
@@ -65,10 +71,15 @@ export class Chapter2Audio {
     const nd = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
 
-    // Continuous dramatic music bus (full & audible on laptop speakers AND headphones!)
+    // Continuous dramatic music bus (balanced slightly lower so dialogue & SFX stay clear)
     this.musicGain = ctx.createGain();
-    this.musicGain.gain.value = 1.25 * this.volumes.music;
+    this.musicGain.gain.value = MUSIC_LEVEL * this.volumes.music;
     this.musicGain.connect(this.master);
+
+    // Separate music-only reverb send so arpeggio/bell tails drop with the music bus & ducking
+    this.musicWet = ctx.createGain();
+    this.musicWet.gain.value = MUSIC_WET * this.volumes.music;
+    this.musicWet.connect(this.reverb);
 
     // Separate SFX bus so Ship/SFX volume slider controls chimes, hatch hiss, sparks, hits cleanly!
     this.sfxGain = ctx.createGain();
@@ -118,7 +129,8 @@ export class Chapter2Audio {
     this.volumes = { ...this.volumes, ...vols };
     if (this.ctx) {
       if (this.master && this.enabled) this.master.gain.setTargetAtTime(this.volumes.master, this.ctx.currentTime, 0.08);
-      if (this.musicGain) this.musicGain.gain.setTargetAtTime(1.25 * this.volumes.music, this.ctx.currentTime, 0.08);
+      if (this.musicGain) this.musicGain.gain.setTargetAtTime(MUSIC_LEVEL * this.volumes.music, this.ctx.currentTime, 0.08);
+      if (this.musicWet) this.musicWet.gain.setTargetAtTime(MUSIC_WET * this.volumes.music, this.ctx.currentTime, 0.08);
       if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.08);
     }
   }
@@ -151,9 +163,11 @@ export class Chapter2Audio {
   duck(ms = 2400) {
     if (!this.ctx || !this.musicGain) return;
     clearTimeout(this.duckTimer);
-    this.musicGain.gain.setTargetAtTime(0.76 * this.volumes.music, this.ctx.currentTime, 0.18);
+    this.musicGain.gain.setTargetAtTime(MUSIC_DUCK * this.volumes.music, this.ctx.currentTime, 0.18);
+    if (this.musicWet) this.musicWet.gain.setTargetAtTime(MUSIC_WET_DUCK * this.volumes.music, this.ctx.currentTime, 0.18);
     this.duckTimer = setTimeout(() => {
-      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(1.25 * this.volumes.music, this.ctx.currentTime, 0.7);
+      if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(MUSIC_LEVEL * this.volumes.music, this.ctx.currentTime, 0.7);
+      if (this.ctx && this.musicWet) this.musicWet.gain.setTargetAtTime(MUSIC_WET * this.volumes.music, this.ctx.currentTime, 0.7);
     }, ms);
   }
 
@@ -191,7 +205,7 @@ export class Chapter2Audio {
       g.gain.setValueAtTime(0.0001, now);
       g.gain.exponentialRampToValueAtTime(amp, now + 0.025);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
-      o.connect(g); g.connect(this.musicGain); g.connect(this.reverb);
+      o.connect(g); g.connect(this.musicGain); g.connect(this.musicWet || this.reverb);
       o.start(now); o.stop(now + 0.66);
       const stepMs = Math.max(300, 540 - this.tension * 190);
       this.arpTimer = setTimeout(tickArp, stepMs);
@@ -237,7 +251,7 @@ export class Chapter2Audio {
       g.gain.setValueAtTime(0.0001, now);
       g.gain.exponentialRampToValueAtTime(amp, now + 0.9);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 4.4);
-      o.connect(g); g.connect(this.reverb);
+      o.connect(g); g.connect(this.musicWet || this.reverb);
       o.start(now); o.stop(now + 4.6);
       this.swellTimer = setTimeout(tickSwell, 5600);
     };
@@ -308,30 +322,154 @@ export class Chapter2Audio {
   drinkPotion() {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
-    // Soft glowing violet shimmer ascending as Kael recovers!
+    // 1. Glass vial uncork / tiny clink
+    const clink = this.ctx.createOscillator(), cg = this.ctx.createGain();
+    clink.type = 'sine'; clink.frequency.setValueAtTime(1920, now); clink.frequency.exponentialRampToValueAtTime(1480, now + 0.09);
+    cg.gain.setValueAtTime(0.0001, now); cg.gain.linearRampToValueAtTime(0.075, now + 0.008); cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    clink.connect(cg); cg.connect(this.sfxGain || this.master);
+    clink.start(now); clink.stop(now + 0.16);
+
+    // 2. Three realistic soft gulping/swallowing liquid sips!
+    [0.24, 0.72, 1.18].forEach((offset, idx) => {
+      const t = now + offset;
+      const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+      const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3.2;
+      bp.frequency.setValueAtTime(520 - idx * 45, t);
+      bp.frequency.exponentialRampToValueAtTime(190, t + 0.18);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      src.connect(bp); bp.connect(g); g.connect(this.sfxGain || this.master);
+      src.start(t); src.stop(t + 0.26);
+
+      // Soft throat gulp thump
+      const th = this.ctx.createOscillator(), tg = this.ctx.createGain();
+      th.type = 'sine'; th.frequency.setValueAtTime(145 - idx * 10, t + 0.04); th.frequency.exponentialRampToValueAtTime(62, t + 0.18);
+      tg.gain.setValueAtTime(0.0001, t + 0.04); tg.gain.linearRampToValueAtTime(0.12, t + 0.07); tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      th.connect(tg); tg.connect(this.sfxGain || this.master);
+      th.start(t + 0.04); th.stop(t + 0.22);
+    });
+
+    // 3. Soft glowing violet shimmer ascending as Kael recovers!
     [349.23, 440, 523.25, 659.25, 783.99].forEach((f, i) => {
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = 'sine'; o.frequency.value = f;
-      const t = now + 0.18 + i * 0.16;
+      const t = now + 0.95 + i * 0.17;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.075, t + 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      g.gain.exponentialRampToValueAtTime(0.068, t + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
       o.connect(g); g.connect(this.reverb);
-      o.start(t); o.stop(t + 1.15);
+      o.start(t); o.stop(t + 1.2);
+    });
+  }
+
+  // Tactile boot footstep (distinct timbre on metal ship deck vs basalt outpost floor)
+  footstep(surface = 'metal') {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const isMetal = surface === 'metal';
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(isMetal ? 118 + Math.random() * 18 : 88 + Math.random() * 14, now);
+    o.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(isMetal ? 0.15 : 0.12, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+    o.connect(g); g.connect(this.sfxGain || this.master);
+    o.start(now); o.stop(now + 0.16);
+
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.value = isMetal ? 980 + Math.random() * 240 : 420 + Math.random() * 180;
+    bp.Q.value = isMetal ? 2.8 : 1.4;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(isMetal ? 0.065 : 0.055, now + 0.005);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    src.connect(bp); bp.connect(ng); ng.connect(this.sfxGain || this.master);
+    src.start(now); src.stop(now + 0.11);
+  }
+
+  // Heavy hydraulic airlock door seal clunk + pneumatic hiss + servo slide
+  doorOpen(closing = false) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Mechanical bolt clunk
+    const clk = this.ctx.createOscillator(), cg = this.ctx.createGain();
+    clk.type = 'triangle';
+    clk.frequency.setValueAtTime(closing ? 92 : 128, now);
+    clk.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    cg.gain.setValueAtTime(0.0001, now); cg.gain.linearRampToValueAtTime(0.24, now + 0.01); cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    clk.connect(cg); cg.connect(this.sfxGain || this.master);
+    clk.start(now); clk.stop(now + 0.2);
+
+    // Pneumatic hiss & sliding servo rail
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(closing ? 520 : 1450, now + 0.06);
+    bp.frequency.exponentialRampToValueAtTime(closing ? 1320 : 340, now + 1.05);
+    const hg = this.ctx.createGain();
+    hg.gain.setValueAtTime(0.0001, now + 0.06); hg.gain.linearRampToValueAtTime(0.16, now + 0.14); hg.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    src.connect(bp); bp.connect(hg); hg.connect(this.sfxGain || this.master);
+    src.start(now + 0.06); src.stop(now + 1.2);
+  }
+
+  // Crisp tactile switch/button click for every console & UI action
+  consoleClick(freq = 720) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'square'; o.frequency.setValueAtTime(freq, now); o.frequency.exponentialRampToValueAtTime(freq * 0.55, now + 0.032);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.055, now + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+    o.connect(g); g.connect(this.sfxGain || this.master);
+    o.start(now); o.stop(now + 0.048);
+  }
+
+  // Metallic gear locker latch snap + rattle
+  lockerOpen(opening = true) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.11, 0.24].forEach((off, i) => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(opening ? 340 + i * 110 : 520 - i * 95, now + off);
+      o.frequency.exponentialRampToValueAtTime(120, now + off + 0.08);
+      g.gain.setValueAtTime(0.0001, now + off); g.gain.linearRampToValueAtTime(0.11, now + off + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.09);
+      o.connect(g); g.connect(this.sfxGain || this.master);
+      o.start(now + off); o.stop(now + off + 0.11);
     });
   }
 
   hatchHiss() {
+    this.doorOpen(false);
+  }
+
+  // Soft hydraulic motor glide when swiveling the armored co-pilot chair
+  seatSwivel() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
+    o.frequency.setValueAtTime(110, now); o.frequency.linearRampToValueAtTime(148, now + 0.35); o.frequency.linearRampToValueAtTime(95, now + 0.65);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.055, now + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+    o.connect(lp); lp.connect(g); g.connect(this.sfxGain || this.master);
+    o.start(now); o.stop(now + 0.75);
+  }
+
+  // Overhead life-support louver fan ramp on / off
+  airFlow(on = true) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
-    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(1400, now); bp.frequency.exponentialRampToValueAtTime(320, now + 1.1);
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(on ? 240 : 1200, now);
+    bp.frequency.exponentialRampToValueAtTime(on ? 1280 : 180, now + 0.75);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.16, now + 0.08);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.25);
-    src.connect(bp); bp.connect(g); g.connect(this.master);
-    src.start(now); src.stop(now + 1.3);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.11, now + 0.14); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+    src.connect(bp); bp.connect(g); g.connect(this.sfxGain || this.master);
+    src.start(now); src.stop(now + 0.95);
   }
 
   stationLock(idx = 0) {

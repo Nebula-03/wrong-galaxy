@@ -3,7 +3,11 @@
 // 2. Muque's Big Expedition Ship Exterior (Act II Reveal): Massive 3D front view dwarfing RV-04
 // 3. Muque's Spacious 180° Bridge Interior (Act II Tour + Act III): 5 clickable glowing stations around a 180° arc
 
-import { makeRockMaps, makeHullMaps } from './textures.js';
+import {
+  makeRockMaps, makeHullMaps,
+  makeHexArmorMaps, makeHullGreebleMaps, makeQuiltedLeatherMaps,
+  makeBraidedCableMaps, makeBlueTrussTex, makeDeckGrateMaps, makeCockpitConsoleTex
+} from './textures.js?v=2';
 
 function makeGlowSprite(rgba, size = 4) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -111,23 +115,26 @@ function buildPlanetGround(width = 260, y = -1.6, z = -70) {
   return ground;
 }
 
-// ---------- SCENE 1: Muque's Outpost Interior (Act I) ----------
+// ---------- SCENE 1: Muque's Outpost Interior (Act I — Darker Stealth Steel + Sliding Airlock Exit) ----------
 export function buildOutpostScene() {
   const grp = new THREE.Group();
-  const wallMaps = makeHullMaps([42, 46, 54], 0.45);
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallMaps.map, bumpMap: wallMaps.bumpMap, roughness: 0.78, metalness: 0.35 });
-  const ribMat = new THREE.MeshStandardMaterial({ color: 0x1c222b, roughness: 0.62, metalness: 0.6 });
+  const wallMaps = makeHullMaps([24, 27, 32], 0.42);
+  const grateMaps = makeDeckGrateMaps(4, 3);
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallMaps.map, bumpMap: wallMaps.bumpMap, color: 0x626a74, roughness: 0.72, metalness: 0.46 });
+  const floorMat = new THREE.MeshStandardMaterial({ map: grateMaps.map, bumpMap: grateMaps.bumpMap, color: 0x525a64, roughness: 0.68, metalness: 0.42 });
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x0e1217, roughness: 0.56, metalness: 0.62 });
+  const cyanMat = new THREE.MeshBasicMaterial({ color: 0x3ecfb4 });
 
-  // Warm interior outpost lighting + dim cool starlight from M64
-  const amb = new THREE.AmbientLight(0x5b6a82, 0.52);
-  const deskLamp = new THREE.PointLight(0xffa95c, 2.2, 16);
+  // Moody warm interior outpost lighting + dim cool starlight from M64
+  const amb = new THREE.AmbientLight(0x3a485a, 0.36);
+  const deskLamp = new THREE.PointLight(0xffa95c, 1.9, 15);
   deskLamp.position.set(-2.3, 1.4, -2.0);
-  const ceilGlow = new THREE.PointLight(0x63a6cc, 0.65, 14);
+  const ceilGlow = new THREE.PointLight(0x4b8eb5, 0.45, 13);
   ceilGlow.position.set(0, 3.0, -1.2);
   grp.add(amb, deskLamp, ceilGlow);
 
-  // Floor, curved back-side walls & ceiling ribs
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 8), wallMat);
+  // Dark grated floor, armored walls & ceiling ribs
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 8), floorMat);
   floor.position.set(0, -0.1, -1.2);
   const ceil = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.25, 8.2), ribMat);
   ceil.position.set(0, 3.4, -1.2);
@@ -135,7 +142,6 @@ export function buildOutpostScene() {
   sideL.position.set(-4.6, 1.7, -1.2);
   const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.6, 8), wallMat);
   sideR.position.set(4.6, 1.7, -1.2);
-  // Low windowsill ledge under thick panoramic viewport glass
   const sill = new THREE.Mesh(new THREE.BoxGeometry(9.6, 1.05, 0.65), ribMat);
   sill.position.set(0, 0.45, -4.6);
   const header = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.58, 0.65), ribMat);
@@ -152,11 +158,25 @@ export function buildOutpostScene() {
   // Subtle side listening desk + faint glowing monitor bar on left
   const desk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 1.2), ribMat);
   desk.position.set(-2.9, 0.95, -3.5);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.58, 0.08), new THREE.MeshBasicMaterial({ color: 0x102832 }));
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.58, 0.08), new THREE.MeshBasicMaterial({ color: 0x0b1d26 }));
   mon.position.set(-3.0, 1.4, -3.9); mon.rotation.y = 0.28;
-  const monGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.44), new THREE.MeshBasicMaterial({ color: 0x3ecfb4, transparent: true, opacity: 0.42 }));
+  const monGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.44), new THREE.MeshBasicMaterial({ color: 0x3ecfb4, transparent: true, opacity: 0.38 }));
   monGlow.position.set(-2.96, 1.4, -3.84); monGlow.rotation.y = 0.28;
   grp.add(desk, mon, monGlow);
+
+  // Heavy sliding airlock exit door on the RIGHT bulkhead (Muque walks out here!)
+  const outDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.85, 1.85), ribMat);
+  outDoorFrame.position.set(4.42, 1.42, -2.15);
+  const outDoor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.65, 1.56), wallMat);
+  outDoor.position.set(4.36, 1.33, -2.15);
+  const outDoorBtn = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.20, 0.12), cyanMat);
+  outDoorBtn.position.set(4.24, 1.42, -1.08);
+  const outDoorGlow = new THREE.PointLight(0x3ecfb4, 0.55, 6);
+  outDoorGlow.position.set(3.9, 2.35, -2.15);
+  // Subtle dark hallway backdrop behind the sliding door
+  const outHall = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.8, 1.8), new THREE.MeshBasicMaterial({ color: 0x05070c }));
+  outHall.position.set(4.65, 1.4, -2.15);
+  grp.add(outHall, outDoorFrame, outDoor, outDoorBtn, outDoorGlow);
 
   // Outside planet landscape + wrecked RV-04 + amber flare + smoke!
   grp.add(buildPlanetGround(220, -1.1, -60));
@@ -164,13 +184,13 @@ export function buildOutpostScene() {
   wreck.position.set(-6.5, 0.2, -23);
   grp.add(wreck);
 
-  const flareLight = new THREE.PointLight(0xff8e38, 3.2, 42);
+  const flareLight = new THREE.PointLight(0xff8e38, 3.0, 42);
   flareLight.position.set(-4.2, 0.2, -19);
-  const flareSp = makeGlowSprite('rgba(255,148,58,0.92)', 4.5);
+  const flareSp = makeGlowSprite('rgba(255,148,58,0.88)', 4.5);
   flareSp.position.set(-4.2, -0.3, -19);
   grp.add(flareLight, flareSp);
 
-  const smokeTex = makeSmokeTex([120, 110, 126]);
+  const smokeTex = makeSmokeTex([100, 92, 108]);
   const smokes = [];
   for (let i = 0; i < 12; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTex, transparent: true, depthWrite: false, opacity: 0.22 }));
@@ -204,23 +224,61 @@ export function buildOutpostScene() {
   grp.add(vial);
 
   let drinkProg = 0, drinking = false, drunk = false;
+  let muqueState = 'stay'; // stay | leaving | gone
+  let doorOpenGoal = 0, doorSlide = 0, stepAccum = 0;
   return {
     grp, vial,
     showVial(show) { vial.visible = show && !drunk; },
     startDrink() { if (!drunk && !drinking) { drinking = true; drinkProg = 0; } },
+    startMuqueExit() {
+      muqueState = 'leaving';
+      muque.armL.rotation.set(0, 0, 0);
+      doorOpenGoal = 1;
+      stepAccum = 0;
+    },
+    setDoorOpen(open) { doorOpenGoal = open ? 1 : 0; },
     reset() {
       drinking = false; drunk = false; drinkProg = 0;
+      muqueState = 'stay'; doorOpenGoal = 0; doorSlide = 0; stepAccum = 0;
+      muque.grp.visible = true;
+      muque.grp.position.set(1.05, 0, -2.9);
+      muque.grp.rotation.y = -0.32;
+      muque.armL.rotation.set(-0.68, 0, 0.14);
+      outDoor.position.z = -2.15;
       vial.visible = false; vial.position.set(0.32, 1.38, -0.82); vial.rotation.set(0, 0, 0);
       liquid.scale.set(1, 1, 1); vialLight.intensity = 1.85;
     },
-    update(dt, t) {
+    update(dt, t, onStep) {
       flareLight.intensity = 2.6 + Math.sin(t * 14) * 0.7;
       smokes.forEach(sm => {
         sm.sp.position.y += sm.spd * dt;
         if (sm.sp.position.y > 10) sm.sp.position.y = 0.4;
       });
-      muque.torso.position.y = 1.52 + Math.sin(t * 1.6) * 0.015;
-      muque.head.rotation.y = Math.sin(t * 0.7) * 0.08;
+      // Smooth sliding outpost exit door
+      doorSlide += (doorOpenGoal - doorSlide) * Math.min(1, dt * 2.6);
+      outDoor.position.z = -2.15 - doorSlide * 1.48;
+
+      if (muqueState === 'leaving') {
+        const dx = 4.25 - muque.grp.position.x, dz = -2.15 - muque.grp.position.z;
+        const dist = Math.hypot(dx, dz);
+        muque.grp.rotation.y += (Math.atan2(dx, dz) - muque.grp.rotation.y) * Math.min(1, dt * 4.5);
+        if (dist > 0.18) {
+          const sp = Math.min(dist, dt * 1.55);
+          muque.grp.position.x += (dx / dist) * sp;
+          muque.grp.position.z += (dz / dist) * sp;
+          muque.grp.position.y = Math.abs(Math.sin(t * 7.2)) * 0.07;
+          stepAccum += dt;
+          if (stepAccum > 0.48) { stepAccum = 0; if (onStep) onStep('metal'); }
+        } else {
+          muque.grp.visible = false;
+          muqueState = 'gone';
+          doorOpenGoal = 0;
+        }
+      } else if (muqueState === 'stay') {
+        muque.torso.position.y = 1.52 + Math.sin(t * 1.6) * 0.015;
+        muque.head.rotation.y = Math.sin(t * 0.7) * 0.08;
+      }
+
       if (vial.visible && !drinking) {
         vial.position.y = 1.38 + Math.sin(t * 2.4) * 0.025;
         vial.rotation.y = t * 0.8;
@@ -238,19 +296,302 @@ export function buildOutpostScene() {
   };
 }
 
-// ---------- SCENE 2: Muque's BIG Expedition Ship Exterior (Act II 3D Front Reveal) ----------
+// Helper: Rounded rectangle shape for sleek engine nacelle housings & vents
+function roundedRectShape(w, h, r) {
+  const s = new THREE.Shape();
+  const hw = w * 0.5, hh = h * 0.5;
+  s.moveTo(-hw + r, -hh);
+  s.lineTo(hw - r, -hh); s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  s.lineTo(hw, hh - r); s.quadraticCurveTo(hw, hh, hw - r, hh);
+  s.lineTo(-hw + r, hh); s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  s.lineTo(-hw, -hh + r); s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  return s;
+}
+
+// Helper: Signature diamond-quilted espresso leather armored pilot chair (ref frame_18!)
+function buildArmoredPilotChair(leatherMaps, armorMat, trimMat) {
+  const g = new THREE.Group();
+  const leatherMat = new THREE.MeshStandardMaterial({
+    map: leatherMaps.map, bumpMap: leatherMaps.bumpMap, bumpScale: 0.035,
+    color: 0xb89682, roughness: 0.72, metalness: 0.05
+  });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.68), armorMat);
+  base.position.set(0, 0.24, 0);
+  const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.62), leatherMat);
+  cushion.position.set(0, 0.48, 0.04);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.86, 0.18), leatherMat);
+  back.position.set(0, 0.94, -0.22); back.rotation.x = -0.14;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.18), leatherMat);
+  head.position.set(0, 1.48, -0.30); head.rotation.x = -0.08;
+  const frameBack = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.88, 0.08), trimMat);
+  frameBack.position.set(0, 0.94, -0.33); frameBack.rotation.x = -0.14;
+  g.add(base, cushion, back, head, frameBack);
+
+  // Angled black armored shoulder wing-guards & padded side armrests
+  [-1, 1].forEach(s => {
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.30), armorMat);
+    guard.position.set(s * 0.36, 1.18, -0.14);
+    guard.rotation.set(-0.14, -s * 0.26, -s * 0.10);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.46), leatherMat);
+    arm.position.set(s * 0.35, 0.68, 0.06);
+    const armSupport = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.34, 0.42), armorMat);
+    armSupport.position.set(s * 0.35, 0.48, 0.02);
+    g.add(guard, arm, armSupport);
+  });
+  return g;
+}
+
+// Helper: Signature MQ-01 Hex-Armored Interceptor Exterior (matches Demonic Arts ref frames 01/03/05/07/12!)
+function buildMQ01Exterior() {
+  const ship = new THREE.Group();
+  // Consistent world-space UV scales so hexagons stay uniform across nose, wings, and pods!
+  const hexHullMaps = makeHexArmorMaps(0.18, 0.18);   // ExtrudeGeometry uses world units
+  const hexBoxMaps  = makeHexArmorMaps(1.8, 1.2);     // BoxGeometry uses 0..1 UVs
+  const greebMaps   = makeHullGreebleMaps(1.4, 0.8);
+  const leatherMaps = makeQuiltedLeatherMaps(1.0, 1.0);
+
+  // Darker stealth obsidian/graphite armor materials!
+  const hexMat = new THREE.MeshStandardMaterial({
+    map: hexHullMaps.map, bumpMap: hexHullMaps.bumpMap, bumpScale: 0.14,
+    roughnessMap: hexHullMaps.roughnessMap, color: 0x454c56, roughness: 0.56, metalness: 0.50
+  });
+  const wingHexMat = new THREE.MeshStandardMaterial({
+    map: hexBoxMaps.map, bumpMap: hexBoxMaps.bumpMap, bumpScale: 0.12,
+    roughnessMap: hexBoxMaps.roughnessMap, color: 0x424952, roughness: 0.56, metalness: 0.48
+  });
+  const greebMat = new THREE.MeshStandardMaterial({
+    map: greebMaps.map, bumpMap: greebMaps.bumpMap, bumpScale: 0.15,
+    color: 0x3b424c, roughness: 0.60, metalness: 0.46
+  });
+  const darkMetal = new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness: 0.54, metalness: 0.54 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0x444e5a, roughness: 0.34, metalness: 0.72 });
+  const cyanMat = new THREE.MeshBasicMaterial({ color: 0x3ee6cc });
+  const warmVentMat = new THREE.MeshBasicMaterial({ color: 0xffe4b0 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7cb8d8, transparent: true, opacity: 0.20,
+    roughness: 0.10, metalness: 0.18, depthWrite: false, side: THREE.DoubleSide
+  });
+
+  // 1. Sleek tapered fuselage body — rotation.y = -Math.PI/2 so +X nose points FORWARD (+Z)!
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-10.0, 2.2);   // rear lower
+  hullShape.lineTo(-4.0, 1.4);    // ventral belly flat
+  hullShape.lineTo(5.8, 1.5);     // under nose bay
+  hullShape.lineTo(13.6, 2.65);   // sharp wedge prow tip (+Z!)
+  hullShape.lineTo(13.4, 3.65);   // upper prow bevel
+  hullShape.lineTo(8.2, 5.15);    // canopy brow seat (open above for proud glass cockpit!)
+  hullShape.lineTo(3.2, 6.75);    // behind canopy ridge
+  hullShape.lineTo(-3.8, 6.85);   // dorsal spine peak
+  hullShape.lineTo(-9.8, 5.9);    // rear dorsal taper
+  hullShape.closePath();
+
+  const mainHull = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(hullShape, { depth: 6.0, bevelEnabled: true, bevelThickness: 0.72, bevelSize: 0.45, bevelSegments: 2 }),
+    hexMat
+  );
+  mainHull.rotation.y = -Math.PI / 2;
+  mainHull.position.set(3.0, 0.35, 0);
+  ship.add(mainHull);
+
+  // Sloped armored cheek flanks with intricate circuit greeble plating
+  [-1, 1].forEach(side => {
+    const flank = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.6, 11.8), greebMat);
+    flank.position.set(side * 3.72, 3.6, -2.2);
+    flank.rotation.z = side * 0.22;
+    ship.add(flank);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 4.4), cyanMat);
+    seam.position.set(side * 4.18, 4.7, 0.4);
+    ship.add(seam);
+  });
+
+  // Signature under-nose chin floodlight / sensor pod (ref frame_01!)
+  const chinPod = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.56, 1.5), darkMetal);
+  chinPod.position.set(0, 2.1, 11.6);
+  const chinLens = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.32, 0.26), warmVentMat);
+  chinLens.position.set(0, 2.1, 12.35);
+  const chinGlow = makeGlowSprite('rgba(165,220,255,0.62)', 2.4);
+  chinGlow.position.set(0, 2.08, 12.8);
+  ship.add(chinPod, chinLens, chinGlow);
+
+  // 2. Signature 6-Pane Faceted Armored Canopy Cage sitting PROUD atop the tapered nose!
+  const canopy = new THREE.Group();
+  canopy.position.set(0, 6.25, 6.85);
+  // Tinted glass shell revealing dual pilot chairs & glowing console right inside!
+  const frontGlassL = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 4.4), glassMat);
+  frontGlassL.position.set(-1.10, 0.02, 1.55); frontGlassL.rotation.set(-0.98, -0.14, 0);
+  const frontGlassR = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 4.4), glassMat);
+  frontGlassR.position.set(1.10, 0.02, 1.55); frontGlassR.rotation.set(-0.98, 0.14, 0);
+  const sideGlassL = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.05), glassMat);
+  sideGlassL.position.set(-2.68, 0.05, -0.15); sideGlassL.rotation.set(0, -Math.PI / 2 + 0.36, 0.24);
+  const sideGlassR = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 2.05), glassMat);
+  sideGlassR.position.set(2.68, 0.05, -0.15); sideGlassR.rotation.set(0, Math.PI / 2 - 0.36, -0.24);
+  canopy.add(frontGlassL, frontGlassR, sideGlassL, sideGlassR);
+
+  // Thick beveled dark canopy struts matching exact frame_01 / frame_07 pattern
+  const spineStrut = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.34, 5.1), darkMetal);
+  spineStrut.position.set(0, 0.06, 1.58); spineStrut.rotation.x = 0.59;
+  const crossBar = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 0.28), darkMetal);
+  crossBar.position.set(0, 0.22, 1.48);
+  const upperRim = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 0.36), darkMetal);
+  upperRim.position.set(0, 1.38, -0.28);
+  canopy.add(spineStrut, crossBar, upperRim);
+  [-1, 1].forEach(s => {
+    const sideStrut = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.32, 5.4), darkMetal);
+    sideStrut.position.set(s * 2.18, 0.02, 1.28);
+    sideStrut.rotation.set(0.58, s * 0.24, 0);
+    const cheekRib = new THREE.Mesh(new THREE.BoxGeometry(0.30, 2.5, 0.34), darkMetal);
+    cheekRib.position.set(s * 2.75, -0.02, 0.25);
+    cheekRib.rotation.set(0.46, 0, s * 0.28);
+    canopy.add(sideStrut, cheekRib);
+  });
+
+  // Visible cockpit interior seats & glowing cyan instrument bar inside the glass!
+  [-1.02, 1.02].forEach(sx => {
+    const miniChair = buildArmoredPilotChair(leatherMaps, darkMetal, chromeMat);
+    miniChair.scale.setScalar(0.95);
+    miniChair.position.set(sx, -1.25, -0.75);
+    canopy.add(miniChair);
+  });
+  const miniDash = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.16, 0.42), cyanMat);
+  miniDash.position.set(0, -0.62, 1.25);
+  const miniLight = new THREE.PointLight(0x52d8f0, 1.4, 8);
+  miniLight.position.set(0, -0.1, 0.4);
+  canopy.add(miniDash, miniLight);
+  ship.add(canopy);
+
+  // 3. Dorsal Glowing Capacitor Core Bay (ref frame_07 / frame_12!)
+  const dorsalBay = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.44, 6.2), greebMat);
+  dorsalBay.position.set(0, 7.22, -0.5);
+  ship.add(dorsalBay);
+  [[-1.35, 0.8], [1.35, 0.8], [-1.35, -1.7], [1.35, -1.7]].forEach(([dx, dz]) => {
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.62, 0.36, 16), chromeMat);
+    dome.position.set(dx, 7.52, dz);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.42, 12), cyanMat);
+    core.position.set(dx, 7.53, dz);
+    ship.add(dome, core);
+  });
+  [-0.55, 0, 0.55].forEach(rx => {
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.20, 3.6), cyanMat);
+    rod.position.set(rx, 7.53, -0.45);
+    ship.add(rod);
+  });
+  const dorsalGlow = makeGlowSprite('rgba(80,235,220,0.42)', 5.6);
+  dorsalGlow.position.set(0, 7.85, -0.6);
+  ship.add(dorsalGlow);
+  // Dual angled rear dorsal stabilizer fins
+  [-1.95, 1.95].forEach(fx => {
+    const finShape = new THREE.Shape();
+    finShape.moveTo(0, 0); finShape.lineTo(4.4, 0); finShape.lineTo(0.8, 1.95); finShape.lineTo(-0.4, 0.8); finShape.closePath();
+    const fin = new THREE.Mesh(new THREE.ExtrudeGeometry(finShape, { depth: 0.28, bevelEnabled: false }), darkMetal);
+    fin.rotation.y = Math.PI / 2;
+    fin.position.set(fx - 0.14, 7.0, -5.2);
+    ship.add(fin);
+  });
+
+  // 4. Signature Double-Arch Swept Gull-Wings + Twin Engine Nacelles + 5-Bar Cyan Intakes + Twin Cannons!
+  [-1, 1].forEach(side => {
+    const uWing = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.82, 7.2), wingHexMat);
+    uWing.position.set(side * 6.8, 7.1, -2.8);
+    uWing.rotation.z = side * 0.12;
+    uWing.rotation.y = -side * 0.18;
+    ship.add(uWing);
+
+    const lWing = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.56, 4.6), wingHexMat);
+    lWing.position.set(side * 6.6, 2.35, -3.2);
+    lWing.rotation.z = side * 0.34;
+    lWing.rotation.y = -side * 0.10;
+    ship.add(lWing);
+
+    const podGroup = new THREE.Group();
+    podGroup.position.set(side * 11.4, 6.4, -3.6);
+    const podShape = roundedRectShape(6.2, 3.6, 1.15);
+    const podBody = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(podShape, { depth: 10.6, bevelEnabled: true, bevelThickness: 0.48, bevelSize: 0.36, bevelSegments: 2 }),
+      hexMat
+    );
+    podBody.position.z = -5.3;
+    podGroup.add(podBody);
+
+    const podPlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.1, 7.4), greebMat);
+    podPlate.position.set(side * 3.35, 0, -0.2);
+    podGroup.add(podPlate);
+
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(0, 0); bladeShape.lineTo(6.2, 0); bladeShape.lineTo(1.2, 1.75); bladeShape.lineTo(-0.3, 0.7); bladeShape.closePath();
+    const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(bladeShape, { depth: 0.24, bevelEnabled: false }), darkMetal);
+    blade.rotation.y = Math.PI / 2;
+    blade.position.set(side * 0.2 - 0.12, 2.05, -2.6);
+    podGroup.add(blade);
+
+    for (let v = 0; v < 6; v++) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.48), warmVentMat);
+      strip.position.set(-side * 1.1, 2.15, 2.4 - v * 1.05);
+      podGroup.add(strip);
+    }
+
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(5.1, 2.65, 0.55), darkMetal);
+    mouth.position.set(0, 0, 5.45);
+    podGroup.add(mouth);
+    for (let b = 0; b < 5; b++) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.22, 0.24), cyanMat);
+      bar.position.set(0, -0.84 + b * 0.42, 5.68);
+      podGroup.add(bar);
+    }
+    const intakeGlow = makeGlowSprite('rgba(64,230,210,0.68)', 5.2);
+    intakeGlow.position.set(0, 0, 6.2);
+    podGroup.add(intakeGlow);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.95, 1.8, 16), chromeMat);
+    collar.rotation.x = Math.PI / 2; collar.position.set(0, 0, -6.2);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.75, 2.6, 12), darkMetal);
+    nozzle.rotation.x = Math.PI / 2; nozzle.position.set(0, 0, -8.1);
+    const exhGlow = makeGlowSprite('rgba(76,216,245,0.78)', 6.2);
+    exhGlow.position.set(0, 0, -9.8);
+    podGroup.add(collar, nozzle, exhGlow);
+
+    [-0.92, 0.92].forEach(cx => {
+      const gunMount = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 2.6), darkMetal);
+      gunMount.position.set(cx, -2.55, 2.1);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.6, 10), chromeMat);
+      barrel.rotation.x = Math.PI / 2; barrel.position.set(cx, -2.58, 4.1);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.85, 10), cyanMat);
+      tip.rotation.x = Math.PI / 2; tip.position.set(cx, -2.58, 6.1);
+      const tipGlow = makeGlowSprite('rgba(68,235,215,0.62)', 1.65);
+      tipGlow.position.set(cx, -2.58, 6.45);
+      podGroup.add(gunMount, barrel, tip, tipGlow);
+    });
+
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.2, 0.85), darkMetal);
+    strut.position.set(side * 4.2, 1.1, 2.8); strut.rotation.z = side * 0.14;
+    ship.add(podGroup, strut);
+  });
+
+  // Glowing open forward boarding ramp inviting Kael into MQ-01!
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 7.2), darkMetal);
+  ramp.position.set(0, 1.05, 12.6); ramp.rotation.x = 0.28;
+  const rampLight = new THREE.PointLight(0x52c8e8, 1.8, 18);
+  rampLight.position.set(0, 2.2, 16.0);
+  const rampGlow = makeGlowSprite('rgba(84,210,235,0.52)', 3.8);
+  rampGlow.position.set(0, 1.75, 11.4);
+  ship.add(ramp, rampLight, rampGlow);
+
+  return ship;
+}
+
+// ---------- SCENE 2: Muque's Upgraded MQ-01 Hex-Armored Interceptor Exterior (Act II Reveal) ----------
 export function buildBigShipExteriorScene() {
   const grp = new THREE.Group();
-  const amb = new THREE.AmbientLight(0x637996, 0.65);
-  const key = new THREE.DirectionalLight(0xffe7c2, 1.55); key.position.set(28, 34, 24);
-  const rim = new THREE.DirectionalLight(0x52a8df, 0.85); rim.position.set(-24, 14, -20);
-  grp.add(amb, key, rim);
+  const amb = new THREE.AmbientLight(0x6c829e, 0.62);
+  const key = new THREE.DirectionalLight(0xfff0d4, 2.1); key.position.set(24, 34, 28);
+  const rimL = new THREE.DirectionalLight(0x7cd8ff, 1.15); rimL.position.set(-28, 16, -12);
+  const rimR = new THREE.DirectionalLight(0xffb470, 0.72); rimR.position.set(24, 12, -24);
+  grp.add(amb, key, rimL, rimR);
 
   grp.add(buildPlanetGround(280, -0.2, -20));
 
-  // Tiny wrecked RV-04 off to the side so Muque's vessel looks HUGE!
+  // Tiny wrecked RV-04 off to the side so Muque's interceptor looks HUGE & sharp!
   const wreck = buildWreckedRV04();
-  wreck.position.set(-22, 0.9, -4);
+  wreck.position.set(-23, 0.9, -4);
   wreck.rotation.y = 1.1;
   grp.add(wreck);
 
@@ -263,67 +604,19 @@ export function buildBigShipExteriorScene() {
     const s = 1.2 + Math.random() * 2.8;
     b.scale.set(s * 1.2, s * 0.65, s);
     b.position.set((Math.random() - 0.5) * 90, 0.3, -18 - Math.random() * 55);
-    if (Math.abs(b.position.x) < 16 && b.position.z > -24) b.position.x += 20;
+    if (Math.abs(b.position.x) < 18 && b.position.z > -26) b.position.x += 22;
     grp.add(b);
   }
 
-  // MUQUE'S BIG SHIP ("MQ-01"): sleek heavy expedition corvette!
-  const ship = new THREE.Group();
-  const hMaps = makeHullMaps([112, 122, 134], 0.42);
-  const hullMat = new THREE.MeshStandardMaterial({ map: hMaps.map, bumpMap: hMaps.bumpMap, roughness: 0.48, metalness: 0.62 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.52, metalness: 0.7 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0xc98a4a, roughness: 0.42, metalness: 0.45 });
-  const glassMat = new THREE.MeshBasicMaterial({ color: 0x62f5c8, transparent: true, opacity: 0.72 });
-
-  // Main upper & lower sculpted fuselage
-  const core = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.2, 20.0), hullMat);
-  core.position.set(0, 5.2, 0);
-  const nose = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 5.2, 8.5, 6), hullMat);
-  nose.rotation.x = Math.PI / 2; nose.rotation.z = Math.PI / 6;
-  nose.scale.set(1.18, 1.0, 0.58); nose.position.set(0, 5.1, 13.4);
-  const prowBand = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.55, 19.6), accentMat);
-  prowBand.position.set(0, 3.6, 0.2);
-
-  // Glowing panoramic front bridge strip!
-  const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.15, 0.45), glassMat);
-  bridgeGlass.position.set(0, 6.25, 11.4);
-  const bridgeSideL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.0, 4.8), glassMat);
-  bridgeSideL.position.set(-4.0, 6.25, 8.6); bridgeSideL.rotation.y = 0.22;
-  const bridgeSideR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.0, 4.8), glassMat);
-  bridgeSideR.position.set(4.0, 6.25, 8.6); bridgeSideR.rotation.y = -0.22;
-
-  // Wide swept wings & massive twin engine nacelles
-  [-1, 1].forEach(side => {
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.9, 10.5), trimMat);
-    wing.position.set(side * 8.6, 4.6, -2.5); wing.rotation.z = -side * 0.08;
-    const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.5, 12.5, 14), hullMat);
-    nacelle.rotation.x = Math.PI / 2;
-    nacelle.position.set(side * 12.2, 4.4, -4.8);
-    const glow = makeGlowSprite('rgba(98,216,255,0.88)', 5.8);
-    glow.position.set(side * 12.2, 4.4, -11.4);
-    const strutF = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.8, 1.1), trimMat);
-    strutF.position.set(side * 4.4, 1.8, 5.8); strutF.rotation.z = side * 0.16;
-    const strutR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 1.2), trimMat);
-    strutR.position.set(side * 5.2, 1.8, -6.5); strutR.rotation.z = side * 0.14;
-    const nav = makeGlowSprite(side < 0 ? 'rgba(255,88,88,0.92)' : 'rgba(98,255,190,0.92)', 2.4);
-    nav.position.set(side * 13.8, 5.4, 1.2);
-    ship.add(wing, nacelle, glow, strutF, strutR, nav);
-  });
-
-  // Lit open front boarding ramp inviting Kael inside!
-  const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.3, 8.8), trimMat);
-  ramp.position.set(0, 1.45, 13.8); ramp.rotation.x = 0.32;
-  const rampLight = new THREE.PointLight(0xffb469, 3.2, 24);
-  rampLight.position.set(0, 2.8, 16.5);
-  const rampGlow = makeGlowSprite('rgba(255,180,104,0.85)', 5.5);
-  rampGlow.position.set(0, 2.5, 11.4);
-  ship.add(core, nose, prowBand, bridgeGlass, bridgeSideL, bridgeSideR, ramp, rampLight, rampGlow);
+  // MUQUE'S UPGRADED MQ-01 INTERCEPTOR!
+  const ship = buildMQ01Exterior();
+  grp.add(ship);
 
   // Muque standing right at the foot of the ramp waving Kael forward!
   const muque = buildMuqueFigure();
-  muque.grp.position.set(2.4, 0, 17.5);
-  muque.grp.rotation.y = -0.25;
-  grp.add(ship, muque.grp);
+  muque.grp.position.set(2.8, 0, 17.5);
+  muque.grp.rotation.y = -0.28;
+  grp.add(muque.grp);
 
   return {
     grp,
@@ -333,49 +626,165 @@ export function buildBigShipExteriorScene() {
   };
 }
 
-// ---------- SCENE 3: Spacious 180° Bridge Interior (Act II Tour + Act III) ----------
+// ---------- SCENE 3: High-Definition 180° MQ-01 Cockpit & Interior (ref frames 09/11/13/16/18!) ----------
 export function buildBigBridgeScene() {
   const grp = new THREE.Group();
-  const hullMaps = makeHullMaps([34, 42, 52], 0.44);
-  const deckMat = new THREE.MeshStandardMaterial({ map: hullMaps.map, bumpMap: hullMaps.bumpMap, roughness: 0.72, metalness: 0.46 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1a222c, roughness: 0.56, metalness: 0.65 });
+  const hexMaps = makeHexArmorMaps(2.5, 1.5);
+  const greebMaps = makeHullGreebleMaps(2.2, 1.4);
+  const grateMaps = makeDeckGrateMaps(5, 5);
+  const leatherMaps = makeQuiltedLeatherMaps(1.0, 1.0);
+  const cableMaps = makeBraidedCableMaps(14, 1);
+  const trussTex = makeBlueTrussTex(10);
+  const consoleTexL = makeCockpitConsoleTex(0);
+  const consoleTexR = makeCockpitConsoleTex(1);
 
-  // Bridge lighting — boots brighter once [1:REACTOR] is flipped!
-  const amb = new THREE.AmbientLight(0x4d627d, 0.38);
-  const mainLight = new THREE.PointLight(0x7ac8e8, 0.55, 22);
-  mainLight.position.set(0, 3.6, -1.5);
-  const sideAmberL = new THREE.PointLight(0xffa95c, 0.45, 12);
-  sideAmberL.position.set(-4.6, 2.2, -1.0);
-  const sideTealR = new THREE.PointLight(0x62f5c8, 0.45, 12);
-  sideTealR.position.set(4.6, 2.2, -1.0);
+  // Darker stealth obsidian/graphite cockpit materials!
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0x10141a, roughness: 0.58, metalness: 0.46 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.54, metalness: 0.52 });
+  const deckMat = new THREE.MeshStandardMaterial({ map: grateMaps.map, bumpMap: grateMaps.bumpMap, bumpScale: 0.14, color: 0x505862, roughness: 0.64, metalness: 0.40 });
+  const hexOuterMat = new THREE.MeshStandardMaterial({ map: hexMaps.map, bumpMap: hexMaps.bumpMap, bumpScale: 0.14, roughnessMap: hexMaps.roughnessMap, color: 0x434a54, roughness: 0.58, metalness: 0.48 });
+  const roofMat = new THREE.MeshStandardMaterial({ map: greebMaps.map, bumpMap: greebMaps.bumpMap, bumpScale: 0.16, color: 0x3c434d, roughness: 0.64, metalness: 0.42 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0x444e5a, roughness: 0.34, metalness: 0.70 });
+  const cyanStripMat = new THREE.MeshBasicMaterial({ color: 0x34bda8 });
+  const blueGlowMat = new THREE.MeshBasicMaterial({ map: trussTex });
+  const cableMat = new THREE.MeshStandardMaterial({ map: cableMaps.map, bumpMap: cableMaps.bumpMap, bumpScale: 0.12, color: 0x626b78, roughness: 0.62, metalness: 0.42 });
+
+  // Moody stealth interceptor cockpit lighting (boots brighter once [1:REACTOR] is flipped!)
+  const amb = new THREE.AmbientLight(0x324256, 0.32);
+  const mainLight = new THREE.PointLight(0x6ec0e6, 0.58, 22);
+  mainLight.position.set(0, 3.3, -1.2);
+  const sideAmberL = new THREE.PointLight(0xffa452, 0.38, 12);
+  sideAmberL.position.set(-4.4, 2.0, -1.0);
+  const sideTealR = new THREE.PointLight(0x4ad8be, 0.42, 12);
+  sideTealR.position.set(4.4, 2.0, -1.0);
   grp.add(amb, mainLight, sideAmberL, sideTealR);
 
-  // Curved panoramic bridge floor & ceiling canopy arches (wide 180° view!)
-  const floor = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.2, 28), deckMat);
-  floor.position.set(0, -0.1, -0.8);
-  const ceilArc = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 7.6, 0.24, 24, 1, false, Math.PI * 0.5, Math.PI), trimMat);
-  ceilArc.position.set(0, 3.8, -0.8);
-  grp.add(floor, ceilArc);
+  // Grated dark deck floor + signature glowing mint-cyan edge walkway strips (frame_18!)
+  const floor = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.2, 32), deckMat);
+  floor.position.set(0, -0.1, -0.6);
+  grp.add(floor);
+  const floorStrips = [];
+  [-1.95, 1.95].forEach(fx => {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 5.8), cyanStripMat);
+    strip.position.set(fx, 0.02, -0.9);
+    grp.add(strip);
+    floorStrips.push(strip);
+  });
 
-  // Curved lower front console lip sweeping full 180° arc around the player!
+  // Angled armored overhead canopy ceiling with recessed greebled roof panels (frame_11 / frame_18!)
+  const ceilArc = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 7.4, 0.28, 24, 1, false, Math.PI * 0.5, Math.PI), roofMat);
+  ceilArc.position.set(0, 3.85, -0.6);
+  grp.add(ceilArc);
+  const overheadCyan = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 0.14), cyanStripMat);
+  overheadCyan.position.set(0, 3.65, 2.4);
+  grp.add(overheadCyan);
+
+  // Sharp angled beveled canopy struts matching exterior frame_01 / frame_07 / frame_18!
   const deskRadius = 4.6;
-  const strutAngles = [-1.32, -0.82, -0.34, 0.34, 0.82, 1.32];
+  const strutAngles = [-1.28, -0.78, -0.34, 0.34, 0.78, 1.28];
   strutAngles.forEach(a => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.0, 0.22), trimMat);
-    m.position.set(Math.sin(a) * 6.2, 1.85, -Math.cos(a) * 6.2);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.20, 4.3, 0.28), trimMat);
+    m.position.set(Math.sin(a) * 6.0, 1.85, -Math.cos(a) * 6.0);
     m.rotation.y = -a;
+    m.rotation.x = 0.14;
     grp.add(m);
   });
-  const lowerWall = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.3, 1.25, 28, 1, true, Math.PI * 0.48, Math.PI * 1.04), trimMat);
-  lowerWall.material.side = THREE.DoubleSide;
-  lowerWall.position.set(0, 0.58, -0.4);
-  grp.add(lowerWall);
+  // Top & lower armored brow frames
+  const brow = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.3, 0.36, 28, 1, true, Math.PI * 0.54, Math.PI * 0.92), armorMat);
+  brow.material.side = THREE.DoubleSide;
+  brow.position.set(0, 3.55, -0.35);
+  grp.add(brow);
+  // Subtle outer hex-armor nose cowling peeking past lower windshield sill (ref frame_18!)
+  const noseHood = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.55, 2.4), hexOuterMat);
+  noseHood.position.set(0, 0.72, -6.5); noseHood.rotation.x = 0.16;
+  grp.add(noseHood);
 
-  // Dual pilot seats flanking camera position
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.8 });
-  const muqueSeat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.25, 0.72), seatMat);
-  muqueSeat.position.set(1.55, 0.75, -1.65); muqueSeat.rotation.y = -0.18;
+  // SIGNATURE BLUE BACKLIT LATTICE TRUSS + 3 BRAIDED ARMORED POWER CABLES shining cleanly across lower windshield sill!
+  const lowerWall = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 6.2, 1.05, 32, 1, true, Math.PI * 0.48, Math.PI * 1.04), armorMat);
+  lowerWall.material.side = THREE.DoubleSide;
+  lowerWall.position.set(0, 0.50, -0.35);
+  grp.add(lowerWall);
+  const trussBand = new THREE.Mesh(new THREE.CylinderGeometry(5.65, 5.65, 0.46, 32, 1, true, Math.PI * 0.52, Math.PI * 0.96), blueGlowMat);
+  trussBand.material.side = THREE.DoubleSide;
+  trussBand.position.set(0, 1.48, -0.35);
+  grp.add(trussBand);
+  [1.34, 1.46, 1.58].forEach(cy => {
+    const cable = new THREE.Mesh(new THREE.TorusGeometry(5.52, 0.055, 8, 48, Math.PI * 0.92), cableMat);
+    cable.rotation.x = Math.PI / 2;
+    cable.rotation.z = -Math.PI * 0.96;
+    cable.position.set(0, cy, -0.35);
+    grp.add(cable);
+  });
+
+  // High-definition white-rimmed blue holographic side consoles flanking left & right (frame_09 / 11 / 13!)
+  [-1, 1].forEach(side => {
+    const sc = new THREE.Group();
+    const ang = side * 1.38;
+    sc.position.set(Math.sin(ang) * 4.55, 0.95, -Math.cos(ang) * 4.55);
+    sc.rotation.y = -ang;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.92, 0.95), armorMat);
+    base.position.y = -0.35;
+    const panel = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.42, 0.88),
+      new THREE.MeshBasicMaterial({ map: side < 0 ? consoleTexL : consoleTexR })
+    );
+    panel.position.set(0, 0.24, 0.30); panel.rotation.x = -0.62;
+    // Matte recessed louver vent hanging cleanly above the side console (frame_09 / 13!)
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.52, 0.22), trimMat);
+    vent.position.set(0, 1.22, -0.18);
+    sc.add(base, panel, vent);
+    grp.add(sc);
+  });
+
+  // Rear cabin bulkhead (visible when looking around 180° — frame_16 & frame_18!)
+  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.2, 0.35), roofMat);
+  rearWall.position.set(0, 1.9, 3.85);
+  // Heavy dark sliding armored airlock door + dark hallway recess + beveled frame + glowing cyan button
+  const doorHall = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.9), new THREE.MeshBasicMaterial({ color: 0x05080f }));
+  doorHall.position.set(0, 1.46, 3.66); doorHall.rotation.y = Math.PI;
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.18, 3.12, 0.32), trimMat);
+  doorFrame.position.set(0, 1.56, 3.68);
+  const doorPanel = new THREE.Group();
+  doorPanel.position.set(0, 0, 0);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.86, 2.90, 0.36), roofMat);
+  door.position.set(0, 1.46, 3.62);
+  const doorWinFrame = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.84, 0.10), trimMat);
+  doorWinFrame.position.set(0, 2.18, 3.43);
+  const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.66), new THREE.MeshBasicMaterial({ color: 0x050b12 }));
+  doorWin.position.set(0, 2.18, 3.37); doorWin.rotation.y = Math.PI;
+  const doorBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 14), cyanStripMat);
+  doorBtn.rotation.x = Math.PI / 2; doorBtn.position.set(0.66, 1.38, 3.40);
+  doorPanel.add(door, doorWinFrame, doorWin, doorBtn);
+
+  // Vertical open gear / rifle locker with recessed shelf & twin dark rifle silhouettes (frame_16!)
+  const lockerBack = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.75, 0.56), trimMat);
+  lockerBack.position.set(2.42, 1.38, 3.46);
+  const lockerRecess = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.95), new THREE.MeshBasicMaterial({ color: 0x080b10 }));
+  lockerRecess.position.set(2.42, 1.58, 3.17); lockerRecess.rotation.y = Math.PI;
+  const rifleGrp = new THREE.Group();
+  [-0.22, 0.22].forEach(rx => {
+    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.65, 0.09), armorMat);
+    rifle.position.set(2.42 + rx, 1.52, 3.12);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.52, 8), chromeMat);
+    barrel.position.set(2.42 + rx, 2.38, 3.12);
+    rifleGrp.add(rifle, barrel);
+  });
+  grp.add(rifleGrp);
+  const lockerGlow = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.08, 0.08), cyanStripMat);
+  lockerGlow.position.set(2.42, 2.84, 3.12);
+  const lockerLight = new THREE.PointLight(0x42dec8, 0.15, 4.5);
+  lockerLight.position.set(2.42, 2.55, 2.85);
+  grp.add(rearWall, doorHall, doorFrame, doorPanel, lockerBack, lockerRecess, lockerGlow, lockerLight);
+
+  // Signature diamond-quilted espresso leather armored co-pilot chair right next to Kael!
+  const muqueSeat = buildArmoredPilotChair(leatherMaps, armorMat, trimMat);
+  muqueSeat.position.set(1.62, 0, -1.65); muqueSeat.rotation.y = -0.22;
   grp.add(muqueSeat);
+
+  let airlockOpen = false, airlockSlide = 0, lockerOpen = false, muqueStepAccum = 0;
+  let seatSwivel = false, stealthMode = false, airflowOn = true, reactorPowered = false;
+  let shieldTestT = 0, yokeTestT = 0, arrayBoostT = 0, conduitPulseT = 0, rackPull = 0;
+  let reactorTubeMat = null;
 
   // Muque standing/leaning right beside Kael — clear of [4] STAR MAP from Center Helm view!
   const muque = buildMuqueFigure();
@@ -437,6 +846,27 @@ export function buildBigBridgeScene() {
   const stations = {};
   const clickables = [];
 
+  // Register ALL interactive ship elements (door, locker, chair, side consoles, vents, conduits, yoke!)
+  const makeHit = (w, h, d, x, y, z, ry, id, tip) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    m.position.set(x, y, z); m.rotation.y = ry;
+    m.userData = { stationId: id, tip };
+    grp.add(m); clickables.push(m);
+  };
+  makeHit(2.0, 3.0, 0.6, 0, 1.5, 3.5, 0, 'airlock', 'AIRLOCK DOOR · Click to Open / Seal');
+  makeHit(1.5, 2.8, 0.8, 2.42, 1.45, 3.25, 0, 'locker', 'GEAR LOCKER · Click to Unlock / Rack');
+  makeHit(0.95, 1.65, 0.9, 1.62, 0.85, -1.65, 0, 'chair', 'CO-PILOT CHAIR · Click to Swivel');
+  // Left & Right white-rimmed side consoles (stealth lighting toggle & RCS purge!)
+  makeHit(2.6, 1.0, 1.1, Math.sin(-1.38) * 4.55, 1.0, -Math.cos(-1.38) * 4.55, 1.38, 'sys_left', 'LIGHTING CONSOLE · Toggle Stealth / Cruise');
+  makeHit(2.6, 1.0, 1.1, Math.sin(1.38) * 4.55, 1.0, -Math.cos(1.38) * 4.55, -1.38, 'sys_right', 'RCS CONSOLE · Purge Coolant Vent');
+  // Overhead louver air vents (life-support airflow fan toggle!)
+  makeHit(1.85, 0.7, 0.5, Math.sin(-1.38) * 4.55, 2.18, -Math.cos(-1.38) * 4.55, 1.38, 'vent_left', 'AIR VENT · Toggle Life-Support Fan');
+  makeHit(1.85, 0.7, 0.5, Math.sin(1.38) * 4.55, 2.18, -Math.cos(1.38) * 4.55, -1.38, 'vent_right', 'AIR VENT · Toggle Life-Support Fan');
+  // Braided armored power conduits across lower front sill (power diagnostic sweep!)
+  makeHit(5.2, 0.52, 0.65, 0, 1.48, -5.4, 0, 'conduits', 'POWER CONDUITS · Run Diagnostic Sweep');
+  // Physical twin-grip flight yoke directly inside the player's reach!
+  makeHit(0.75, 0.65, 0.45, 0, 1.25, -4.04, 0, 'yoke', 'FLIGHT YOKE · Test Gimbal & Thrusters');
+
   // Mini glowing 3D holo-galaxies floating above Station 4 (Star Map!)
   const holoGrp = new THREE.Group();
   const hHoag = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 8, 24), new THREE.MeshBasicMaterial({ color: 0x7cb8ff }));
@@ -472,31 +902,41 @@ export function buildBigBridgeScene() {
     g.add(scr);
 
     if (d.id === 'helm') {
-      // Animated dual-pilot flight yoke!
+      // Upgraded curved twin-grip interceptor flight yoke + central mini-HUD screen & red thumb buttons (frame_18!)
       yokePivot = new THREE.Group();
-      yokePivot.position.set(0, 0.02, 0.54);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 0.42, 8), deckMat);
-      stem.position.set(0, 0.20, 0);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.065, 0.065), new THREE.MeshStandardMaterial({ color: 0x5c6e80 }));
-      bar.position.set(0, 0.42, 0);
-      const gripL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.07), trimMat); gripL.position.set(-0.27, 0.46, 0);
-      const gripR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.07), trimMat); gripR.position.set(0.27, 0.46, 0);
-      yokePivot.add(stem, bar, gripL, gripR);
+      yokePivot.position.set(0, -0.02, 0.56);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.50, 12), trimMat);
+      stem.position.set(0, 0.22, -0.04); stem.rotation.x = 0.22;
+      const miniHud = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.05), chromeMat);
+      miniHud.position.set(0, 0.49, 0.06); miniHud.rotation.x = -0.42;
+      const miniGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.11), new THREE.MeshBasicMaterial({ map: helmTex }));
+      miniGlow.position.set(0, 0.49, 0.09); miniGlow.rotation.x = -0.42;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.075, 0.075), chromeMat);
+      bar.position.set(0, 0.42, 0.02);
+      const wrapMat = new THREE.MeshStandardMaterial({ color: 0x3b261d, roughness: 0.72, metalness: 0.12 });
+      const redBtn = new THREE.MeshBasicMaterial({ color: 0xff4c4c });
+      const gripL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.22, 10), wrapMat); gripL.position.set(-0.29, 0.48, 0.04); gripL.rotation.x = -0.2;
+      const gripR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.048, 0.22, 10), wrapMat); gripR.position.set(0.29, 0.48, 0.04); gripR.rotation.x = -0.2;
+      const btnL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), redBtn); btnL.position.set(-0.29, 0.57, 0.06);
+      const btnR = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), redBtn); btnR.position.set(0.29, 0.57, 0.06);
+      yokePivot.add(stem, miniHud, miniGlow, bar, gripL, gripR, btnL, btnR);
       g.add(yokePivot);
     }
     if (d.id === 'reactor') {
       // Physical vertical glowing core cylinder
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.85, 14), new THREE.MeshBasicMaterial({ color: 0xffb469, transparent: true, opacity: 0.7 }));
+      reactorTubeMat = new THREE.MeshBasicMaterial({ color: 0xffb469, transparent: true, opacity: 0.72 });
+      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.85, 14), reactorTubeMat);
       tube.position.set(-0.62, 0.55, 0.05);
       g.add(tube);
     }
     if (d.id === 'starmap') {
-      holoGrp.position.set(0, 0.28, 0.05);
+      holoGrp.scale.setScalar(0.62);
+      holoGrp.position.set(0, 0.34, 0.08);
       g.add(holoGrp);
     }
 
     const plate = makePlateLabel(d.title, d.color);
-    plate.position.set(0, 0.86, 0.08);
+    plate.position.set(0, d.id === 'starmap' ? 1.02 : 0.86, 0.08);
     g.add(plate);
 
     const ringGlow = makeGlowSprite(d.color === '#ffb469' ? 'rgba(255,180,104,0.85)' : (d.color === '#63d8ff' ? 'rgba(99,216,255,0.85)' : (d.color === '#62f5c8' ? 'rgba(98,245,200,0.85)' : (d.color === '#b89cff' ? 'rgba(184,156,255,0.85)' : 'rgba(255,142,168,0.85)'))), 1.05);
@@ -517,10 +957,36 @@ export function buildBigBridgeScene() {
   return {
     grp, stations, clickables,
     setPowerLevel(powered) {
-      amb.intensity = powered ? 0.62 : 0.32;
-      mainLight.intensity = powered ? 1.55 : 0.42;
-      sideAmberL.intensity = powered ? 0.95 : 0.32;
-      sideTealR.intensity = powered ? 0.95 : 0.32;
+      reactorPowered = powered;
+      amb.intensity = powered ? (stealthMode ? 0.24 : 0.42) : 0.18;
+      mainLight.color.setHex(stealthMode ? 0xff4c38 : 0x6ec0e6);
+      mainLight.intensity = powered ? (stealthMode ? 0.75 : 1.05) : 0.26;
+      sideAmberL.intensity = powered ? 0.65 : 0.22;
+      sideTealR.color.setHex(stealthMode ? 0xff6b38 : 0x4ad8be);
+      sideTealR.intensity = powered ? 0.65 : 0.22;
+      cyanStripMat.color.setHex(powered ? (stealthMode ? 0xe04832 : 0x34bda8) : 0x163834);
+    },
+    toggleReactorPower() {
+      reactorPowered = !reactorPowered;
+      this.setPowerLevel(reactorPowered);
+      return reactorPowered;
+    },
+    toggleStealthLighting() {
+      stealthMode = !stealthMode;
+      this.setPowerLevel(reactorPowered);
+      return stealthMode;
+    },
+    toggleAirflow() {
+      airflowOn = !airflowOn;
+      return airflowOn;
+    },
+    triggerShieldTest() { shieldTestT = 2.1; },
+    triggerYokeTest() { yokeTestT = 1.6; },
+    triggerArrayBoost() { arrayBoostT = 3.2; },
+    triggerConduitSweep() { conduitPulseT = 2.0; },
+    toggleChairSwivel() {
+      seatSwivel = !seatSwivel;
+      return seatSwivel;
     },
     markDone(id) {
       if (stations[id]) {
@@ -546,8 +1012,48 @@ export function buildBigBridgeScene() {
       if (step !== 1) weldLight.intensity = 0;
       if (step !== 2) shieldPulse.material.opacity = 0;
     },
-    update(dt, t, activeId, flight = null) {
-      // Smooth Muque walking motion across the bridge!
+    toggleAirlock() {
+      airlockOpen = !airlockOpen;
+      return airlockOpen;
+    },
+    toggleLocker() {
+      lockerOpen = !lockerOpen;
+      lockerLight.intensity = lockerOpen ? 1.85 : 0.15;
+      return lockerOpen;
+    },
+    update(dt, t, activeId, flight = null, onStep = null) {
+      // Smooth sliding rear airlock door!
+      airlockSlide += ((airlockOpen ? 1 : 0) - airlockSlide) * Math.min(1, dt * 3.0);
+      doorPanel.position.x = -airlockSlide * 1.55;
+      // Scout rifles visibly slide out & tilt slightly when unlocked!
+      rackPull += ((lockerOpen ? 1 : 0) - rackPull) * Math.min(1, dt * 3.5);
+      rifleGrp.position.z = -rackPull * 0.22;
+      rifleGrp.rotation.x = rackPull * 0.08;
+      // Co-pilot armored leather chair smoothly swivels toward / away from console!
+      const targetSeatRy = seatSwivel ? 0.95 : -0.22;
+      muqueSeat.rotation.y += (targetSeatRy - muqueSeat.rotation.y) * Math.min(1, dt * 3.0);
+      // Pulsing reactor tube + diagnostic conduit sweep + interactive shield/yoke tests!
+      if (reactorTubeMat) {
+        reactorTubeMat.opacity = reactorPowered ? 0.65 + Math.sin(t * 4.2) * 0.2 : 0.16;
+      }
+      if (conduitPulseT > 0) {
+        conduitPulseT = Math.max(0, conduitPulseT - dt);
+        blueGlowMat.color.setRGB(0.6 + Math.sin(t * 22) * 0.4, 0.9 + Math.sin(t * 16) * 0.3, 1.35);
+      } else {
+        blueGlowMat.color.setRGB(reactorPowered ? 1.0 : 0.42, reactorPowered ? 1.0 : 0.48, reactorPowered ? 1.0 : 0.58);
+      }
+      if (shieldTestT > 0) {
+        shieldTestT = Math.max(0, shieldTestT - dt);
+        const sc = 0.45 + (2.1 - shieldTestT) * 1.55;
+        shieldPulse.scale.set(sc, sc, 1);
+        shieldPulse.material.opacity = Math.min(0.82, shieldTestT * 0.52);
+      } else if (activeRepair !== 2) {
+        shieldPulse.material.opacity = 0;
+      }
+      if (arrayBoostT > 0) arrayBoostT = Math.max(0, arrayBoostT - dt);
+      if (yokeTestT > 0) yokeTestT = Math.max(0, yokeTestT - dt);
+
+      // Smooth Muque walking motion across the bridge + subtle metallic footstep triggers!
       const dxm = muqueGoal.x - muque.grp.position.x;
       const dzm = muqueGoal.z - muque.grp.position.z;
       const moving = Math.hypot(dxm, dzm) > 0.08;
@@ -555,6 +1061,10 @@ export function buildBigBridgeScene() {
       muque.grp.position.z += dzm * Math.min(1, dt * 1.9);
       muque.grp.rotation.y += (muqueGoal.ry - muque.grp.rotation.y) * Math.min(1, dt * 2.4);
       muque.grp.position.y = moving ? Math.abs(Math.sin(t * 7.5)) * 0.08 : 0;
+      if (moving) {
+        muqueStepAccum += dt;
+        if (muqueStepAccum > 0.44) { muqueStepAccum = 0; if (onStep) onStep('metal'); }
+      } else { muqueStepAccum = 0; }
       muque.torso.position.y = 1.52 + Math.sin(t * 1.5) * 0.015;
       muque.head.rotation.y = Math.sin(t * 0.65) * 0.08;
       muque.armR.rotation.x = activeRepair > 0 ? -0.95 + Math.sin(t * 10) * 0.14 : 0;
@@ -593,8 +1103,8 @@ export function buildBigBridgeScene() {
       }
 
       if (yokePivot) {
-        const yIn = flight ? flight.yIn : 0;
-        const pIn = flight ? flight.pIn : 0;
+        const yIn = flight ? flight.yIn : (yokeTestT > 0 ? Math.sin(t * 7.5) * 0.95 : 0);
+        const pIn = flight ? flight.pIn : (yokeTestT > 0 ? Math.cos(t * 5.2) * 0.72 : 0);
         yokePivot.rotation.z += (-yIn * 0.36 - yokePivot.rotation.z) * Math.min(1, dt * 8);
         yokePivot.rotation.x += (-pIn * 0.24 - yokePivot.rotation.x) * Math.min(1, dt * 8);
       }
@@ -641,9 +1151,11 @@ export function buildBigBridgeScene() {
         // Animate DEEP ARRAY live prime waveform
         arrCtx.fillStyle = '#070e16'; arrCtx.fillRect(0, 0, 256, 128);
         arrCtx.strokeStyle = 'rgba(255,142,168,0.22)'; arrCtx.beginPath(); arrCtx.moveTo(0, 64); arrCtx.lineTo(256, 64); arrCtx.stroke();
-        arrCtx.strokeStyle = '#ff8ea8'; arrCtx.lineWidth = 3; arrCtx.beginPath();
+        arrCtx.strokeStyle = arrayBoostT > 0 ? '#7efce8' : '#ff8ea8';
+        arrCtx.lineWidth = arrayBoostT > 0 ? 3.8 : 3; arrCtx.beginPath();
+        const ampMul = arrayBoostT > 0 ? 2.1 : 1.0;
         for (let x = 0; x <= 256; x += 4) {
-          const y = 64 + Math.sin(x * 0.065 - t * 4.2) * (16 + Math.sin(t * 1.8) * 14);
+          const y = 64 + Math.sin(x * 0.065 - t * 4.2) * (16 + Math.sin(t * 1.8) * 14) * ampMul;
           if (x === 0) arrCtx.moveTo(x, y); else arrCtx.lineTo(x, y);
         }
         arrCtx.stroke();

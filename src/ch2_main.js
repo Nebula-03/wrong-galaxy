@@ -8,11 +8,11 @@
 //             prime-number signal comparison, and deciding together to go find who's calling!
 // Continuous procedural suspense music plays all over Chapter II.
 
-import { Chapter2Audio } from './ch2_audio.js?v=3';
+import { Chapter2Audio } from './ch2_audio.js?v=6';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=2';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=6';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -75,6 +75,22 @@ renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x03050b);
+// Procedural metallic studio/space environment map so MQ-01 hex armor & chrome gleam realistically!
+if (THREE.PMREMGenerator) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  // Dark obsidian studio strips so MQ-01 stays sleek, heavy & darkly shaded inside and out!
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x010204);
+  const stripTop = new THREE.Mesh(new THREE.PlaneGeometry(34, 5), new THREE.MeshBasicMaterial({ color: 0x323b47, side: THREE.DoubleSide }));
+  stripTop.position.set(0, 18, 0); stripTop.rotation.x = Math.PI / 2;
+  const stripWarm = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), new THREE.MeshBasicMaterial({ color: 0x2e2318, side: THREE.DoubleSide }));
+  stripWarm.position.set(18, 6, 12); stripWarm.lookAt(0, 0, 0);
+  const stripCyan = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), new THREE.MeshBasicMaterial({ color: 0x16363a, side: THREE.DoubleSide }));
+  stripCyan.position.set(-18, 5, -10); stripCyan.lookAt(0, 0, 0);
+  envScene.add(stripTop, stripWarm, stripCyan);
+  scene.environment = pmrem.fromScene(envScene, 0.08).texture;
+  pmrem.dispose();
+}
 const camera = new THREE.PerspectiveCamera(64, 1, 0.05, 3200);
 camera.rotation.order = 'YXZ';
 
@@ -145,7 +161,7 @@ function closeStarMap() {
   smOpen = false;
   smModal.classList.add('hidden');
 }
-document.getElementById('sm-close').addEventListener('click', closeStarMap);
+document.getElementById('sm-close').addEventListener('click', () => { audio.consoleClick(600); closeStarMap(); });
 document.querySelectorAll('#sm-jumps button').forEach(b => {
   b.addEventListener('click', () => {
     const t = SM_TARGETS[b.dataset.sm];
@@ -286,33 +302,83 @@ const STATION_ORDER = ['reactor', 'shields', 'helm', 'starmap', 'array'];
 const STATION_INFO = {
   reactor: {
     el: 'st-reactor', angle: 1.04,
-    line: "First, reactor core. Flip it and the whole bridge wakes up.",
-    kael: "Whoa… way bigger than my tug.",
-    act: "1 / 5 · Reactor online — lights & power restored."
+    line: "This reactor kept me warm through four silent winters out here. Treat it gently — it's the only heartbeat MQ-01 has.",
+    kael: "My little tug's core sounded just like that before it died… feels good to hear a live one.",
+    act: "1 / 5 · Reactor online — lights & warmth restored."
   },
   shields: {
     el: 'st-shields', angle: 0.52,
-    line: "Deflector grid. Out between galaxies, dust hits like bullets.",
-    kael: "Would've loved that in the storm.",
+    line: "See that scorch line on the emitter? That's from the M64 ion wall three years ago. Nearly lost her there.",
+    kael: "I know that wall. Barely made it through myself… glad this thing holds.",
     act: "2 / 5 · Shields online — 98% hull barrier."
   },
   helm: {
     el: 'st-helm', angle: 0.0,
-    line: "Main helm. Two seats — I fly core vector, you run trims.",
-    kael: "Wait… you want me co-piloting?",
+    line: "Two-hand curved yoke. I never let anyone touch it before — guess that means you're stuck helping me fly now.",
+    kael: "Whoa… no pressure then. I'll try not to scratch your hull.",
     act: "3 / 5 · Helm unlocked — dual-pilot ready."
   },
   starmap: {
     el: 'st-starmap', angle: -0.52,
-    line: "Star map. That blue ring is Hoag's Object. Five hundred eighty million light-years away.",
-    kael: "We're… nowhere near my home.",
+    line: "I stare at these three galaxies every single night. Five hundred eighty million light-years behind you… and nobody answered till you.",
+    kael: "We're really that far from home… okay. At least I'm not alone out here.",
     act: "4 / 5 · Star Map calibrated."
   },
   array: {
     el: 'st-array', angle: -1.04,
-    line: "And this is why I stayed here. A live signal from an unknown galaxy far ahead.",
-    kael: "Hold on… I know that pulse.",
+    line: "I stopped sleeping because of this array. Same prime-number heartbeat, night after night, from somewhere nobody's mapped.",
+    kael: "Wait… I recorded that exact same pulse on Buoy-07.",
     act: "5 / 5 · Deep-Space Array active!"
+  }
+};
+const EXTRA_OBJECTS = {
+  airlock: {
+    pos: { x: 0.6, z: 2.35, ry: 0.12 },
+    lineOpen: "Heavy seal, isn't it? Keeps the scorched basalt dust out — and gives me a quiet place to breathe.",
+    lineClose: "Sealed tight. Good habit out here on a dead rock.",
+    kael: "That hydraulic clunk actually makes me feel safe."
+  },
+  locker: {
+    pos: { x: 1.55, z: 2.15, ry: 0.62 },
+    lineOpen: "Two long-range scout rifles. Never used them on anything living — just keeping ready in case the signal isn't friendly.",
+    lineClose: "Locked back up. Hope we never need them.",
+    kael: "Smart thinking… I hope whoever's calling is just lonely like us."
+  },
+  chair: {
+    pos: { x: 1.1, z: -1.45, ry: -0.25 },
+    line: "That quilted seat belonged to my mentor before he vanished chasing the first signal. I kept the leather polished.",
+    kael: "I won't waste the seat. Promise.",
+    kaelMood: 'warm'
+  },
+  sys_left: {
+    pos: { x: -2.2, z: -0.6, ry: 1.1 },
+    lineOn: "Stealth red-amber engaged. Keeps our eyes sharp when the hull drops dark.",
+    lineOff: "Cruise cyan restored. Easier to read the instruments."
+  },
+  sys_right: {
+    pos: { x: 2.2, z: -0.6, ry: -1.1 },
+    line: "RCS coolant purged — clears out scorched basalt grit from the attitude nozzles.",
+    kael: "Love that hiss. Sounds ready to fly."
+  },
+  vent_left: {
+    pos: { x: -2.2, z: -0.6, ry: 1.1 },
+    lineOn: "Life-support circulation spinning back up. Fresh filtered air.",
+    lineOff: "Cabin fans muted — dead quiet so you can hear space outside."
+  },
+  vent_right: {
+    pos: { x: 2.2, z: -0.6, ry: -1.1 },
+    lineOn: "Starboard intake louver open. Air pressure nominal.",
+    lineOff: "Starboard louver sealed for silence."
+  },
+  conduits: {
+    pos: { x: 0.2, z: -2.6, ry: 0.0 },
+    line: "Diagnostic sweep green. All three armored power braids carrying balanced load from the dorsal core.",
+    kael: "Clean surge across every truss bar."
+  },
+  yoke: {
+    pos: { x: 0.9, z: -2.3, ry: -0.3 },
+    line: "Trim actuators responding clean. Feel that slight kick? That's MQ-01 saying hello.",
+    kael: "Okay, yeah… she actually feels alive in my hands."
   }
 };
 let doneStations = new Set();
@@ -434,14 +500,35 @@ function drinkVioletVial() {
   outpost.startDrink();
   audio.drinkPotion();
   canvas.className = 'recovering';
-  log('KAEL', "Whoa… tastes like lightning. Everything's sharpening up.", 4.6, true, 'amazed');
+  log('KAEL', "Whoa… tastes like cold lightning. Everything's sharpening up.", 4.6, true, 'amazed');
   timers.push(setTimeout(() => {
     canvas.className = '';
-    act1Step = 'recovered';
-    log('MUQUE', "Good. Your tug isn't flying again — come see my ship outside.", 5.2, true, 'calm');
-    objLine.textContent = "Follow Muque outside to her ship";
-    setPrompt('[F] / Click · Follow Muque to Her Ship');
+    log('MUQUE', "Good. Rest a few minutes and let your head clear — I'll be outside by the ship.", 5.2, true, 'warm');
+    // Muque walks out to the sliding outpost door with footsteps + hydraulic hiss!
+    outpost.startMuqueExit();
+    audio.doorOpen(false);
+    objLine.textContent = 'Rest quietly inside the outpost…';
   }, 4200));
+  timers.push(setTimeout(() => {
+    audio.doorOpen(true);
+  }, 7600));
+  timers.push(setTimeout(() => {
+    act1Step = 'readyLeave';
+    objLine.textContent = 'When you feel ready, go meet Muque outside';
+    setPrompt("[F] / Click · \"I'm feeling better now — maybe I should meet Muque\"", 'violet');
+  }, 9400));
+}
+
+function leaveOutpostToShip() {
+  if (act1Step !== 'readyLeave') return;
+  act1Step = 'leaving';
+  audio.consoleClick(640);
+  setPrompt('');
+  log('KAEL', "I'm feeling better now… maybe I should meet Muque.", 3.6, true, 'calm');
+  outpost.setDoorOpen(true);
+  audio.doorOpen(false);
+  [0.5, 1.0, 1.5].forEach(delay => timers.push(setTimeout(() => audio.footstep('metal'), delay * 1000)));
+  timers.push(setTimeout(() => { enterShipExterior(); }, 2100));
 }
 
 // ---------- ACT II: 3D Front Reveal of Muque's Big Ship -> 180° Interior Bridge Tour ----------
@@ -471,23 +558,93 @@ function enterBridge() {
   stepsBox.classList.remove('hidden');
   lookBar.classList.remove('hidden');
   ctrlHint.classList.remove('hidden');
-  ctrlHint.innerHTML = '<b>Drag</b> or <b>A / D / ← →</b> Look 180° · <b>1–5</b> / Click Stations · <b>M</b> Music';
+  ctrlHint.innerHTML = '<b>Drag</b> or <b>A / D / ← →</b> Look 360° · <b>1–5</b> / Click Stations, Chair, Door &amp; Locker · <b>M</b> Music';
   updateStepUI();
-  actLabel.textContent = 'ACT II · 180° BRIDGE TOUR';
-  objLine.textContent = 'Look left to [1] Reactor Core and click it (or press 1)';
+  actLabel.textContent = 'ACT II · MQ-01 SHIP TOUR';
+  objLine.textContent = 'Look around — start at [1] Reactor Core or click any object to talk';
   setPrompt('');
-  log('MUQUE', "Look around — full 180-degree deck. Start far left at the Reactor Core.", 5.6, true, 'calm');
+  log('MUQUE', "Welcome aboard MQ-01. Look anywhere — 360 degrees. Every scar in here has a story. Start far left at the Reactor.", 6.0, true, 'warm');
 }
 
 function activateStation(id) {
-  if (stage !== 'bridge') return;
+  if (stage !== 'bridge' && stage !== 'explore') return;
+  audio.consoleClick(760);
+
+  // Interactive personal objects around MQ-01 (build character relation!)
+  if (EXTRA_OBJECTS[id]) {
+    const ex = EXTRA_OBJECTS[id];
+    bridge.setMuqueTarget(ex.pos.x, ex.pos.z, ex.pos.ry);
+    if (id === 'airlock') {
+      const open = bridge.toggleAirlock();
+      audio.doorOpen(!open);
+      log('MUQUE', open ? ex.lineOpen : ex.lineClose, 4.8, true, 'warm');
+      if (open) log('KAEL', ex.kael, 3.4, false, 'calm');
+    } else if (id === 'locker') {
+      const open = bridge.toggleLocker();
+      audio.lockerOpen(open);
+      log('MUQUE', open ? ex.lineOpen : ex.lineClose, 5.0, true, open ? 'serious' : 'calm');
+      if (open) log('KAEL', ex.kael, 3.8, false, 'curious');
+    } else if (id === 'chair') {
+      bridge.toggleChairSwivel();
+      audio.seatSwivel();
+      log('MUQUE', ex.line, 5.0, true, 'warm');
+      log('KAEL', ex.kael, 3.4, false, ex.kaelMood || 'warm');
+    } else if (id === 'sys_left') {
+      const stealth = bridge.toggleStealthLighting();
+      audio.stationLock(stealth ? 0 : 2);
+      log('MUQUE', stealth ? ex.lineOn : ex.lineOff, 4.2, true, stealth ? 'serious' : 'calm');
+    } else if (id === 'sys_right') {
+      audio.ventCool();
+      log('MUQUE', ex.line, 4.4, true, 'calm');
+      log('KAEL', ex.kael, 3.2, false, 'amazed');
+    } else if (id === 'vent_left' || id === 'vent_right') {
+      const on = bridge.toggleAirflow();
+      audio.airFlow(on);
+      log('MUQUE', on ? ex.lineOn : ex.lineOff, 4.0, true, 'calm');
+    } else if (id === 'conduits') {
+      bridge.triggerConduitSweep();
+      audio.chime(660, 0.5);
+      setTimeout(() => audio.chime(880, 0.5), 180);
+      log('MUQUE', ex.line, 4.6, true, 'calm');
+      log('KAEL', ex.kael, 3.2, false, 'curious');
+    } else if (id === 'yoke') {
+      bridge.triggerYokeTest();
+      audio.consoleClick(480);
+      setTimeout(() => audio.updateEngine(0.35), 120);
+      setTimeout(() => audio.updateEngine(0), 1450);
+      log('MUQUE', ex.line, 4.4, true, 'warm');
+      log('KAEL', ex.kael, 3.4, false, 'happy');
+    }
+    return;
+  }
+
   const info = STATION_INFO[id];
   if (!info) return;
   bridgeYawGoal = info.angle;
   updateLookButtons(info.angle);
-  if (doneStations.has(id)) {
-    if (id === 'starmap') openStarMap();
-    else log('MUQUE', info.line, 4.4, true, 'calm');
+  // Muque walks subtly nearer the station she's talking about!
+  bridge.setMuqueTarget(Math.sin(-info.angle) * 2.1, -Math.cos(info.angle) * 2.35, -info.angle * 0.6);
+
+  if (doneStations.has(id) || stage === 'explore') {
+    if (id === 'reactor') {
+      const on = bridge.toggleReactorPower();
+      audio.stationLock(on ? 1 : 0);
+      log('MUQUE', on ? "Reactor back online — lights & core nominal." : "Reactor dropped to standby — quiet dark cabin.", 4.0, true, on ? 'warm' : 'serious');
+    } else if (id === 'shields') {
+      bridge.triggerShieldTest();
+      audio.chime(520, 0.7);
+      log('MUQUE', "Deflector sweep fired — barrier holding at 98%.", 4.2, true, 'calm');
+    } else if (id === 'helm') {
+      bridge.triggerYokeTest();
+      audio.consoleClick(520);
+      log('MUQUE', "Running attitude gimbal test across the yoke.", 4.0, true, 'calm');
+    } else if (id === 'starmap') {
+      openStarMap();
+    } else if (id === 'array') {
+      bridge.triggerArrayBoost();
+      audio.playPrimeSequence('m64');
+      log('MUQUE', info.line, 5.2, true, 'serious');
+    }
     return;
   }
   const idx = STATION_ORDER.indexOf(id);
@@ -495,11 +652,14 @@ function activateStation(id) {
   bridge.markDone(id);
   audio.stationLock(idx);
   if (id === 'reactor') bridge.setPowerLevel(true);
+  if (id === 'shields') bridge.triggerShieldTest();
+  if (id === 'helm') bridge.triggerYokeTest();
   if (id === 'starmap') openStarMap();
+  if (id === 'array') { bridge.triggerArrayBoost(); audio.playPrimeSequence('m64'); }
   updateStepUI();
   objLine.textContent = info.act;
-  log('MUQUE', info.line, 5.2, true, id === 'array' ? 'serious' : 'calm');
-  log('KAEL', info.kael, 3.8, false, id === 'array' ? 'curious' : 'amazed');
+  log('MUQUE', info.line, 5.6, true, id === 'array' ? 'serious' : 'warm');
+  log('KAEL', info.kael, 4.0, false, id === 'array' ? 'curious' : 'amazed');
 
   if (doneStations.size === STATION_ORDER.length) {
     timers.push(setTimeout(() => {
@@ -514,7 +674,7 @@ function activateStation(id) {
     if (nextId) {
       timers.push(setTimeout(() => {
         if (stage === 'bridge' && !doneStations.has(nextId)) {
-          objLine.textContent = `Next: [${STATION_ORDER.indexOf(nextId) + 1}] ${nextId.toUpperCase()} — drag or click`;
+          objLine.textContent = `Next: [${STATION_ORDER.indexOf(nextId) + 1}] ${nextId.toUpperCase()} — or explore Door, Chair & Locker`;
         }
       }, 4200));
     }
@@ -576,9 +736,20 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
     };
     chosenLine = endings[ch] || endings.scared;
     saveCloudProgress({ choice: { ch2Decision: ch } });
+    audio.consoleClick(660);
     stepsBox.classList.add('hidden');
-    lookBar.classList.add('hidden');
-    startAct4Trials();
+    // Free Exploration phase before training — let Kael explore every part of MQ-01 first!
+    stage = 'explore';
+    showScene('bridge');
+    bridge.setPowerLevel(true);
+    lookBar.classList.remove('hidden');
+    ctrlHint.classList.remove('hidden');
+    ctrlHint.innerHTML = '<b>Drag / A-D / ←→</b> Explore 360° · Click Consoles, Chair, <b>Rear Door</b> &amp; <b>Locker</b> · <b>[F]</b> Start Trials';
+    actLabel.textContent = 'FREE EXPLORATION · MQ-01';
+    objLine.textContent = 'Explore the ship at your own pace — start flight trials when ready';
+    setPrompt('[F] / Click · Ready — Start Co-Pilot Flight Trials', 'violet');
+    audio.setTension(0.54);
+    log('MUQUE', "Take a minute to walk around and get to know her — check the door, the gear locker, the chair. Tell me when you're ready to fly.", 6.0, true, 'warm');
   });
 });
 
@@ -976,12 +1147,16 @@ function updateAct4Trials(dt, t) {
 
 // ---------- Inputs (180° look-around, Raycast clicks, [F], [1–5], [M]) ----------
 function updateLookButtons(ang) {
+  const norm = Math.atan2(Math.sin(ang), Math.cos(ang));
   document.querySelectorAll('#look-bar button').forEach(b => {
-    b.classList.toggle('active', Math.abs(parseFloat(b.dataset.ang) - ang) < 0.25);
+    const ba = parseFloat(b.dataset.ang);
+    const diff = Math.abs(Math.atan2(Math.sin(norm - ba), Math.cos(norm - ba)));
+    b.classList.toggle('active', diff < 0.35);
   });
 }
 document.querySelectorAll('#look-bar button').forEach(b => {
   b.addEventListener('click', () => {
+    audio.consoleClick(620);
     bridgeYawGoal = parseFloat(b.dataset.ang);
     updateLookButtons(bridgeYawGoal);
   });
@@ -992,10 +1167,12 @@ const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
 function handlePrimaryInteract() {
+  audio.consoleClick(700);
   if (stage === 'outpost' && act1Step === 'offer') drinkVioletVial();
-  else if (stage === 'outpost' && act1Step === 'recovered') enterShipExterior();
+  else if (stage === 'outpost' && act1Step === 'readyLeave') leaveOutpostToShip();
   else if (stage === 'exterior') enterBridge();
   else if (stage === 'bridge' && doneStations.size === STATION_ORDER.length) openComparator();
+  else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4Trials(); }
 }
 
 ctxPrompt.addEventListener('click', handlePrimaryInteract);
@@ -1015,7 +1192,7 @@ window.addEventListener('keydown', e => {
   }
   if (k === K.interact) handlePrimaryInteract();
   if (k === K.vent && stage === 'trials') { trCooling = 1.6; audio.ventCool(); }
-  if (stage === 'bridge') {
+  if (stage === 'bridge' || stage === 'explore') {
     if (k === '1') activateStation('reactor');
     if (k === '2') activateStation('shields');
     if (k === '3') activateStation('helm');
@@ -1032,7 +1209,7 @@ canvas.addEventListener('pointerdown', e => {
   if (stage === 'outpost' && act1Step === 'offer') {
     const h = raycaster.intersectObject(outpost.vial, true);
     if (h.length) { drinkVioletVial(); dragging = false; }
-  } else if (stage === 'bridge') {
+  } else if (stage === 'bridge' || stage === 'explore') {
     const hits = raycaster.intersectObjects(bridge.clickables, false);
     if (hits.length) { activateStation(hits[0].object.userData.stationId); dragging = false; }
   }
@@ -1044,13 +1221,13 @@ window.addEventListener('pointermove', e => {
     if (stage === 'exterior') {
       extTheta -= dx * 0.0065;
       extPhi = Math.max(0.04, Math.min(0.68, extPhi + dy * 0.005));
-    } else if (stage === 'bridge') {
-      // Full 180° look-around (-90° to +90°)
-      bridgeYawGoal = Math.max(-1.42, Math.min(1.42, bridgeYawGoal - dx * 0.0055));
-      bridgePitch = Math.max(-0.34, Math.min(0.42, bridgePitch - dy * 0.0035));
+    } else if (stage === 'bridge' || stage === 'explore') {
+      // Full 360° look-around so player can inspect rear airlock door & gear locker!
+      bridgeYawGoal -= dx * 0.006;
+      bridgePitch = Math.max(-0.36, Math.min(0.42, bridgePitch - dy * 0.0035));
       updateLookButtons(bridgeYawGoal);
     }
-  } else if (stage === 'bridge') {
+  } else if (stage === 'bridge' || stage === 'explore') {
     ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(bridge.clickables, false);
@@ -1144,7 +1321,7 @@ function loop(now) {
   m64Sky.update(dt, pxScale);
 
   if (stage === 'mission' || stage === 'outpost') {
-    outpost.update(dt, t);
+    outpost.update(dt, t, surf => audio.footstep(surf));
     camera.position.set(0, 1.56, 0.65);
     camera.rotation.set(Math.sin(t * 0.35) * 0.015 - 0.04, Math.sin(t * 0.22) * 0.04, 0);
   } else if (stage === 'exterior') {
@@ -1159,14 +1336,14 @@ function loop(now) {
     camera.lookAt(0, 4.4, 2);
   } else if (stage === 'trials') {
     updateAct4Trials(dt, t);
-  } else if (stage === 'bridge' || stage === 'compare' || stage === 'decision' || stage === 'end') {
-    if (stage === 'bridge') {
-      if (keys.has('a') || keys.has('arrowleft')) bridgeYawGoal = Math.min(1.42, bridgeYawGoal + 1.45 * dt);
-      if (keys.has('d') || keys.has('arrowright')) bridgeYawGoal = Math.max(-1.42, bridgeYawGoal - 1.45 * dt);
+  } else if (stage === 'bridge' || stage === 'explore' || stage === 'compare' || stage === 'decision' || stage === 'end') {
+    if (stage === 'bridge' || stage === 'explore') {
+      if (keys.has('a') || keys.has('arrowleft')) bridgeYawGoal += 1.65 * dt;
+      if (keys.has('d') || keys.has('arrowright')) bridgeYawGoal -= 1.65 * dt;
     }
     bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 6.5);
-    const nextId = STATION_ORDER.find(id => !doneStations.has(id));
-    bridge.update(dt, t, nextId);
+    const nextId = stage === 'bridge' ? STATION_ORDER.find(id => !doneStations.has(id)) : null;
+    bridge.update(dt, t, nextId, null, surf => audio.footstep(surf));
     camera.position.set(0, 1.85, 0.6);
     camera.rotation.set(bridgePitch, bridgeYaw, 0);
     if (stage === 'compare') drawCompareWaves(t);
