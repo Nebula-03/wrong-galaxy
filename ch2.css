@@ -24,12 +24,8 @@
 }
 #log-box.mood-muque #log-meta { color: #d5b8ff; }
 
-/* Bottom-docked context prompt so the Outpost terminal, MQ-01 canopy & cockpit stay unobstructed! */
-#ctx-prompt {
-  top: auto !important;
-  bottom: 92px;
-  max-width: min(560px, calc(100vw - 32px));
-}
+/* Remove floating "Press [F] to do this" button inside Chapter II — every action is free & physical! */
+#ctx-prompt { display: none !important; }
 /* Violet vial prompt variant */
 #ctx-prompt.violet {
   border-color: #c785ff;

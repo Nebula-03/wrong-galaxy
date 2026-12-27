@@ -443,8 +443,9 @@ export function buildOutpostScene() {
     m.position.set(x, y, z); m.userData = { stationId: id, tip };
     grp.add(m); outClickables.push(m);
   };
-  makeOutHit(1.8, 1.1, 0.9, -2.95, 1.38, -3.55, 'out_terminal', 'LISTENING TERMINAL · Click to Read Telemetry');
-  makeOutHit(0.7, 2.7, 1.5, -4.1, 1.35, -1.65, 'out_server', 'OUTPOST SERVER RACK · Check Hab Power');
+  makeOutHit(1.8, 1.1, 0.9, -2.95, 1.38, -3.55, 'out_terminal', 'LISTENING TERMINAL · Telemetry');
+  makeOutHit(0.7, 2.7, 1.5, -4.1, 1.35, -1.65, 'out_server', 'OUTPOST SERVER RACK · Hab Power');
+  makeOutHit(0.95, 2.8, 2.1, 4.35, 1.4, -2.15, 'out_door', 'EAST AIRLOCK · Step Outside to M64');
 
   // Heavy sliding airlock exit door on the RIGHT bulkhead (Muque walks out here!)
   const outDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.85, 1.85), ribMat);
@@ -1025,10 +1026,16 @@ export function buildBigShipExteriorScene() {
   wreckHit.userData = { stationId: 'wreck_rv04', tip: 'CRASHED RV-04 · Inspect Secret Shield Pod' };
   grp.add(wreckHit);
 
+  // Physical clickable boarding ramp hitbox so player can walk UP OR click the ramp to board MQ-01 anytime!
+  const rampHit = new THREE.Mesh(new THREE.BoxGeometry(4.0, 2.8, 7.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  rampHit.position.set(0, 1.3, 12.8);
+  rampHit.userData = { stationId: 'ship_ramp', tip: 'MQ-01 BOARDING RAMP · Enter Ship' };
+  grp.add(rampHit);
+
   return {
     grp,
     hazardRocks,
-    clickables: [wreckHit, beaconHit, ventHit, ...hazardRocks],
+    clickables: [wreckHit, beaconHit, ventHit, rampHit, ...hazardRocks],
     setBlastFX(level = 0) {
       // 0 = clean | 1 = distant blast smoke | 2 = MQ-01 surrounded by fire, falling meteors & shatterable boulders!
       blastFx.visible = level >= 1;

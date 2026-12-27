@@ -12,6 +12,7 @@ import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=18';
 import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=22';
+import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -59,15 +60,26 @@ const flashEl = document.getElementById('flash');
 
 // ---------- Renderer & Two Scenes (Main 3D Space + Interactive Galaxy Chart) ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+enableSoftShadows(renderer);
 
 const spaceScene = new THREE.Scene();
 spaceScene.background = new THREE.Color(0x02040a);
+const ch1Env = buildSciFiEnvMap(renderer, 0.95);
+if (ch1Env) spaceScene.environment = ch1Env;
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 9000);
 camera.rotation.order = 'YXZ';
+
+const ch1Composer = new EffectComposer(renderer);
+ch1Composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+ch1Composer.addPass(new RenderPass(spaceScene, camera));
+const ch1Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.42, 0.76);
+ch1Bloom.exposure = 1.06;
+ch1Composer.addPass(ch1Bloom);
+let ch1DipY = 0;
 
 const galScene = new THREE.Scene();
 galScene.background = new THREE.Color(0x02040a);
@@ -76,6 +88,7 @@ const galCam = new THREE.PerspectiveCamera(48, 1, 0.1, 600);
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  ch1Composer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   galCam.aspect = window.innerWidth / window.innerHeight; galCam.updateProjectionMatrix();
 }
@@ -85,6 +98,7 @@ window.addEventListener('resize', resize); resize();
 const amb = new THREE.AmbientLight(0x5a7394, 0.55);
 const sunDir = new THREE.DirectionalLight(0xffe8c8, 1.65);
 sunDir.position.set(160, 120, -240);
+enableSoftShadows(renderer, [sunDir]);
 const rimDir = new THREE.DirectionalLight(0x4b94cc, 0.65);
 rimDir.position.set(-140, -60, 180);
 spaceScene.add(amb, sunDir, rimDir);
@@ -1248,12 +1262,21 @@ function loop(now) {
       blackout: blackoutTimer > 0 || act === 5, signalAlign, blips
     }, now);
 
-    // Camera inside cockpit OR exterior orbit around boxy RV-04 tug
+    // Camera inside cockpit OR exterior orbit around boxy RV-04 tug (+ dynamic FOV boost & subtle impact dip!)
     shake = Math.max(0, shake - dt * 1.9);
+    ch1DipY *= Math.pow(0.015, dt);
+    if (hurtFlash > 0.72) ch1DipY = Math.min(ch1DipY, -0.055);
+    const burnBoost = (sw.bus && sw.drv && keys.has('shift') && throttle > 0.1) ? 7.5 : 0;
+    const targetFov = 70 + Math.min(5.5, shipVel.length() * 0.075) + burnBoost;
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 4.5);
+      camera.updateProjectionMatrix();
+    }
     const sx = (Math.random() - 0.5) * shake * 0.14;
     const sy = (Math.random() - 0.5) * shake * 0.14;
     if (camView === 'cockpit') {
-      camera.position.set(sx, 0.08 + sy, 0.24);
+      const idleBreath = Math.sin(t * 1.45) * 0.004;
+      camera.position.set(sx, 0.08 + sy + idleBreath + ch1DipY, 0.24);
       camera.rotation.set(-0.10 + sy * 0.15, sx * 0.15, 0);
     } else {
       extTug.plumes.forEach(p => p.scale.set(1, 1, sw.drv ? 0.5 + Math.max(0, throttle) * 1.4 + Math.random() * 0.1 : 0.01));
@@ -1325,7 +1348,8 @@ function loop(now) {
     decWaveCtx.stroke();
   }
 
-  renderer.render(spaceScene, camera);
+  if (ch1Composer.enabled) ch1Composer.render();
+  else renderer.render(spaceScene, camera);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

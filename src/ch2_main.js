@@ -13,7 +13,9 @@ import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=28';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=29';
+import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
+import { buildViewmodelRig } from './viewmodel.js?v=2';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -121,7 +123,6 @@ function openArmoryPanel() {
   armModal.classList.remove('hidden');
   syncArmUI();
   audio.consoleClick(640);
-  if (!arm.unlocked) log('MUQUE', "These are plasma-pulse scout rifles. Hope we never need them on anything living — go ahead, learn the drill.", 5.2, false, 'serious');
 }
 function closeArmoryPanel() {
   armOpen = false;
@@ -178,8 +179,6 @@ armCanvas.addEventListener('pointerdown', () => {
       arm.passed = true;
       audio.levelPass();
       armTip.textContent = 'QUALIFIED 3/3! Click SAFETY SWITCH to stow safe when ready.';
-      log('MUQUE', "Clean shots! Hopefully we never need them — remember to flip the safety back on.", 5.0, false, 'warm');
-      log('KAEL', "Kick's lighter than I thought. Good to know I can handle one.", 4.0, false, 'happy');
     } else if (!arm.passed) {
       armTip.textContent = `Hit! ${arm.hits} / 3 — keep tracking the holo-target.`;
     }
@@ -399,33 +398,49 @@ const repBadge = document.getElementById('rep-badge');
 const repHint = document.getElementById('rep-hint');
 const repResume = document.getElementById('rep-resume');
 
-// ---------- Renderer & Scenes ----------
+// ---------- Renderer & Scenes (EffectComposer + UnrealBloomPass + PCFSoftShadowMap + PMREMGenerator!) ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
+enableSoftShadows(renderer);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x03050b);
-// Procedural metallic studio/space environment map so MQ-01 hex armor & chrome gleam realistically!
-if (THREE.PMREMGenerator) {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  // Dark obsidian studio strips so MQ-01 stays sleek, heavy & darkly shaded inside and out!
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0x010204);
-  const stripTop = new THREE.Mesh(new THREE.PlaneGeometry(34, 5), new THREE.MeshBasicMaterial({ color: 0x323b47, side: THREE.DoubleSide }));
-  stripTop.position.set(0, 18, 0); stripTop.rotation.x = Math.PI / 2;
-  const stripWarm = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), new THREE.MeshBasicMaterial({ color: 0x2e2318, side: THREE.DoubleSide }));
-  stripWarm.position.set(18, 6, 12); stripWarm.lookAt(0, 0, 0);
-  const stripCyan = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), new THREE.MeshBasicMaterial({ color: 0x16363a, side: THREE.DoubleSide }));
-  stripCyan.position.set(-18, 5, -10); stripCyan.lookAt(0, 0, 0);
-  envScene.add(stripTop, stripWarm, stripCyan);
-  scene.environment = pmrem.fromScene(envScene, 0.08).texture;
-  pmrem.dispose();
-}
+const sciFiEnv = buildSciFiEnvMap(renderer, 1.0);
+if (sciFiEnv) scene.environment = sciFiEnv;
+
 const camera = new THREE.PerspectiveCamera(64, 1, 0.05, 3200);
 camera.rotation.order = 'YXZ';
+
+// First-person foreground viewmodel rig (Scout Rifle, Violet Vial, Aux Cell, Hull Patch!)
+const viewmodel = buildViewmodelRig();
+camera.add(viewmodel.root);
+
+// EffectComposer + RenderPass + tuned UnrealBloomPass (glowing CRTs, exhausts & stars without washing out matte slate!)
+const ch2Composer = new EffectComposer(renderer);
+ch2Composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+ch2Composer.addPass(new RenderPass(scene, camera));
+const ch2Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.42, 0.76);
+ch2Bloom.exposure = 1.06;
+ch2Composer.addPass(ch2Bloom);
+window.__wgPostfx = { bloom: ch2Bloom, composer: ch2Composer, shadows: renderer.shadowMap.enabled };
+
+let vmLookDX = 0, vmLookDY = 0, camDipY = 0, vmDrinkT = 0;
+let fpsAccum = 0, fpsFrames = 0;
+function applySoftShadowsToGroup(grp) {
+  let keySet = false;
+  grp.traverse(o => {
+    if (o.isMesh && o.material && o.material.isMeshStandardMaterial && !o.material.transparent) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    } else if (!keySet && (o.isDirectionalLight || o.isPointLight) && o.intensity >= 0.5) {
+      enableSoftShadows(renderer, [o]);
+      keySet = true;
+    }
+  });
+}
 // Real 3D Helmet Flashlight attached to camera (toggle anytime with [L]!)
 const flashlight = new THREE.SpotLight(0xeef6ff, 0, 38, Math.PI / 5.4, 0.45, 1.3);
 flashlight.position.set(0.18, -0.14, 0);
@@ -457,6 +472,9 @@ function syncInvUI() {
 }
 
 function aiSay(eventId) {
+  // Keep Muque naturally quiet during exploration — only speak on key story moments!
+  const allowed = new Set(['seat_launch', 'bunk_during_alarm']);
+  if (!allowed.has(eventId)) return;
   companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
   const r = companion.react(eventId);
   if (r) log(r.speaker, r.text, 4.4, false, r.mood);
@@ -487,6 +505,8 @@ function fireEquippedRifle() {
   muzzleT = 0.08;
   if (muzzleFlashEl) muzzleFlashEl.classList.remove('hidden');
   audio.plasmaShot();
+  viewmodel.triggerRecoil(1.0);
+  camDipY = Math.min(camDipY, -0.025);
   bridgePitch += 0.025; extPitch += 0.025;
   // Center raycast hits shatterable glowing boulders during Act V!
   ndc.set(0, 0);
@@ -642,6 +662,7 @@ smCanvas.addEventListener('wheel', e => {
 
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  ch2Composer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   smRenderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -664,6 +685,9 @@ const trialCourse = buildFlightTrialCourse();
 shipExt.grp.visible = false;
 bridge.grp.visible = false;
 trialCourse.grp.visible = false;
+applySoftShadowsToGroup(outpost.grp);
+applySoftShadowsToGroup(shipExt.grp);
+applySoftShadowsToGroup(bridge.grp);
 scene.add(outpost.grp, shipExt.grp, bridge.grp, trialCourse.grp);
 
 // ---------- Audio, Shared Settings & Narrative Logs ----------
@@ -908,10 +932,13 @@ const TR_MARKERS = [
   { tag: 'CHARLIE', x:  0.00, y:  0.22 }
 ];
 
-function setPrompt(text, cls = '') {
-  if (!text) { ctxPrompt.classList.add('hidden'); return; }
-  ctxLabel.textContent = text;
-  ctxPrompt.className = cls;
+// Zero bossy "[F] Do This" buttons in Chapter II — keep #ctx-prompt hidden so every action is free & physical!
+function setPrompt(text) {
+  ctxPrompt.classList.add('hidden');
+  if (text && objLine) {
+    const clean = String(text).replace(/^\[F\][^\·]*·\s*/i, '').replace(/^[✓\s]+/, '').trim();
+    if (clean) objLine.textContent = clean;
+  }
 }
 
 function showScene(which) {
@@ -1005,18 +1032,17 @@ function startChapter2() {
   timers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1650));
   timers.push(setTimeout(() => {
     eyelids.className = 'squint';
-    log('MUQUE', `Easy, ${getPlayerName()}. You're alive. I pulled you out of your wreck before the hull gave out.`, 5.8, true, 'warm');
+    log('MUQUE', `Hey, ${getPlayerName()}. Easy — I'm Muque. I pulled you out of your wreck before the hull gave out.`, 6.0, true, 'warm');
   }, 2400));
   timers.push(setTimeout(() => {
     eyelids.className = '';
     log('KAEL', "My head… who… where am I?", 4.2, true, 'weak');
   }, 6200));
   timers.push(setTimeout(() => {
-    log('MUQUE', "I'm Muque. This is my listening outpost. Drink this — it'll clear the fog.", 5.6, true, 'warm');
+    log('MUQUE', "Drink this violet vial — it'll clear the fog, then I'll tell you what's happening here.", 5.6, true, 'warm');
     outpost.showVial(true);
     act1Step = 'offer';
-    objLine.textContent = 'Drink the glowing violet vial from Muque';
-    setPrompt('[F] / Click · Drink Violet Vial', 'violet');
+    objLine.textContent = 'Drink the glowing violet vial';
   }, 9600));
 }
 
@@ -1025,39 +1051,38 @@ function drinkVioletVial() {
   act1Step = 'drinking';
   setPrompt('');
   outpost.startDrink();
+  vmDrinkT = 2.0;
   audio.drinkPotion();
   canvas.className = 'recovering';
   log('KAEL', "Whoa… tastes like cold lightning. Everything's sharpening up.", 4.6, true, 'amazed');
   timers.push(setTimeout(() => {
     canvas.className = '';
-    log('MUQUE', "Good. Rest a few minutes and let your head clear — I'll be outside by the ship.", 5.2, true, 'warm');
+    log('MUQUE', "Good. We're on a basalt rock inside M64 — nowhere near Hoag's Object. My array caught a strange signal from far beyond, and my ship's right outside. Walk around freely whenever you're ready.", 8.2, true, 'warm');
     // Muque walks out to the sliding outpost door with footsteps + hydraulic hiss!
     outpost.startMuqueExit();
     audio.doorOpen(false);
-    objLine.textContent = 'Rest quietly inside the outpost…';
   }, 4200));
   timers.push(setTimeout(() => {
     audio.doorOpen(true);
   }, 7600));
   timers.push(setTimeout(() => {
     act1Step = 'readyLeave';
-    objLine.textContent = 'Walk around (WASD) & inspect terminal — or go meet Muque';
-    setPrompt("[F] / Click · \"I'm feeling better now — maybe I should meet Muque\"", 'violet');
+    objLine.textContent = 'Explore freely — step through the east door anytime';
     ctrlHint.classList.remove('hidden');
-    ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Outpost · <b>Drag / ←→</b> Look · Click Terminal &amp; Rack · <b>[F]</b> Meet Muque';
+    ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Use · <b>L</b> Light · <b>T</b> Talk';
   }, 9400));
 }
 
 function leaveOutpostToShip() {
-  if (act1Step !== 'readyLeave') return;
+  if (act1Step === 'leaving') return;
   act1Step = 'leaving';
   audio.consoleClick(640);
   setPrompt('');
-  log('KAEL', "I'm feeling better now… maybe I should meet Muque.", 3.6, true, 'calm');
+  log('KAEL', "I'm feeling better now… stepping outside to see Muque.", 3.6, true, 'calm');
   outpost.setDoorOpen(true);
   audio.doorOpen(false);
-  [0.5, 1.0, 1.5].forEach(delay => timers.push(setTimeout(() => audio.footstep('metal'), delay * 1000)));
-  timers.push(setTimeout(() => { enterShipExterior(); }, 2100));
+  [0.45, 0.9].forEach(delay => timers.push(setTimeout(() => audio.footstep('metal'), delay * 1000)));
+  timers.push(setTimeout(() => { enterShipExterior(); }, 1500));
 }
 
 // ---------- ACT II: 3D Front Reveal of Muque's Big Ship -> 180° Interior Bridge Tour ----------
@@ -1071,14 +1096,9 @@ function enterShipExterior() {
   extWalkX = 2.0; extWalkZ = 34.0; extYaw = 0.06; extYawGoal = 0.06; extPitch = 0.04;
   hoveredItem = null;
   actLabel.textContent = 'ACT II · MQ-01 EXTERIOR';
-  objLine.textContent = "Walk freely around MQ-01 & crashed RV-04 · Hover + [H] or Click to inspect";
-  setPrompt('[F] / Click · Board Muque\'s Ship (MQ-01)');
+  objLine.textContent = "Roam M64 freely — walk up MQ-01's ramp whenever you're ready";
   ctrlHint.classList.remove('hidden');
-  ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Planet · <b>Drag / ←→</b> Look 360° · <b>Hover + H</b> / Click Inspect · <b>F</b> Board Bridge';
-  log('KAEL', "Wait… THAT'S your ship? Mine fits inside it.", 4.6, true, 'amazed');
-  timers.push(setTimeout(() => {
-    log('MUQUE', "Built for deep jumps between galaxies. Come inside — I'll show you how she runs.", 5.2, false, 'calm');
-  }, 4800));
+  ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Inspect · <b>L</b> Light · <b>T</b> Talk';
 }
 
 function enterBridge() {
@@ -1092,12 +1112,10 @@ function enterBridge() {
   stepsBox.classList.remove('hidden');
   lookBar.classList.remove('hidden');
   ctrlHint.classList.remove('hidden');
-  ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Anywhere · <b>Drag / Q-E / ←→</b> Look 360° · <b>Hover + H</b> / Click Any Item';
+  ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Use · <b>L</b> Light · <b>T</b> Talk';
   updateStepUI();
-  actLabel.textContent = 'ACT II · MQ-01 SHIP TOUR';
-  objLine.textContent = 'Look around — start at [1] Reactor Core or click any object to talk';
-  setPrompt('');
-  log('MUQUE', "Welcome aboard MQ-01. Look anywhere — 360 degrees. Every scar in here has a story. Start far left at the Reactor.", 6.0, true, 'warm');
+  actLabel.textContent = 'ACT II · MQ-01 BRIDGE';
+  objLine.textContent = 'Explore freely — use any station, door, locker or bunk in any order';
 }
 
 function activateStation(id) {
@@ -1111,53 +1129,35 @@ function activateStation(id) {
     if (id === 'airlock') {
       const open = bridge.toggleAirlock();
       audio.doorOpen(!open);
-      log('MUQUE', open ? ex.lineOpen : ex.lineClose, 4.8, true, 'warm');
-      if (open) log('KAEL', ex.kael, 3.4, false, 'calm');
     } else if (id === 'locker') {
       openArmoryPanel();
     } else if (id === 'chair') {
       bridge.toggleChairSwivel();
       audio.seatSwivel();
-      log('MUQUE', ex.line, 5.0, true, 'warm');
-      log('KAEL', ex.kael, 3.4, false, ex.kaelMood || 'warm');
     } else if (id === 'sys_left') {
       const stealth = bridge.toggleStealthLighting();
       audio.stationLock(stealth ? 0 : 2);
-      log('MUQUE', stealth ? ex.lineOn : ex.lineOff, 4.2, true, stealth ? 'serious' : 'calm');
     } else if (id === 'sys_right') {
       audio.ventCool();
-      log('MUQUE', ex.line, 4.4, true, 'calm');
-      log('KAEL', ex.kael, 3.2, false, 'amazed');
     } else if (id === 'vent_left' || id === 'vent_right') {
       const on = bridge.toggleAirflow();
       audio.airFlow(on);
-      log('MUQUE', on ? ex.lineOn : ex.lineOff, 4.0, true, 'calm');
     } else if (id === 'conduits') {
       bridge.triggerConduitSweep();
       audio.chime(660, 0.5);
       setTimeout(() => audio.chime(880, 0.5), 180);
-      log('MUQUE', ex.line, 4.6, true, 'calm');
-      log('KAEL', ex.kael, 3.2, false, 'curious');
     } else if (id === 'yoke') {
       bridge.triggerYokeTest();
       audio.consoleClick(480);
       setTimeout(() => audio.updateEngine(0.35), 120);
       setTimeout(() => audio.updateEngine(0), 1450);
-      log('MUQUE', ex.line, 4.4, true, 'warm');
-      log('KAEL', ex.kael, 3.4, false, 'happy');
     } else if (id === 'radar_bank') {
       audio.chime(920, 0.25); setTimeout(() => audio.chime(660, 0.35), 220);
-      log('MUQUE', ex.line, 5.4, true, 'calm');
-      log('KAEL', ex.kael, 3.6, false, 'amazed');
     } else if (id === 'nav_bank') {
       audio.stationLock(3);
-      log('MUQUE', ex.line, 5.0, true, 'warm');
-      log('KAEL', ex.kael, 3.4, false, 'calm');
     } else if (id === 'server_left' || id === 'server_right') {
       bridge.triggerConduitSweep();
       audio.chime(id === 'server_left' ? 540 : 780, 0.38);
-      log('MUQUE', ex.line, 5.4, true, 'calm');
-      log('KAEL', ex.kael, 3.6, false, 'curious');
     } else if (id === 'bunk') {
       toggleBunkRest();
     } else if (id === 'cells') {
@@ -1165,19 +1165,14 @@ function activateStation(id) {
         inventory.add('cell');
         audio.pickupItem();
         syncInvUI();
-        aiSay('pickup_cell');
       } else {
         audio.chime(840, 0.35);
-        log('MUQUE', ex.line, 4.6, false, 'warm');
       }
     } else if (id === 'patch_crate') {
       if (!inventory.has('patch')) {
         inventory.add('patch');
         audio.pickupItem();
         syncInvUI();
-        aiSay('pickup_patch');
-      } else {
-        log('KAEL', "Already grabbed the spare hull patch kit.", 3.2, false, 'calm');
       }
     }
     return;
@@ -1213,9 +1208,9 @@ function activateStation(id) {
     } else if (id === 'helm') {
       bridge.triggerYokeTest();
       audio.consoleClick(520);
-      if (stage === 'explore') {
-        log('MUQUE', "She's warmed up and waiting. Click the purple prompt or press [F] / [H] to begin your 5 flight trials!", 4.8, true, 'warm');
-        setPrompt('[F] / [H] / Click · Ready — Start Co-Pilot Flight Trials', 'violet');
+      if (stage === 'explore' || stage === 'bridge') {
+        lookBar.classList.add('hidden');
+        startAct4Trials();
       } else {
         log('MUQUE', "Running attitude gimbal test across the yoke.", 4.0, true, 'calm');
       }
@@ -1224,7 +1219,7 @@ function activateStation(id) {
     } else if (id === 'array') {
       bridge.triggerArrayBoost();
       audio.playPrimeSequence('m64');
-      log('MUQUE', info.line, 5.2, true, 'serious');
+      openComparator();
     }
     if (stage === 'bridge' && doneStations.size < STATION_ORDER.length) {
       const rem = STATION_ORDER.filter(k => !doneStations.has(k)).map(k => `[${STATION_ORDER.indexOf(k) + 1}] ${k.toUpperCase()}`);
@@ -1243,27 +1238,14 @@ function activateStation(id) {
   if (id === 'array') { bridge.triggerArrayBoost(); audio.playPrimeSequence('m64'); }
   updateStepUI();
   objLine.textContent = `${doneStations.size} / 5 · ${info.act.replace(/^\d+\s*\/\s*5\s*·\s*/, '')}`;
-  log('MUQUE', info.line, 5.6, true, id === 'array' ? 'serious' : 'warm');
-  log('KAEL', info.kael, 4.0, false, id === 'array' ? 'curious' : 'amazed');
 
   if (doneStations.size === STATION_ORDER.length) {
     timers.push(setTimeout(() => {
       stepsBox.classList.add('hidden');
       actLabel.textContent = 'ACT III · TWIN SIGNALS';
-      objLine.textContent = 'Open the Signal Comparator to compare Buoy-07 & M64';
-      setPrompt('[F] / Click · Compare Buoy-07 vs M64 Signal', 'violet');
+      objLine.textContent = 'Check [5] Deep Array to compare Buoy-07 & M64';
       audio.setTension(0.78);
-      log('MUQUE', "Pull up your Buoy-07 recording next to mine. Watch this.", 4.6, true, 'serious');
-    }, 5200));
-  } else {
-    const nextId = STATION_ORDER.find(k => !doneStations.has(k));
-    if (nextId) {
-      timers.push(setTimeout(() => {
-        if (stage === 'bridge' && !doneStations.has(nextId)) {
-          objLine.textContent = `Next: [${STATION_ORDER.indexOf(nextId) + 1}] ${nextId.toUpperCase()}${nextId === 'reactor' ? ' (Ignite Core)' : ''} — or explore Door, Bunk & Locker`;
-        }
-      }, 4200));
-    }
+    }, 3200));
   }
 }
 
@@ -1344,10 +1326,8 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
     ctrlHint.classList.remove('hidden');
     ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Anywhere · <b>Drag / Q-E / ←→</b> Look 360° · <b>Hover + H</b> / Click Any Item · <b>[F]</b> Start Trials';
     actLabel.textContent = 'FREE EXPLORATION · MQ-01';
-    objLine.textContent = 'Explore the ship at your own pace — start flight trials when ready';
-    setPrompt('[F] / Click · Ready — Start Co-Pilot Flight Trials', 'violet');
+    objLine.textContent = 'Explore freely — click [3] Helm anytime to fly';
     audio.setTension(0.54);
-    log('MUQUE', "Take a minute to walk around and get to know her — check the door, the gear locker, the chair. Tell me when you're ready to fly.", 6.0, true, 'warm');
   });
 });
 
@@ -1618,10 +1598,9 @@ function advanceFinale() {
     lookBar.classList.add('hidden');
     ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Outside · <b>Drag / Q-E / ←→</b> Look 360° · <b>[F]</b> Advance';
     actLabel.textContent = 'ACT V · OUTER PERIMETER';
-    objLine.textContent = 'Step carefully through the smoke to see what hit';
-    setPrompt('[F] / Click · Search Ahead in the Smoke', 'violet');
-    log('KAEL', "Smoke everywhere… weapons ready. Nothing moving out there yet.", 4.6, false, 'scared');
-    log('MUQUE', "Stay close. Let's push past those rocks and check the crater.", 4.2, false, 'urgent');
+    objLine.textContent = 'Run out into the smoke — shoot glowing boulders with [2] Rifle';
+    log('KAEL', "Smoke everywhere… weapons ready. Let's check what hit.", 4.6, false, 'scared');
+    log('MUQUE', "Stay close. Push out past the rocks and look around.", 4.2, false, 'urgent');
   } else if (finaleStep === 'search') {
     finaleStep = 'searching';
     setPrompt('');
@@ -1999,7 +1978,14 @@ function triggerHoveredItem() {
   audio.consoleClick(740);
   if (stage === 'outpost' && id === 'vial') { drinkVioletVial(); return true; }
   if (stage === 'outpost' && EXTRA_OBJECTS[id]) {
+    if (id === 'out_door') { leaveOutpostToShip(); return true; }
     log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
+    return true;
+  }
+  if (stage === 'outpost' && id === 'out_door') { leaveOutpostToShip(); return true; }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'ship_ramp') {
+    if (stage === 'exterior') { enterBridge(); aiSay('ramp_board'); }
+    else { finaleStep = 'blast3'; advanceFinale(); aiSay('seat_launch'); }
     return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'wreck_rv04') {
@@ -2017,7 +2003,25 @@ function triggerHoveredItem() {
     return true;
   }
   if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
-    if (id === 'bunk' && stage === 'finale') aiSay('bunk_during_alarm');
+    if (stage === 'finale' && !shipExt.grp.visible && id === 'airlock') {
+    const open = bridge.toggleAirlock();
+    audio.doorOpen(!open);
+    if (finaleStep === 'arm' || finaleStep === 'blast1') {
+      finaleStep = 'arm';
+      advanceFinale();
+    }
+    return;
+  }
+  if (stage === 'finale' && !shipExt.grp.visible && id === 'locker') {
+    if (!inventory.has('rifle')) {
+      inventory.add('rifle'); rifleEquipped = true; arm.unlocked = true; arm.loaded = true; arm.ammo = 8;
+      bridge.setLockerOpen(true); audio.lockerOpen(true); audio.cellLoad(); syncInvUI();
+      aiSay('pickup_rifle');
+    }
+    openArmoryPanel();
+    return;
+  }
+  if (id === 'bunk' && stage === 'finale') aiSay('bunk_during_alarm');
     activateStation(id);
     return true;
   }
@@ -2047,6 +2051,7 @@ window.addEventListener('keydown', e => {
   if (k === 't' && stage !== 'mission' && stage !== 'trials') { e.preventDefault(); toggleAiChat(true); return; }
   if (k === 'c' && stage !== 'trials' && stage !== 'mission') {
     isCrouching = !isCrouching;
+    camDipY = isCrouching ? -0.065 : 0.04;
     if (isCrouching) aiSay('crouch');
     return;
   }
@@ -2085,12 +2090,13 @@ canvas.addEventListener('pointerdown', e => {
   if (stage === 'outpost' && act1Step === 'offer') {
     const h = raycaster.intersectObject(outpost.vial, true);
     if (h.length) { drinkVioletVial(); dragging = false; }
-  } else if (stage === 'outpost' && act1Step === 'readyLeave') {
+  } else if (stage === 'outpost' && act1Step !== 'wake') {
     const hits = raycaster.intersectObjects(outpost.clickables || [], false);
     if (hits.length) {
       const id = hits[0].object.userData.stationId;
       audio.consoleClick(720);
-      if (EXTRA_OBJECTS[id]) log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
+      if (id === 'out_door') leaveOutpostToShip();
+      else if (EXTRA_OBJECTS[id]) log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
       dragging = false;
     }
   } else if (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) {
@@ -2111,6 +2117,7 @@ canvas.addEventListener('pointerdown', e => {
 window.addEventListener('pointermove', e => {
   const dx = ptrLocked ? (e.movementX || 0) : (e.clientX - lastX);
   const dy = ptrLocked ? (e.movementY || 0) : (e.clientY - lastY);
+  if (dragging || ptrLocked) { vmLookDX += dx; vmLookDY += dy; }
   lastX = e.clientX; lastY = e.clientY;
   if (dragging || ptrLocked) {
     // Completely unrestricted 360° free look (pointer-lock OR drag!)
@@ -2244,10 +2251,44 @@ function moveInsideBridge(dt, t, speed = 3.9) {
 function loop(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   const t = now * 0.001;
+  fpsFrames++; fpsAccum += dt;
+  if (fpsAccum >= 0.75) { window.__wgFps = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0; }
   if (interactCooldown > 0) interactCooldown = Math.max(0, interactCooldown - dt);
   if (rifleCooldown > 0) rifleCooldown = Math.max(0, rifleCooldown - dt);
   if (muzzleT > 0) { muzzleT -= dt; if (muzzleT <= 0) muzzleFlashEl?.classList.add('hidden'); }
+  if (vmDrinkT > 0) vmDrinkT = Math.max(0, vmDrinkT - dt);
   crouchY += ((isCrouching ? -0.52 : 0) - crouchY) * Math.min(1, dt * 10);
+  camDipY *= Math.pow(0.012, dt);
+
+  // Dynamic FOV boost when sprinting on foot or firing thrusters / Shift-boosting!
+  const onFootSprint = keys.has('shift') && Math.hypot(walkVX, walkVZ, extVX, extVZ) > 1.2 && stage !== 'trials';
+  const trialBoost = stage === 'trials' ? Math.min(10, trSpeed * 0.09 + (keys.has('shift') ? 4.5 : 0)) : 0;
+  const launchBoost = (stage === 'finale' && finaleStep === 'launch' && launchIgnited) ? Math.min(10, finaleLaunchT * 1.4) : 0;
+  const targetFov = 64 + (onFootSprint ? 6.0 : 0) + trialBoost + launchBoost;
+  if (Math.abs(camera.fov - targetFov) > 0.04) {
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5.0);
+    camera.updateProjectionMatrix();
+  }
+
+  // Keep foreground viewmodel synced with equipped tool / carried Aux Cell / Act I Violet Vial!
+  const wantTool = (stage === 'trials' || isRestingOnBunk || stage === 'mission' || (stage === 'finale' && finaleStep === 'launch'))
+    ? 'none'
+    : (stage === 'outpost' && (act1Step === 'offer' || vmDrinkT > 0) ? 'vial'
+      : (rifleEquipped ? 'rifle'
+        : (inventory.has('cell') && !cellSlotted ? 'cell'
+          : (inventory.has('patch') && stage !== 'exterior' ? 'patch' : 'none'))));
+  viewmodel.setTool(wantTool);
+  const moveSpdRatio = Math.min(1, Math.hypot(walkVX, walkVZ, extVX, extVZ) / (onFootSprint ? 10 : 4.2));
+  viewmodel.update(dt, t, {
+    speedRatio: moveSpdRatio,
+    sprinting: onFootSprint,
+    crouching: isCrouching,
+    lookDX: vmLookDX,
+    lookDY: vmLookDY,
+    drinking: vmDrinkT > 0
+  });
+  vmLookDX = 0; vmLookDY = 0;
+
   const pxScale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   updateLogs(dt);
   drawReactorSchematic(dt, t);
@@ -2280,7 +2321,8 @@ function loop(now) {
     bridge.update(dt, t, null, null, surf => audio.footstep(surf));
     camera.position.set(bx, by, bz);
     camera.rotation.set(bridgePitch + (0.72 - bridgePitch) * e, bridgeYaw + (Math.PI - 0.15 - bridgeYaw) * e, 0);
-    renderer.render(scene, camera);
+    if (ch2Composer.enabled) ch2Composer.render();
+    else renderer.render(scene, camera);
     requestAnimationFrame(loop);
     return;
   } else if (bunkProg > 0) {
@@ -2312,10 +2354,10 @@ function loop(now) {
         walkStepAccum += dt * (spd / 3.2);
         if (walkStepAccum > 0.44) { walkStepAccum = 0; audio.footstep('metal'); }
       }
-      camera.position.set(walkX, 1.56 + bob + crouchY, walkZ);
+      camera.position.set(walkX, 1.56 + bob + crouchY + camDipY, walkZ);
       camera.rotation.set(bridgePitch, outYaw, 0);
-      // Physical walk-through trigger: walk up to the East Airlock Door to physically step outside!
-      if (act1Step === 'readyLeave' && walkX > 3.25 && walkZ < -1.15 && interactCooldown <= 0) {
+      // Physical walk-through trigger: walk up to the East Airlock Door anytime after waking!
+      if (act1Step !== 'wake' && act1Step !== 'leaving' && walkX > 3.25 && walkZ < -1.15 && interactCooldown <= 0) {
         leaveOutpostToShip();
         aiSay('door_walk_out');
       }
@@ -2351,7 +2393,7 @@ function loop(now) {
       walkStepAccum += dt * (spd / 7.5);
       if (walkStepAccum > (sprinting ? 0.28 : 0.40)) { walkStepAccum = 0; audio.footstep('stone'); }
     }
-    camera.position.set(extWalkX, 2.35 + bob + crouchY, extWalkZ);
+    camera.position.set(extWalkX, 2.35 + bob + crouchY + camDipY, extWalkZ);
     camera.rotation.set(extPitch, extYaw, 0);
     // Physical walk-up trigger: walk right up MQ-01's front boarding ramp to enter the bridge!
     if (Math.abs(extWalkX) < 2.6 && extWalkZ < 15.2 && extWalkZ > 9.0 && interactCooldown <= 0) {
@@ -2379,10 +2421,25 @@ function loop(now) {
       shipExt.update(t, dt, extWalkX, extWalkZ, surf => audio.footstep(surf), dist => {
         if (dist < 14) {
           finaleShake = Math.max(finaleShake, 0.55);
+          camDipY = Math.min(camDipY, -0.07);
           audio.explosion(0.75);
           if (t - lastMeteorMsgT > 5.0) { lastMeteorMsgT = t; aiSay('meteor_near'); }
         }
       });
+      // Organic free-roam Blast #2 trigger: walk further out into the smoke instead of pressing [F]!
+      if (finaleStep === 'search' && Math.hypot(extWalkX, extWalkZ - 17.5) > 20.5) {
+        finaleStep = 'searching';
+        triggerBlast(1.5, 0.96);
+        shipExt.setBlastFX(2);
+        audio.setFireLevel(0.95);
+        audio.startTremor(0.85);
+        audio.startAlarm();
+        finaleStep = 'blast2';
+        shipExt.setMuqueUrgent(true, extWalkX, extWalkZ);
+        actLabel.textContent = 'ACT V · DIRECT STRIKE NEAR MQ-01';
+        objLine.textContent = 'MQ-01 is burning — sprint back up the ramp!';
+        log('MUQUE', "NO! Right beside the ship! We have to leave RIGHT NOW — run back up the ramp!", 4.6, false, 'urgent');
+      }
       if (keys.has('q')) extYawGoal += 2.05 * dt;
       if (keys.has('e')) extYawGoal -= 2.05 * dt;
       extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 11.0);
@@ -2458,12 +2515,13 @@ function loop(now) {
     bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
     const nextId = stage === 'bridge' ? STATION_ORDER.find(id => !doneStations.has(id)) : null;
     bridge.update(dt, t, nextId, null, surf => audio.footstep(surf));
-    camera.position.set(walkX, 1.85 + bob + crouchY, walkZ);
+    camera.position.set(walkX, 1.85 + bob + crouchY + camDipY, walkZ);
     camera.rotation.set(bridgePitch, bridgeYaw, 0);
     if (stage === 'compare') drawCompareWaves(t);
   }
 
-  renderer.render(scene, camera);
+  if (ch2Composer.enabled) ch2Composer.render();
+  else renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
