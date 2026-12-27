@@ -108,7 +108,10 @@
         <div class="eyebrow" style="margin-bottom:2px;color:#c79eff">MQ-01 · Deep-Space Signal Comparator</div>
         <h2>BUOY-07 vs. M64 RECORDING</h2>
       </div>
-      <div class="guide-stamp" id="cmp-badge">UNVERIFIED</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="guide-stamp" id="cmp-badge">UNVERIFIED</div>
+        <button id="cmp-close" class="modal-x" title="Close Comparator (Esc)">×</button>
+      </div>
     </div>
 
     <div class="dist-strip">
@@ -241,6 +244,87 @@
   </div>
 </div>
 
+<!-- Interactive MQ-01 Fusion Reactor Control Panel ([1] REACTOR) -->
+<div id="reactor-modal" class="hidden">
+  <div class="guide-sheet rx-sheet">
+    <div class="guide-head" style="margin-bottom:8px">
+      <div>
+        <div class="eyebrow" style="margin-bottom:2px;color:#ffb469">MQ-01 · Engineering · D-He³ Fusion Core</div>
+        <h2 style="font-size:18px">REACTOR CORE CONTROL</h2>
+      </div>
+      <div class="guide-stamp" id="rx-badge">COLD</div>
+    </div>
+
+    <div class="rx-layout">
+      <div class="rx-vis">
+        <canvas id="rx-canvas" width="420" height="220"></canvas>
+        <div class="rx-stats">
+          <span>OUTPUT <b id="rx-mw">0</b> MW</span>
+          <span>TEMP <b id="rx-temp">290</b> K</span>
+          <span>MAG <b id="rx-mag">OFF</b></span>
+          <span>COOL <b id="rx-cool">IDLE</b></span>
+        </div>
+      </div>
+
+      <div class="rx-ctrls">
+        <button id="rx-fuel" class="rx-btn"><b>1 · FUEL VALVE</b><span id="rx-fuel-st">CLOSED</span></button>
+        <button id="rx-field" class="rx-btn"><b>2 · MAG CONTAINMENT</b><span id="rx-field-st">OFFLINE</span></button>
+        <button id="rx-pump" class="rx-btn"><b>3 · COOLANT PUMP</b><span id="rx-pump-st">IDLE</span></button>
+        <button id="rx-ignite" class="rx-btn rx-ign"><b>4 · CORE IGNITION</b><span id="rx-ign-st">STANDBY</span></button>
+        <div class="rx-slider-wrap">
+          <div class="rx-sl-head"><span>OUTPUT THROTTLE</span><b id="rx-pwr-val">65%</b></div>
+          <input id="rx-power" type="range" min="20" max="100" value="65">
+        </div>
+        <button id="rx-vent" class="rx-btn rx-warn"><b>EMERGENCY</b><span>VENT HEAT</span></button>
+      </div>
+    </div>
+
+    <div class="cmp-status" id="rx-tip" style="margin-top:10px">Start-up order: Open Fuel Valve → Lock Mag Containment → Start Coolant Pump → Ignite Core.</div>
+    <div class="guide-foot" style="margin-top:10px">
+      <div class="g-tip">Press [Esc] or Close anytime — your reactor settings stay live on the bridge!</div>
+      <button id="rx-close" class="confirm-teal">Return to Bridge</button>
+    </div>
+  </div>
+</div>
+
+<!-- Interactive MQ-01 Scout Rifle Locker & Training Range (Gear Locker) -->
+<div id="armory-modal" class="hidden">
+  <div class="guide-sheet rx-sheet" style="border-color:rgba(98,245,200,0.38)">
+    <div class="guide-head" style="margin-bottom:8px">
+      <div>
+        <div class="eyebrow" style="margin-bottom:2px;color:#62f5c8">MQ-01 · Armory Locker · Plasma-Pulse Scout Rifle</div>
+        <h2 style="font-size:18px">SCOUT RIFLE TRAINING</h2>
+      </div>
+      <div class="guide-stamp" id="arm-badge">LOCKED</div>
+    </div>
+
+    <div class="rx-layout">
+      <div class="rx-vis" style="border-color:rgba(98,245,200,0.24)">
+        <canvas id="arm-canvas" width="420" height="220" style="cursor:crosshair"></canvas>
+        <div class="rx-stats">
+          <span>CELL <b id="arm-ammo">0 / 8</b></span>
+          <span>SAFETY <b id="arm-safe">ON</b></span>
+          <span>HITS <b id="arm-hits">0 / 3</b></span>
+          <span>RANGE <b id="arm-state">STOWED</b></span>
+        </div>
+      </div>
+
+      <div class="rx-ctrls">
+        <button id="arm-unlock" class="rx-btn"><b>1 · RACK CLAMP</b><span id="arm-unlock-st">LOCKED</span></button>
+        <button id="arm-load" class="rx-btn" disabled><b>2 · LOAD PLASMA CELL</b><span id="arm-load-st">EMPTY</span></button>
+        <button id="arm-safety" class="rx-btn" disabled><b>3 · SAFETY SWITCH</b><span id="arm-safety-st">SAFE</span></button>
+        <button id="arm-reload" class="rx-btn" disabled><b>RELOAD</b><span>REPLACE CELL (8)</span></button>
+        <div class="cmp-status" id="arm-tip" style="margin:2px 0 0;font-size:11px;line-height:1.4">Follow Muque's drill: Unlock Rack → Load Plasma Cell → Safety OFF → click moving target 3 times!</div>
+      </div>
+    </div>
+
+    <div class="guide-foot" style="margin-top:10px">
+      <div class="g-tip">Tip: Move crosshair over the holographic target and click to test-fire. [Esc] stows safely.</div>
+      <button id="arm-close" class="confirm-teal">Return to Bridge</button>
+    </div>
+  </div>
+</div>
+
 <!-- Chapter II Ending Card -->
 <div id="ch2-end" class="hidden">
   <div class="title-wrap ch2-card">
@@ -266,6 +350,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=23"></script>
+<script type="module" src="src/ch2_main.js?v=38"></script>
 </body>
 </html>

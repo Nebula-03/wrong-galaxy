@@ -6,7 +6,8 @@
 import {
   makeRockMaps, makeHullMaps,
   makeHexArmorMaps, makeHullGreebleMaps, makeQuiltedLeatherMaps,
-  makeBraidedCableMaps, makeBlueTrussTex, makeDeckGrateMaps, makeCockpitConsoleTex
+  makeBraidedCableMaps, makeBlueTrussTex, makeDeckGrateMaps, makeCockpitConsoleTex,
+  makeServerRackTex, makeOutpostTerminalTex, makeControllerPadTex
 } from './textures.js?v=2';
 
 function makeGlowSprite(rgba, size = 4) {
@@ -78,21 +79,108 @@ function buildMuqueFigure() {
   return { grp, torso, head, armL, armR };
 }
 
-// Wrecked tiny RV-04 tug silhouette (placed outside outpost & beside Muque's huge ship for scale!)
+// Heavily crashed, torn-apart RV-04 wreck in an impact crater — ONLY the cockpit survived thanks to Kael's secret shield dome!
 function buildWreckedRV04() {
   const grp = new THREE.Group();
-  const hullMaps = makeHullMaps([86, 78, 72], 0.62);
-  const bodyMat = new THREE.MeshStandardMaterial({ map: hullMaps.map, bumpMap: hullMaps.bumpMap, roughness: 0.85, metalness: 0.42 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x24282e, roughness: 0.88, metalness: 0.45 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.0, 4.2), bodyMat);
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 1.4), darkMat); nose.position.set(0, -0.2, 2.4);
-  const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 2.6), darkMat); wingL.position.set(-2.1, -0.3, -0.4); wingL.rotation.z = 0.25;
-  const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 2.6), darkMat); wingR.position.set(2.1, -0.3, -0.4); wingR.rotation.z = -0.2;
-  const thr = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 1.1, 10), darkMat); thr.rotation.x = Math.PI / 2; thr.position.set(0, 0, -2.3);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.68, 0.14), new THREE.MeshBasicMaterial({ color: 0x221c22, transparent: true, opacity: 0.72 }));
-  glass.position.set(0, 0.35, 2.12);
-  grp.add(body, nose, wingL, wingR, thr, glass);
-  grp.rotation.set(0.14, 0.55, -0.22);
+  const hullMaps = makeHullMaps([52, 46, 44], 0.72);
+  const bodyMat = new THREE.MeshStandardMaterial({ map: hullMaps.map, bumpMap: hullMaps.bumpMap, color: 0x3a322f, roughness: 0.92, metalness: 0.36 });
+  const scorchMaps = makeRockMaps('rust');
+  const scorchMat = new THREE.MeshStandardMaterial({ map: scorchMaps.map, bumpMap: scorchMaps.bumpMap, bumpScale: 0.35, color: 0x261f1d, roughness: 0.96, metalness: 0.14 });
+  const darkMat = new THREE.MeshStandardMaterial({ map: hullMaps.map, bumpMap: hullMaps.bumpMap, color: 0x1a1d22, roughness: 0.88, metalness: 0.45 });
+
+  // Jagged scorched impact crater mound ring (real displaced basalt chunks, zero smooth donut!)
+  const rimGeo = new THREE.DodecahedronGeometry(1, 1);
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2;
+    const r = 4.2 + (k % 3) * 0.55;
+    const rk = new THREE.Mesh(rimGeo, scorchMat);
+    const sx = 1.6 + (k % 2) * 0.9;
+    rk.scale.set(sx, 0.55 + (k % 3) * 0.25, 1.35 + (k % 2) * 0.5);
+    rk.position.set(Math.cos(a) * r * 1.15, -0.58, Math.sin(a) * r * 0.92);
+    rk.rotation.set(k * 0.7, a, k * 0.4);
+    grp.add(rk);
+  }
+
+  // Main crashed fuselage buried nose-down, snapped open at the tail!
+  const wreckBody = new THREE.Group();
+  const frontPod = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.75, 2.7), bodyMat);
+  frontPod.position.set(0, 0.3, 0.8);
+  const tornRear = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.45, 2.0), scorchMat);
+  tornRear.position.set(-0.35, 0.65, -1.65); tornRear.rotation.set(-0.32, 0.28, -0.18);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.15, 1.1), scorchMat);
+  nose.position.set(0, -0.15, 2.35); nose.rotation.x = 0.35;
+  // Bent twisted starboard wing still hanging on
+  const wingR = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 2.1), bodyMat);
+  wingR.position.set(2.1, 0.1, -0.2); wingR.rotation.set(0.22, -0.35, -0.58);
+  // Broken thruster bell skewed off rear
+  const thr = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.68, 1.1, 10), darkMat);
+  thr.rotation.set(Math.PI / 2 + 0.35, 0.4, 0.2); thr.position.set(0.55, 0.55, -2.55);
+  // Shattered dark cockpit glass
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 0.12), new THREE.MeshBasicMaterial({ color: 0x16222c, transparent: true, opacity: 0.78 }));
+  glass.position.set(0, 0.58, 2.14);
+  // Bent snapped radio antenna mast
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.1, 6), darkMat);
+  mast.position.set(-0.9, 1.55, 0.1); mast.rotation.z = 0.65;
+  wreckBody.add(frontPod, tornRear, nose, wingR, thr, glass, mast);
+
+  // SECRET COCKPIT SURVIVAL SHIELD BUBBLE — still weakly shimmering around Kael's cockpit pod!
+  const shieldMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `
+      uniform float uTime; varying vec3 vN; varying vec3 vV;
+      void main() {
+        float rim = pow(max(1.0 - abs(dot(normalize(vN), normalize(vV))), 0.0), 2.2);
+        float flick = 0.58 + 0.42 * sin(uTime * 11.0) * sin(uTime * 3.7);
+        vec3 col = mix(vec3(0.22, 0.85, 1.0), vec3(0.55, 1.0, 0.92), rim);
+        gl_FragColor = vec4(col * (0.28 + rim * 1.4) * flick, (0.14 + rim * 0.68) * flick);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  });
+  const secretShield = new THREE.Mesh(new THREE.SphereGeometry(2.35, 24, 18), shieldMat);
+  secretShield.position.set(0, 0.42, 0.95);
+  wreckBody.add(secretShield);
+  const shieldLight = new THREE.PointLight(0x52e0ff, 1.15, 11);
+  shieldLight.position.set(0, 1.1, 1.2);
+  wreckBody.add(shieldLight);
+
+  wreckBody.rotation.set(0.38, 0.52, -0.44);
+  grp.add(wreckBody);
+
+  // Snapped-off PORT WING & scattered hull debris lying meters away in the dust!
+  const snappedWing = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.26, 2.3), bodyMat);
+  snappedWing.position.set(-4.6, -0.35, 2.4); snappedWing.rotation.set(-0.24, 0.92, 0.42);
+  const chunk1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 1.4), scorchMat);
+  chunk1.position.set(3.8, -0.3, 2.9); chunk1.rotation.set(0.3, 0.7, -0.5);
+  const chunk2 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 0.9), darkMat);
+  chunk2.position.set(-2.9, -0.45, -3.4); chunk2.rotation.set(-0.4, 1.2, 0.3);
+  grp.add(snappedWing, chunk1, chunk2);
+
+  // Weak glowing ember fire + rising black soot smoke plume from the torn rear engine!
+  const emberSp = makeGlowSprite('rgba(255,112,32,0.86)', 3.6);
+  emberSp.position.set(-0.4, 1.15, -1.6);
+  const emberLight = new THREE.PointLight(0xff7824, 1.4, 12);
+  emberLight.position.set(-0.4, 1.4, -1.5);
+  grp.add(emberSp, emberLight);
+
+  const sootTex = makeSmokeTex([32, 28, 30]);
+  const sootPlumes = [];
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sootTex, transparent: true, depthWrite: false, opacity: 0.48 }));
+    sp.position.set(-0.4 + (Math.random() - 0.5) * 1.4, 1.2 + i * 1.35, -1.6 + (Math.random() - 0.5) * 1.4);
+    const s = 2.6 + i * 0.85; sp.scale.set(s, s, 1);
+    grp.add(sp); sootPlumes.push({ sp, spd: 0.9 + Math.random() * 0.6 });
+  }
+
+  grp.userData.updateWreck = (t) => {
+    shieldMat.uniforms.uTime.value = t;
+    emberLight.intensity = 0.9 + Math.sin(t * 14) * 0.45;
+    shieldLight.intensity = 0.75 + 0.4 * Math.sin(t * 7.5);
+    sootPlumes.forEach(p => {
+      p.sp.position.y += p.spd * 0.016;
+      if (p.sp.position.y > 9.5) p.sp.position.y = 1.0;
+    });
+  };
   return grp;
 }
 
@@ -155,14 +243,47 @@ export function buildOutpostScene() {
     grp.add(m);
   });
 
-  // Subtle side listening desk + faint glowing monitor bar on left
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 1.2), ribMat);
+  // Detailed listening workstation + dual screen + keyboard + wall server rack + overhead beams!
+  const termTex = makeOutpostTerminalTex();
+  const rackTex = makeServerRackTex();
+  const padTex = makeControllerPadTex();
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.25), ribMat);
   desk.position.set(-2.9, 0.95, -3.5);
-  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.58, 0.08), new THREE.MeshBasicMaterial({ color: 0x0b1d26 }));
-  mon.position.set(-3.0, 1.4, -3.9); mon.rotation.y = 0.28;
-  const monGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.44), new THREE.MeshBasicMaterial({ color: 0x3ecfb4, transparent: true, opacity: 0.38 }));
-  monGlow.position.set(-2.96, 1.4, -3.84); monGlow.rotation.y = 0.28;
-  grp.add(desk, mon, monGlow);
+  const deskLegL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.92, 1.0), ribMat); deskLegL.position.set(-3.9, 0.46, -3.5);
+  const deskLegR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.92, 1.0), ribMat); deskLegR.position.set(-1.9, 0.46, -3.5);
+  const mon = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.80, 0.10), ribMat);
+  mon.position.set(-2.95, 1.48, -3.88); mon.rotation.y = 0.28;
+  const monGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.68), new THREE.MeshBasicMaterial({ map: termTex }));
+  monGlow.position.set(-2.92, 1.48, -3.82); monGlow.rotation.y = 0.28;
+  const kbPad = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.34), new THREE.MeshBasicMaterial({ map: padTex }));
+  kbPad.position.set(-2.85, 1.03, -3.26); kbPad.rotation.set(-Math.PI / 2 + 0.14, 0, 0.28);
+  // Left-wall blade server / power distribution cabinet with blinking LEDs
+  const serverCab = new THREE.Mesh(new THREE.BoxGeometry(0.58, 2.7, 1.45), ribMat);
+  serverCab.position.set(-4.28, 1.35, -1.65);
+  const serverFace = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 2.52), new THREE.MeshBasicMaterial({ map: rackTex }));
+  serverFace.position.set(-3.98, 1.35, -1.65); serverFace.rotation.y = Math.PI / 2;
+  // Overhead steel cross-beams for realistic industrial depth
+  [-3.2, -1.0, 1.2].forEach(bz => {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.22, 0.26), ribMat);
+    beam.position.set(0, 3.24, bz);
+    grp.add(beam);
+  });
+  // Recovery cot rail edge subtly visible near player's spawn corner
+  const cotBase = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.42, 0.95), ribMat);
+  cotBase.position.set(2.2, 0.21, 0.45);
+  const cotPad = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.12, 0.85), new THREE.MeshStandardMaterial({ color: 0x262932, roughness: 0.88 }));
+  cotPad.position.set(2.2, 0.48, 0.45);
+  grp.add(desk, deskLegL, deskLegR, mon, monGlow, kbPad, serverCab, serverFace, cotBase, cotPad);
+
+  // Clickable objects inside the Outpost (terminal & exit door!)
+  const outClickables = [];
+  const makeOutHit = (w, h, d, x, y, z, id, tip) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    m.position.set(x, y, z); m.userData = { stationId: id, tip };
+    grp.add(m); outClickables.push(m);
+  };
+  makeOutHit(1.8, 1.1, 0.9, -2.95, 1.38, -3.55, 'out_terminal', 'LISTENING TERMINAL · Click to Read Telemetry');
+  makeOutHit(0.7, 2.7, 1.5, -4.1, 1.35, -1.65, 'out_server', 'OUTPOST SERVER RACK · Check Hab Power');
 
   // Heavy sliding airlock exit door on the RIGHT bulkhead (Muque walks out here!)
   const outDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.85, 1.85), ribMat);
@@ -227,7 +348,7 @@ export function buildOutpostScene() {
   let muqueState = 'stay'; // stay | leaving | gone
   let doorOpenGoal = 0, doorSlide = 0, stepAccum = 0;
   return {
-    grp, vial,
+    grp, vial, clickables: outClickables,
     showVial(show) { vial.visible = show && !drunk; },
     startDrink() { if (!drunk && !drinking) { drinking = true; drinkProg = 0; } },
     startMuqueExit() {
@@ -250,6 +371,7 @@ export function buildOutpostScene() {
     },
     update(dt, t, onStep) {
       flareLight.intensity = 2.6 + Math.sin(t * 14) * 0.7;
+      if (wreck.userData.updateWreck) wreck.userData.updateWreck(t);
       smokes.forEach(sm => {
         sm.sp.position.y += sm.spd * dt;
         if (sm.sp.position.y > 10) sm.sp.position.y = 0.4;
@@ -618,10 +740,84 @@ export function buildBigShipExteriorScene() {
   muque.grp.rotation.y = -0.28;
   grp.add(muque.grp);
 
+  // Act V Impact Finale FX: distant blast smoke + roaring fire & black smoke surrounding MQ-01!
+  const blastFx = new THREE.Group();
+  const darkSmokeTex = makeSmokeTex([48, 42, 46]);
+  const greySmokeTex = makeSmokeTex([108, 96, 88]);
+  const distPlumes = [];
+  for (let i = 0; i < 16; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: i % 2 === 0 ? greySmokeTex : darkSmokeTex, transparent: true, depthWrite: false, opacity: 0.48
+    }));
+    const bx = (i - 7.5) * 9.5 + (Math.random() - 0.5) * 8;
+    const by = 1.5 + Math.random() * 14;
+    const bz = -34 - Math.random() * 28;
+    sp.position.set(bx, by, bz);
+    const sz = 14 + Math.random() * 16;
+    sp.scale.set(sz * 1.2, sz, 1);
+    blastFx.add(sp);
+    distPlumes.push({ sp, spd: 1.4 + Math.random() * 1.8 });
+  }
+  // Close roaring fires & thick black/ash smoke surrounding MQ-01 after Blast #2!
+  const shipFireGrp = new THREE.Group();
+  const firePlumes = [];
+  const fireLights = [];
+  [[-10, 8], [11, 7], [-14, -4], [14, -2], [-4, 15], [5, 14], [0, -14]].forEach(([fx, fz]) => {
+    const fSp = makeGlowSprite('rgba(255,108,24,0.88)', 8.2);
+    fSp.position.set(fx, 4.4, fz);
+    shipFireGrp.add(fSp);
+    firePlumes.push({ sp: fSp, base: 7.4 + Math.random() * 2.8, ph: Math.random() * 6.28 });
+    const fl = new THREE.PointLight(0xff7828, 2.8, 28);
+    fl.position.set(fx, 4.6, fz);
+    shipFireGrp.add(fl);
+    fireLights.push(fl);
+    for (let s = 0; s < 3; s++) {
+      const bSm = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: darkSmokeTex, transparent: true, depthWrite: false, opacity: 0.62
+      }));
+      bSm.position.set(fx + (Math.random() - 0.5) * 3.5, 5.2 + s * 4.2, fz + (Math.random() - 0.5) * 3.5);
+      const ss = 9.5 + s * 4.0;
+      bSm.scale.set(ss, ss * 0.9, 1);
+      shipFireGrp.add(bSm);
+      distPlumes.push({ sp: bSm, spd: 2.2 + Math.random() * 1.6, wrapMax: 24, baseY: 3.5 });
+    }
+  });
+  blastFx.visible = false;
+  shipFireGrp.visible = false;
+  grp.add(blastFx, shipFireGrp);
+
+  // Clickable hitbox on crashed RV-04 so player can inspect the secret cockpit survival shield!
+  const wreckHit = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.5, 9.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  wreckHit.position.set(-23, 1.2, -4);
+  wreckHit.userData = { stationId: 'wreck_rv04', tip: 'CRASHED RV-04 · Inspect Secret Shield Pod' };
+  grp.add(wreckHit);
+
   return {
     grp,
+    clickables: [wreckHit],
+    setBlastFX(level = 0) {
+      // 0 = clean | 1 = distant blast smoke | 2 = MQ-01 surrounded by fire & black smoke!
+      blastFx.visible = level >= 1;
+      shipFireGrp.visible = level >= 2;
+      key.color.setHex(level >= 2 ? 0xff9b5a : 0xfff0d4);
+      key.intensity = level >= 2 ? 1.65 : 2.1;
+    },
     update(t) {
       muque.torso.position.y = 1.52 + Math.sin(t * 1.8) * 0.02;
+      if (wreck.userData.updateWreck) wreck.userData.updateWreck(t);
+      if (blastFx.visible) {
+        distPlumes.forEach(p => {
+          p.sp.position.y += p.spd * 0.016;
+          if (p.sp.position.y > (p.wrapMax || 28)) p.sp.position.y = p.baseY || 1.2;
+        });
+      }
+      if (shipFireGrp.visible) {
+        firePlumes.forEach(fp => {
+          const s = fp.base * (0.86 + Math.sin(t * 11 + fp.ph) * 0.22);
+          fp.sp.scale.set(s, s * 1.12, 1);
+        });
+        fireLights.forEach((fl, i) => { fl.intensity = 2.0 + Math.sin(t * 13 + i) * 1.1; });
+      }
     }
   };
 }
@@ -637,10 +833,24 @@ export function buildBigBridgeScene() {
   const trussTex = makeBlueTrussTex(10);
   const consoleTexL = makeCockpitConsoleTex(0);
   const consoleTexR = makeCockpitConsoleTex(1);
+  const rackTex = makeServerRackTex();
+  const padTex = makeControllerPadTex();
 
-  // Darker stealth obsidian/graphite cockpit materials!
-  const armorMat = new THREE.MeshStandardMaterial({ color: 0x10141a, roughness: 0.58, metalness: 0.46 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x0a0d12, roughness: 0.54, metalness: 0.52 });
+  // Live spinning phosphor Radar canvas (mounted right on the Tactical Radar Bank!)
+  const radCv = document.createElement('canvas'); radCv.width = radCv.height = 256;
+  const radCtx = radCv.getContext('2d');
+  const radTex = new THREE.CanvasTexture(radCv); radTex.encoding = THREE.sRGBEncoding;
+
+  // Cohesive dark obsidian-charcoal metallic greeble surface across the ENTIRE cockpit (matches BAY 02!)
+  const armorMaps = makeHullGreebleMaps(1.4, 0.9);
+  const armorMat = new THREE.MeshStandardMaterial({
+    map: armorMaps.map, bumpMap: armorMaps.bumpMap, bumpScale: 0.15,
+    color: 0x3a414b, roughness: 0.56, metalness: 0.48
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    map: armorMaps.map, bumpMap: armorMaps.bumpMap, bumpScale: 0.12,
+    color: 0x242a32, roughness: 0.50, metalness: 0.56
+  });
   const deckMat = new THREE.MeshStandardMaterial({ map: grateMaps.map, bumpMap: grateMaps.bumpMap, bumpScale: 0.14, color: 0x505862, roughness: 0.64, metalness: 0.40 });
   const hexOuterMat = new THREE.MeshStandardMaterial({ map: hexMaps.map, bumpMap: hexMaps.bumpMap, bumpScale: 0.14, roughnessMap: hexMaps.roughnessMap, color: 0x434a54, roughness: 0.58, metalness: 0.48 });
   const roofMat = new THREE.MeshStandardMaterial({ map: greebMaps.map, bumpMap: greebMaps.bumpMap, bumpScale: 0.16, color: 0x3c434d, roughness: 0.64, metalness: 0.42 });
@@ -657,7 +867,10 @@ export function buildBigBridgeScene() {
   sideAmberL.position.set(-4.4, 2.0, -1.0);
   const sideTealR = new THREE.PointLight(0x4ad8be, 0.42, 12);
   sideTealR.position.set(4.4, 2.0, -1.0);
-  grp.add(amb, mainLight, sideAmberL, sideTealR);
+  const alarmLight = new THREE.PointLight(0xff2818, 0, 26);
+  alarmLight.position.set(0, 3.35, -0.4);
+  grp.add(amb, mainLight, sideAmberL, sideTealR, alarmLight);
+  let alarmOn = false;
 
   // Grated dark deck floor + signature glowing mint-cyan edge walkway strips (frame_18!)
   const floor = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.2, 32), deckMat);
@@ -736,25 +949,81 @@ export function buildBigBridgeScene() {
     grp.add(sc);
   });
 
-  // Rear cabin bulkhead (visible when looking around 180° — frame_16 & frame_18!)
-  const rearWall = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.2, 0.35), roofMat);
-  rearWall.position.set(0, 1.9, 3.85);
-  // Heavy dark sliding armored airlock door + dark hallway recess + beveled frame + glowing cyan button
-  const doorHall = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.9), new THREE.MeshBasicMaterial({ color: 0x05080f }));
-  doorHall.position.set(0, 1.46, 3.66); doorHall.rotation.y = Math.PI;
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.18, 3.12, 0.32), trimMat);
-  doorFrame.position.set(0, 1.56, 3.68);
+  // Rear cabin bulkhead SPLIT OPEN around the real sliding airlock doorway!
+  const rearWall = new THREE.Group();
+  const rwL = new THREE.Mesh(new THREE.BoxGeometry(4.85, 4.2, 0.35), roofMat); rwL.position.set(-3.36, 1.9, 3.85);
+  const rwR = new THREE.Mesh(new THREE.BoxGeometry(4.85, 4.2, 0.35), roofMat); rwR.position.set(3.36, 1.9, 3.85);
+  const rwTop = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.12, 0.35), roofMat); rwTop.position.set(0, 3.44, 3.85);
+  rearWall.add(rwL, rwR, rwTop);
+
+  // Hollow 3-piece beveled door frame (no solid block blocking the doorway!)
+  const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.96, 0.42), trimMat); jambL.position.set(-0.98, 1.48, 3.74);
+  const jambR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.96, 0.42), trimMat); jambR.position.set(0.98, 1.48, 3.74);
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.20, 0.42), trimMat); lintel.position.set(0, 2.96, 3.74);
+  grp.add(jambL, jambR, lintel);
+
   const doorPanel = new THREE.Group();
-  doorPanel.position.set(0, 0, 0);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.86, 2.90, 0.36), roofMat);
-  door.position.set(0, 1.46, 3.62);
-  const doorWinFrame = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.84, 0.10), trimMat);
-  doorWinFrame.position.set(0, 2.18, 3.43);
-  const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.66), new THREE.MeshBasicMaterial({ color: 0x050b12 }));
-  doorWin.position.set(0, 2.18, 3.37); doorWin.rotation.y = Math.PI;
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.82, 2.86, 0.26), roofMat);
+  door.position.set(0, 1.43, 3.60);
+  const doorWinFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.80, 0.08), trimMat);
+  doorWinFrame.position.set(0, 2.16, 3.45);
+  const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.62), new THREE.MeshBasicMaterial({ color: 0x0b1622, transparent: true, opacity: 0.48 }));
+  doorWin.position.set(0, 2.16, 3.40); doorWin.rotation.y = Math.PI;
   const doorBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 14), cyanStripMat);
-  doorBtn.rotation.x = Math.PI / 2; doorBtn.position.set(0.66, 1.38, 3.40);
+  doorBtn.rotation.x = Math.PI / 2; doorBtn.position.set(0.64, 1.38, 3.43);
   doorPanel.add(door, doorWinFrame, doorWin, doorBtn);
+
+  // ---------- REAL 3D CREW QUARTERS & REACTOR CORRIDOR (behind the airlock door, z = 3.8 -> 9.6!) ----------
+  const bay = new THREE.Group();
+  const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 5.8), deckMat); bayFloor.position.set(0, -0.09, 6.75);
+  const bayCeil = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.20, 5.8), trimMat); bayCeil.position.set(0, 3.12, 6.75);
+  const bayWallL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), roofMat); bayWallL.position.set(-2.12, 1.56, 6.75);
+  const bayWallR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), roofMat); bayWallR.position.set(2.12, 1.56, 6.75);
+  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.3, 0.26), roofMat); bayBack.position.set(0, 1.56, 9.55);
+  bay.add(bayFloor, bayCeil, bayWallL, bayWallR, bayBack);
+  // Overhead steel ribs & glowing cyan walkway strips leading inside
+  [5.0, 6.7, 8.4].forEach(bz => {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.18, 0.22), trimMat);
+    rib.position.set(0, 2.98, bz); bay.add(rib);
+  });
+  [-0.68, 0.68].forEach(bx => {
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.03, 5.2), cyanStripMat);
+    st.position.set(bx, 0.02, 6.6); bay.add(st);
+  });
+  const bayAmber = new THREE.PointLight(0xffb068, 1.35, 9.5); bayAmber.position.set(0, 2.65, 6.4);
+  const bayCyan = new THREE.PointLight(0x48e6cc, 0.9, 7.5); bayCyan.position.set(0.9, 1.5, 7.4);
+  bay.add(bayAmber, bayCyan);
+  // Left wall: 2 Stacked Crew Sleeping Bunks (Muque's quarters!)
+  const mattMat = new THREE.MeshStandardMaterial({ color: 0x2a303d, roughness: 0.9 });
+  const pillMat = new THREE.MeshStandardMaterial({ color: 0x4b423c, roughness: 0.88 });
+  [0.52, 1.68].forEach(by => {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 2.35), trimMat); frame.position.set(-1.45, by, 6.7);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 2.22), mattMat); pad.position.set(-1.45, by + 0.12, 6.7);
+    const pill = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.10, 0.42), pillMat); pill.position.set(-1.45, by + 0.22, 7.5);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.28), new THREE.MeshBasicMaterial({ color: 0xffc078 })); lamp.position.set(-1.95, by + 0.48, 7.4);
+    bay.add(frame, pad, pill, lamp);
+  });
+  // Right wall: Auxiliary Energy Cell Rack (3 glowing cyan vertical cylinders!) + supply crate
+  const cellRack = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.25, 1.65), trimMat); cellRack.position.set(1.68, 1.12, 6.7);
+  bay.add(cellRack);
+  [-0.45, 0, 0.45].forEach(cz => {
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.45, 14), new THREE.MeshBasicMaterial({ color: 0x48f0d4, transparent: true, opacity: 0.85 }));
+    cyl.position.set(1.42, 1.12, 6.7 + cz);
+    const capT = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 14), chromeMat); capT.position.set(1.42, 1.88, 6.7 + cz);
+    const capB = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 14), chromeMat); capB.position.set(1.42, 0.36, 6.7 + cz);
+    bay.add(cyl, capT, capB);
+  });
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.54, 0.92), armorMat); crate.position.set(1.52, 0.27, 8.35);
+  bay.add(crate);
+  // Back bulkhead circular Reactor Core Observation Hatch + glowing amber core + sign
+  const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.11, 12, 28), chromeMat);
+  hatchRing.position.set(0, 1.56, 9.38);
+  const hatchCore = new THREE.Mesh(new THREE.CircleGeometry(0.70, 28), new THREE.MeshBasicMaterial({ color: 0xffa852, side: THREE.DoubleSide }));
+  hatchCore.position.set(0, 1.56, 9.39); hatchCore.rotation.y = Math.PI;
+  const baySign = makePlateLabel('QUARTERS · BAY 02', '#ffb469');
+  baySign.position.set(0, 2.66, 9.35); baySign.rotation.y = Math.PI;
+  bay.add(hatchRing, hatchCore, baySign);
+  grp.add(bay);
 
   // Vertical open gear / rifle locker with recessed shelf & twin dark rifle silhouettes (frame_16!)
   const lockerBack = new THREE.Mesh(new THREE.BoxGeometry(1.38, 2.75, 0.56), trimMat);
@@ -762,19 +1031,58 @@ export function buildBigBridgeScene() {
   const lockerRecess = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.95), new THREE.MeshBasicMaterial({ color: 0x080b10 }));
   lockerRecess.position.set(2.42, 1.58, 3.17); lockerRecess.rotation.y = Math.PI;
   const rifleGrp = new THREE.Group();
-  [-0.22, 0.22].forEach(rx => {
-    const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.65, 0.09), armorMat);
-    rifle.position.set(2.42 + rx, 1.52, 3.12);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.52, 8), chromeMat);
-    barrel.position.set(2.42 + rx, 2.38, 3.12);
-    rifleGrp.add(rifle, barrel);
+  [-0.25, 0.25].forEach(rx => {
+    const r = new THREE.Group();
+    r.position.set(2.42 + rx, 0, 3.10);
+    // Detailed sci-fi plasma scout rifle silhouette (stock, grip, receiver, cell pack, optic rail, barrel, shroud)
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.44, 0.14), trimMat); stock.position.set(0, 0.92, -0.02);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.11), trimMat); grip.position.set(0, 1.24, -0.09); grip.rotation.x = 0.28;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.86, 0.17), armorMat); body.position.set(0, 1.56, 0.0);
+    const cell = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.10), cyanStripMat); cell.position.set(0, 1.48, -0.09);
+    const optic = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.30, 0.08), chromeMat); optic.position.set(0, 1.66, 0.12);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.62, 10), chromeMat); barrel.position.set(0, 2.26, 0.01);
+    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.09), trimMat); muzzle.position.set(0, 2.52, 0.01);
+    r.add(stock, grip, body, cell, optic, barrel, muzzle);
+    rifleGrp.add(r);
   });
   grp.add(rifleGrp);
   const lockerGlow = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.08, 0.08), cyanStripMat);
   lockerGlow.position.set(2.42, 2.84, 3.12);
   const lockerLight = new THREE.PointLight(0x42dec8, 0.15, 4.5);
   lockerLight.position.set(2.42, 2.55, 2.85);
-  grp.add(rearWall, doorHall, doorFrame, doorPanel, lockerBack, lockerRecess, lockerGlow, lockerLight);
+
+  // Rear-left Engineering Blade Server & Breaker Rack + Rear-right Telemetry Rack (detailed ship computers!)
+  const srvL = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.72, 0.62), trimMat);
+  srvL.position.set(-2.55, 1.36, 3.44);
+  const srvLFace = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 2.48), new THREE.MeshBasicMaterial({ map: rackTex }));
+  srvLFace.position.set(-2.55, 1.36, 3.12); srvLFace.rotation.y = Math.PI;
+  const srvR = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.72, 0.62), trimMat);
+  srvR.position.set(-4.08, 1.36, 3.10); srvR.rotation.y = 0.28;
+  const srvRFace = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 2.48), new THREE.MeshBasicMaterial({ map: rackTex }));
+  srvRFace.position.set(-3.99, 1.36, 2.79); srvRFace.rotation.y = Math.PI + 0.28;
+
+  // Dedicated angled Tactical Circular Radar Pedestal right between [2] SHIELDS and [3] HELM!
+  const radPed = new THREE.Group();
+  radPed.position.set(-1.42, 0, -3.62); radPed.rotation.y = 0.30; radPed.scale.setScalar(0.84);
+  const radBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.56), armorMat); radBase.position.y = 0.48;
+  const radHood = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.82, 0.20), trimMat); radHood.position.set(0, 1.24, -0.08); radHood.rotation.x = -0.35;
+  const radScr = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), new THREE.MeshBasicMaterial({ map: radTex }));
+  radScr.position.set(0, 1.24, 0.05); radScr.rotation.x = -0.35;
+  const radPad = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.24), new THREE.MeshBasicMaterial({ map: padTex }));
+  radPad.position.set(0, 0.97, 0.22); radPad.rotation.x = -Math.PI / 2 + 0.18;
+  radPed.add(radBase, radHood, radScr, radPad);
+
+  // Right-side Tactical Telemetry Mini-Tower between [3] HELM and [4] STAR MAP
+  const navPed = new THREE.Group();
+  navPed.position.set(1.42, 0, -3.62); navPed.rotation.y = -0.30; navPed.scale.setScalar(0.84);
+  const navBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.56), armorMat); navBase.position.y = 0.48;
+  const navScr = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.42), new THREE.MeshBasicMaterial({ map: consoleTexR }));
+  navScr.position.set(0, 1.20, 0.09); navScr.rotation.x = -0.45;
+  const navPad = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.26), new THREE.MeshBasicMaterial({ map: padTex }));
+  navPad.position.set(0, 0.98, 0.24); navPad.rotation.x = -Math.PI / 2 + 0.2;
+  navPed.add(navBase, navScr, navPad);
+
+  grp.add(rearWall, doorPanel, lockerBack, lockerRecess, lockerGlow, lockerLight, srvL, srvLFace, srvR, srvRFace, radPed, navPed);
 
   // Signature diamond-quilted espresso leather armored co-pilot chair right next to Kael!
   const muqueSeat = buildArmoredPilotChair(leatherMaps, armorMat, trimMat);
@@ -866,6 +1174,14 @@ export function buildBigBridgeScene() {
   makeHit(5.2, 0.52, 0.65, 0, 1.48, -5.4, 0, 'conduits', 'POWER CONDUITS · Run Diagnostic Sweep');
   // Physical twin-grip flight yoke directly inside the player's reach!
   makeHit(0.75, 0.65, 0.45, 0, 1.25, -4.04, 0, 'yoke', 'FLIGHT YOKE · Test Gimbal & Thrusters');
+  // New detailed Radar Tower, Nav Telemetry Terminal & Blade Server Racks!
+  makeHit(0.95, 1.55, 0.75, -1.42, 0.85, -3.62, 0.30, 'radar_bank', 'LONG-RANGE RADAR · Sweep Contacts');
+  makeHit(0.95, 1.40, 0.75, 1.42, 0.82, -3.62, -0.30, 'nav_bank', 'NAV COMPUTER · Run Trajectory Check');
+  makeHit(1.4, 2.7, 0.8, -2.55, 1.36, 3.25, 0, 'server_left', 'CORE SERVER RACK · Check Bus Diagnostics');
+  makeHit(1.4, 2.7, 0.8, -4.0, 1.36, 2.9, 0.28, 'server_right', 'COMMS BUFFER RACK · Ping Signal Log');
+  // Clickable objects inside the Crew Quarters bay behind the airlock door!
+  makeHit(1.2, 2.4, 2.4, -1.45, 1.25, 6.7, 0, 'bunk', 'CREW BUNKS · Click to Inspect');
+  makeHit(0.9, 2.3, 1.8, 1.55, 1.15, 6.7, 0, 'cells', 'AUX ENERGY CELLS · Check Charge');
 
   // Mini glowing 3D holo-galaxies floating above Station 4 (Star Map!)
   const holoGrp = new THREE.Group();
@@ -885,9 +1201,13 @@ export function buildBigBridgeScene() {
     g.position.set(x, 0.95, z);
     g.rotation.y = -d.angle;
 
-    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.72, 0.95), trimMat);
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.72, 0.95), armorMat);
     consoleBox.position.y = -0.25;
     g.add(consoleBox);
+    // Crisp illuminated mechanical keyboard / controller switch bank on every station lip!
+    const kb = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.34), new THREE.MeshBasicMaterial({ map: padTex }));
+    kb.position.set(0, 0.12, 0.38); kb.rotation.x = -Math.PI / 2 + 0.16;
+    g.add(kb);
 
     // Angled console glass screen
     const scrMat = d.id === 'array'
@@ -937,6 +1257,7 @@ export function buildBigBridgeScene() {
 
     const plate = makePlateLabel(d.title, d.color);
     plate.position.set(0, d.id === 'starmap' ? 1.02 : 0.86, 0.08);
+    plate.visible = false; // No cluttered floating nameplates — hover tooltip shows name cleanly!
     g.add(plate);
 
     const ringGlow = makeGlowSprite(d.color === '#ffb469' ? 'rgba(255,180,104,0.85)' : (d.color === '#63d8ff' ? 'rgba(99,216,255,0.85)' : (d.color === '#62f5c8' ? 'rgba(98,245,200,0.85)' : (d.color === '#b89cff' ? 'rgba(184,156,255,0.85)' : 'rgba(255,142,168,0.85)'))), 1.05);
@@ -976,6 +1297,15 @@ export function buildBigBridgeScene() {
       this.setPowerLevel(reactorPowered);
       return stealthMode;
     },
+    setEmergencyAlarm(on) {
+      alarmOn = Boolean(on);
+      if (!alarmOn) {
+        alarmLight.intensity = 0;
+        bayAmber.color.setHex(0xffb068);
+        bayAmber.intensity = 1.35;
+        this.setPowerLevel(reactorPowered);
+      }
+    },
     toggleAirflow() {
       airflowOn = !airflowOn;
       return airflowOn;
@@ -995,11 +1325,11 @@ export function buildBigBridgeScene() {
       }
     },
     resetStations() {
-      Object.values(stations).forEach(st => { st.done = false; st.glow.visible = true; st.plate.visible = true; });
+      Object.values(stations).forEach(st => { st.done = false; st.glow.visible = true; st.plate.visible = false; });
     },
     setFlightMode(inFlight) {
       Object.values(stations).forEach(st => {
-        st.plate.visible = !inFlight;
+        st.plate.visible = false;
         if (inFlight) st.glow.visible = false;
       });
     },
@@ -1016,6 +1346,9 @@ export function buildBigBridgeScene() {
       airlockOpen = !airlockOpen;
       return airlockOpen;
     },
+    isAirlockOpen() {
+      return airlockOpen && airlockSlide > 0.65;
+    },
     toggleLocker() {
       lockerOpen = !lockerOpen;
       lockerLight.intensity = lockerOpen ? 1.85 : 0.15;
@@ -1025,6 +1358,16 @@ export function buildBigBridgeScene() {
       // Smooth sliding rear airlock door!
       airlockSlide += ((airlockOpen ? 1 : 0) - airlockSlide) * Math.min(1, dt * 3.0);
       doorPanel.position.x = -airlockSlide * 1.55;
+      // Strobing crimson emergency & fire alarm lighting inside MQ-01 during Act V blasts!
+      if (alarmOn) {
+        const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 5.8), 2.0);
+        alarmLight.intensity = 0.4 + pulse * 3.2;
+        cyanStripMat.color.setHex(pulse > 0.42 ? 0xff3424 : 0x4a0e0c);
+        mainLight.color.setHex(0xff3824);
+        mainLight.intensity = 0.35 + pulse * 0.95;
+        bayAmber.color.setHex(0xff3020);
+        bayAmber.intensity = 0.5 + pulse * 1.8;
+      }
       // Scout rifles visibly slide out & tilt slightly when unlocked!
       rackPull += ((lockerOpen ? 1 : 0) - rackPull) * Math.min(1, dt * 3.5);
       rifleGrp.position.z = -rackPull * 0.22;
@@ -1110,15 +1453,38 @@ export function buildBigBridgeScene() {
       }
 
       Object.values(stations).forEach(st => {
-        if (!st.done && st.plate.visible) {
+        if (!st.done && activeId !== null) {
           const isNext = st.def.id === activeId;
-          st.glow.material.opacity = isNext ? 0.65 + Math.sin(t * 5) * 0.3 : 0.25;
-          const sc = isNext ? 1.25 + Math.sin(t * 5) * 0.18 : 0.72;
+          st.glow.visible = true;
+          st.glow.material.opacity = isNext ? 0.58 + Math.sin(t * 4.2) * 0.25 : 0.14;
+          const sc = isNext ? 0.85 + Math.sin(t * 4.2) * 0.12 : 0.45;
           st.glow.scale.set(sc, sc, 1);
+        } else if (!st.done) {
+          st.glow.visible = false;
         }
       });
 
       if (tick++ % 3 === 0) {
+        // Animate live circular phosphor LONG-RANGE RADAR sweep!
+        radCtx.fillStyle = '#040d14'; radCtx.fillRect(0, 0, 256, 256);
+        radCtx.strokeStyle = 'rgba(72,226,198,0.28)'; radCtx.lineWidth = 1.6;
+        [40, 76, 110].forEach(rr => { radCtx.beginPath(); radCtx.arc(128, 128, rr, 0, Math.PI * 2); radCtx.stroke(); });
+        radCtx.beginPath(); radCtx.moveTo(18, 128); radCtx.lineTo(238, 128); radCtx.moveTo(128, 18); radCtx.lineTo(128, 238); radCtx.stroke();
+        const sa = t * 1.65;
+        const sg = radCtx.createRadialGradient(128, 128, 4, 128, 128, 112);
+        sg.addColorStop(0, 'rgba(72,240,204,0.18)'); sg.addColorStop(1, 'rgba(72,240,204,0)');
+        radCtx.fillStyle = sg; radCtx.beginPath(); radCtx.moveTo(128, 128); radCtx.arc(128, 128, 112, sa - 0.52, sa); radCtx.closePath(); radCtx.fill();
+        radCtx.strokeStyle = '#62f5c8'; radCtx.lineWidth = 2.6;
+        radCtx.beginPath(); radCtx.moveTo(128, 128); radCtx.lineTo(128 + Math.cos(sa) * 110, 128 + Math.sin(sa) * 110); radCtx.stroke();
+        // M64 (center), Hoag's Object blip, Unknown Signal blip!
+        radCtx.fillStyle = '#ffb469'; radCtx.beginPath(); radCtx.arc(128, 128, 4.5, 0, Math.PI * 2); radCtx.fill();
+        radCtx.fillStyle = '#7cb8ff'; radCtx.beginPath(); radCtx.arc(72, 168, 4.0, 0, Math.PI * 2); radCtx.fill();
+        radCtx.fillStyle = (Math.sin(t * 5) > 0) ? '#ff8ea8' : '#7a3446';
+        radCtx.beginPath(); radCtx.arc(192, 68, 5.2, 0, Math.PI * 2); radCtx.fill();
+        radCtx.fillStyle = '#9cf5da'; radCtx.font = 'bold 11px monospace';
+        radCtx.fillText('M64', 135, 124); radCtx.fillText('UNK', 198, 66); radCtx.fillText('HOAG', 40, 182);
+        radTex.needsUpdate = true;
+
         // Animate HELM artificial horizon CRT!
         const hc = helmCtx;
         hc.fillStyle = '#051118'; hc.fillRect(0, 0, 320, 160);

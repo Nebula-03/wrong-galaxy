@@ -225,7 +225,11 @@ export class ImpactSparks {
     this.attr = new THREE.BufferAttribute(this.pos, 3);
     this.attr.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('position', this.attr);
-    this.mat = new THREE.PointsMaterial({ color: 0xffd27a, size: 0.75, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const sCv = document.createElement('canvas'); sCv.width = sCv.height = 32;
+    const sCx = sCv.getContext('2d'), sg = sCx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    sg.addColorStop(0, 'rgba(255,240,190,1)'); sg.addColorStop(0.35, 'rgba(255,180,90,0.65)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    sCx.fillStyle = sg; sCx.fillRect(0, 0, 32, 32);
+    this.mat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(sCv), color: 0xffd27a, size: 0.95, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
     this.obj = new THREE.Points(this.geo, this.mat);
   }
 

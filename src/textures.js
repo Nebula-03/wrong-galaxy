@@ -639,3 +639,84 @@ export function makeCockpitConsoleTex(variant = 0) {
   t.anisotropy = 4;
   return t;
 }
+
+// 8. Detailed Blade Server / Power Distribution Rack (status LEDs, vents, breaker toggles)
+export function makeServerRackTex() {
+  const W = 256, H = 512;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#0c1016'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#2c3848'; c.lineWidth = 4; c.strokeRect(4, 4, W - 8, H - 8);
+  for (let y = 16; y < H - 24; y += 44) {
+    c.fillStyle = '#151c26'; c.fillRect(14, y, W - 28, 36);
+    c.strokeStyle = '#263242'; c.lineWidth = 2; c.strokeRect(14, y, W - 28, 36);
+    // Horizontal ventilation slots
+    for (let vx = 24; vx < 126; vx += 8) {
+      c.fillStyle = '#080b10'; c.fillRect(vx, y + 8, 4, 20);
+    }
+    // Colored LED status indicator array
+    for (let k = 0; k < 6; k++) {
+      const r = hash3(y, k, 11);
+      c.fillStyle = r > 0.72 ? '#ffb454' : (r > 0.25 ? '#48f0cc' : '#304458');
+      c.beginPath(); c.arc(148 + k * 14, y + 18, 3.6, 0, Math.PI * 2); c.fill();
+    }
+    // Tiny label bar
+    c.fillStyle = '#223042'; c.fillRect(142, y + 26, 86, 4);
+  }
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
+
+// 9. Crisp Dual-Pane Outpost Listening Computer Screen (M64 telemetry + scrolling prime spectrum)
+export function makeOutpostTerminalTex() {
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#051018'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#3ecfb4'; c.lineWidth = 4; c.strokeRect(6, 6, W - 12, H - 12);
+  // Left spectrogram / waveform window
+  c.fillStyle = '#081a24'; c.fillRect(18, 22, 290, 148);
+  c.strokeStyle = '#2f6a78'; c.lineWidth = 2; c.strokeRect(18, 22, 290, 148);
+  c.strokeStyle = '#62f5c8'; c.lineWidth = 2.4; c.beginPath();
+  for (let x = 24; x < 302; x += 4) {
+    const p = Math.sin(x * 0.08) * 32 * (0.4 + 0.6 * Math.pow(Math.abs(Math.sin(x * 0.025)), 2));
+    if (x === 24) c.moveTo(x, 96 + p); else c.lineTo(x, 96 + p);
+  }
+  c.stroke();
+  c.fillStyle = '#9cf5da'; c.font = 'bold 14px monospace';
+  c.fillText('M64 ARRAY · PRIME LOCK 2·3·5·7·11', 26, 42);
+  // Right telemetry readout
+  c.fillStyle = '#081a24'; c.fillRect(322, 22, 172, 212);
+  c.strokeStyle = '#2f6a78'; c.strokeRect(322, 22, 172, 212);
+  const lines = [
+    ['HAB PRESS', '101.4 kPa', '#62f5c8'],
+    ['EXT TEMP', '-138 °C', '#ffb469'],
+    ['STORM', 'QUIET', '#62f5c8'],
+    ['RV-04', 'DEAD', '#ff7070'],
+    ['MQ-01', 'STANDBY', '#7cc8ff'],
+    ['SIGNAL', 'LIVE TX', '#c79eff']
+  ];
+  lines.forEach(([k, v, col], i) => {
+    c.fillStyle = '#7e9bb0'; c.font = '12px monospace'; c.fillText(k, 334, 52 + i * 30);
+    c.fillStyle = col; c.font = 'bold 13px monospace'; c.fillText(v, 412, 52 + i * 30);
+  });
+  // Bottom log bar
+  c.fillStyle = '#0b1e28'; c.fillRect(18, 184, 290, 50);
+  c.fillStyle = '#c79eff'; c.font = '13px monospace';
+  c.fillText('> REC #419: BEARING 042.7°', 28, 206);
+  c.fillStyle = '#7cc8ff'; c.fillText('> DIST: 17.0 Mly · M64', 28, 226);
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}
+
+// 10. Mechanical illuminated keyboard & controller switch bank
+export function makeControllerPadTex() {
+  const W = 256, H = 96;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#11161e'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#334254'; c.lineWidth = 3; c.strokeRect(3, 3, W - 6, H - 6);
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 10; k++) {
+    const col = (r === 0 && k >= 7) ? '#ffaa52' : ((r === 1 && k % 4 === 0) ? '#48e6c8' : '#26303d');
+    c.fillStyle = col; c.fillRect(12 + k * 23, 14 + r * 24, 18, 18);
+  }
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
+}

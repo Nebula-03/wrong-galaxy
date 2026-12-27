@@ -11,7 +11,7 @@ import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=18';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=21';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=22';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');

@@ -146,6 +146,7 @@ export class Chapter2Audio {
     } else {
       this.master.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.12);
       this.stopSpeech();
+      this.stopAlarm();
       clearTimeout(this.pulseTimer);
       clearTimeout(this.swellTimer);
       clearTimeout(this.arpTimer);
@@ -266,20 +267,40 @@ export class Chapter2Audio {
     return this.voiceEnabled;
   }
 
+  isSpeaking() {
+    if (!this.enabled || !this.voiceEnabled) return false;
+    if (this._speaking) return true;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      return Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending);
+    }
+    return false;
+  }
+
   stopSpeech() {
+    this._speechSeq = (this._speechSeq || 0) + 1;
+    this._speaking = false;
+    clearTimeout(this._speakFallback);
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
   }
 
-  speak(speaker, text, mood = 'calm') {
-    if (!this.enabled || !this.voiceEnabled) return;
-    this.duck(Math.max(2200, text.length * 68));
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  // Speaks EVERY sentence completely without calling cancel() mid-word!
+  speak(speaker, text, mood = 'calm', onDone = null) {
+    if (!this.enabled || !this.voiceEnabled) { if (onDone) onDone(); return; }
+    const clean = String(text).replace(/[—–]/g, ', ').replace(/\s+/g, ' ').trim();
+    const estMs = Math.max(3200, clean.length * 92);
+    this.duck(estMs + 600);
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (onDone) setTimeout(onDone, estMs);
+      return;
+    }
     try {
       const s = window.speechSynthesis;
-      s.cancel();
-      const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', '));
+      if (s.paused) s.resume();
+      const seq = (this._speechSeq = (this._speechSeq || 0) + 1);
+      this._speaking = true;
+      const u = new SpeechSynthesisUtterance(clean);
       const en = this.voices.filter(v => /^en/i.test(v.lang));
       const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
       const femRe = /zira|samantha|victoria|karen|aria|jenny|sonia|libby|emma|ava|maya|hazel|susan|female/i;
@@ -288,7 +309,7 @@ export class Chapter2Audio {
       const otherVoices = en.filter(v => !maleRe.test(v.name));
 
       if (speaker === 'MUQUE') {
-        const map = { warm: [1.05, 0.94], calm: [1.02, 0.92], serious: [0.96, 0.89], amazed: [1.09, 0.97], urgent: [1.08, 1.06] };
+        const map = { warm: [1.05, 0.94], calm: [1.02, 0.92], serious: [0.96, 0.89], amazed: [1.09, 0.97], urgent: [1.08, 1.04] };
         const pr = map[mood] || map.calm;
         u.pitch = pr[0]; u.rate = pr[1];
         if (femVoices.length) u.voice = femVoices[0];
@@ -296,15 +317,30 @@ export class Chapter2Audio {
         else if (en.length >= 2) u.voice = en[1];
       } else {
         // Kael (P1): warm, husky, casual alien man
-        const map = { calm: [0.82, 0.96], weak: [0.80, 0.72], curious: [0.92, 0.94], amazed: [0.98, 0.95], happy: [1.02, 1.06], scared: [1.04, 1.08] };
+        const map = { calm: [0.82, 0.96], weak: [0.80, 0.74], curious: [0.92, 0.94], amazed: [0.98, 0.95], happy: [1.02, 1.04], scared: [1.04, 1.06] };
         const pr = map[mood] || map.calm;
         u.pitch = pr[0]; u.rate = pr[1];
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
       }
-      u.volume = Math.max(0, Math.min(1, (mood === 'weak' ? 0.72 : 0.95) * this.volumes.master * this.volumes.voice));
+      u.volume = Math.max(0, Math.min(1, (mood === 'weak' ? 0.74 : 0.95) * this.volumes.master * this.volumes.voice));
+
+      const finish = () => {
+        if (this._speechSeq !== seq) return;
+        this._speaking = false;
+        clearTimeout(this._speakFallback);
+        if (onDone) onDone();
+      };
+      u.onend = finish;
+      u.onerror = finish;
+      clearTimeout(this._speakFallback);
+      // Generous fallback timeout in case a browser forgets to fire onend
+      this._speakFallback = setTimeout(finish, Math.max(5500, clean.length * 130));
       s.speak(u);
-    } catch (_) {}
+    } catch (_) {
+      this._speaking = false;
+      if (onDone) onDone();
+    }
   }
 
   chime(freq = 520, dur = 0.45) {
@@ -470,6 +506,107 @@ export class Chapter2Audio {
     g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.11, now + 0.14); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
     src.connect(bp); bp.connect(g); g.connect(this.sfxGain || this.master);
     src.start(now); src.stop(now + 0.95);
+  }
+
+  // Scout rifle plasma-cell snap & short capacitor whine
+  cellLoad() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.consoleClick(380);
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(280, now + 0.08); o.frequency.exponentialRampToValueAtTime(980, now + 0.36);
+    g.gain.setValueAtTime(0.0001, now + 0.08); g.gain.linearRampToValueAtTime(0.08, now + 0.14); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+    o.connect(g); g.connect(this.sfxGain || this.master);
+    o.start(now + 0.08); o.stop(now + 0.44);
+  }
+
+  // Crisp low-volume sci-fi plasma pulse test shot
+  plasmaShot() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(2600, now); lp.frequency.exponentialRampToValueAtTime(220, now + 0.18);
+    o.frequency.setValueAtTime(840, now); o.frequency.exponentialRampToValueAtTime(92, now + 0.16);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.16, now + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    o.connect(lp); lp.connect(g); g.connect(this.sfxGain || this.master);
+    o.start(now); o.stop(now + 0.22);
+  }
+
+  // Massive deep asteroid-impact blast boom + crunching rumble
+  explosion(power = 1.0) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const p = Math.max(0.6, Math.min(1.6, power));
+    // Sub-bass shockwave thump
+    const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(112, now);
+    o.frequency.exponentialRampToValueAtTime(24, now + 1.35 * p);
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.linearRampToValueAtTime(0.42 * p, now + 0.025);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 1.55 * p);
+    o.connect(og); og.connect(this.sfxGain || this.master);
+    o.start(now); o.stop(now + 1.65 * p);
+    // Low-pass filtered roar / debris crackle
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1150 * p, now);
+    lp.frequency.exponentialRampToValueAtTime(110, now + 2.2 * p);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(0.32 * p, now + 0.04);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 2.3 * p);
+    src.connect(lp); lp.connect(ng); ng.connect(this.reverb || this.master);
+    src.start(now); src.stop(now + 2.4 * p);
+  }
+
+  // Deep dramatic lift-off thruster roar for Chapter II escape finale
+  thrusterRoar() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(160, now); lp.frequency.exponentialRampToValueAtTime(680, now + 3.2);
+    o.frequency.setValueAtTime(42, now); o.frequency.exponentialRampToValueAtTime(128, now + 3.4);
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.24, now + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, now + 4.2);
+    o.connect(lp); lp.connect(g); g.connect(this.sfxGain || this.master);
+    o.start(now); o.stop(now + 4.4);
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8; bp.frequency.setValueAtTime(220, now); bp.frequency.exponentialRampToValueAtTime(920, now + 3.2);
+    const ng = this.ctx.createGain(); ng.gain.setValueAtTime(0.0001, now); ng.gain.linearRampToValueAtTime(0.22, now + 0.8); ng.gain.exponentialRampToValueAtTime(0.0001, now + 4.2);
+    src.connect(bp); bp.connect(ng); ng.connect(this.sfxGain || this.master);
+    src.start(now); src.stop(now + 4.4);
+  }
+
+  // Alternating ship emergency klaxon & fire-alert double-chirp (starts during Act V blasts!)
+  startAlarm() {
+    if (this.alarmTimer || !this.enabled || !this.ctx) return;
+    const tick = () => {
+      if (!this.enabled || !this.ctx || !this._alarmOn) { this.alarmTimer = null; return; }
+      const now = this.ctx.currentTime;
+      // Classic two-tone sci-fi hull/fire klaxon
+      [[640, 0.0], [465, 0.24]].forEach(([f, off]) => {
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f, now + off);
+        g.gain.setValueAtTime(0.0001, now + off);
+        g.gain.linearRampToValueAtTime(0.085, now + off + 0.02);
+        g.gain.linearRampToValueAtTime(0.065, now + off + 0.16);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + off + 0.22);
+        o.connect(lp); lp.connect(g); g.connect(this.sfxGain || this.master);
+        o.start(now + off); o.stop(now + off + 0.24);
+      });
+      this.alarmTimer = setTimeout(tick, 1080);
+    };
+    this._alarmOn = true;
+    tick();
+  }
+
+  stopAlarm() {
+    this._alarmOn = false;
+    clearTimeout(this.alarmTimer);
+    this.alarmTimer = null;
   }
 
   stationLock(idx = 0) {

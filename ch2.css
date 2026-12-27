@@ -63,6 +63,16 @@
   background: rgba(3, 5, 11, 0.80); backdrop-filter: blur(8px);
 }
 .cmp-sheet { width: min(760px, 100%); }
+.modal-x {
+  width: 28px; height: 28px; padding: 0; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 18px; line-height: 1; font-weight: 400;
+  color: rgba(226, 236, 246, 0.85);
+  background: rgba(16, 22, 34, 0.88);
+  border: 1px solid rgba(199, 158, 255, 0.35);
+  cursor: pointer;
+}
+.modal-x:hover { border-color: #ff846b; color: #ffad9c; background: rgba(44, 18, 18, 0.9); }
 .cmp-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0;
 }
@@ -204,7 +214,43 @@
 #sm-jumps button.active { border-color: #62f5c8; color: #62f5c8; background: rgba(14, 42, 38, 0.86); }
 #sm-close { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 21; }
 
+/* Interactive MQ-01 Fusion Reactor Control Modal ([1] REACTOR) */
+#reactor-modal, #armory-modal {
+  position: fixed; inset: 0; z-index: 19;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px;
+  background: rgba(3, 5, 11, 0.82); backdrop-filter: blur(8px);
+}
+.rx-sheet { width: min(780px, 100%); border-color: rgba(255, 180, 105, 0.42); }
+.rx-layout { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; align-items: stretch; }
+.rx-vis {
+  background: rgba(4, 9, 16, 0.92); border: 1px solid rgba(255, 180, 105, 0.25);
+  border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px;
+}
+#rx-canvas { width: 100%; height: auto; display: block; border-radius: 5px; }
+.rx-stats { display: flex; justify-content: space-between; font-size: 10.5px; color: rgba(220,232,244,0.82); padding: 0 4px; }
+.rx-stats b { color: #ffb469; }
+.rx-ctrls { display: flex; flex-direction: column; gap: 7px; }
+.rx-btn {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 11px; border-radius: 7px; text-align: left;
+  background: rgba(12, 16, 24, 0.92); border: 1px solid rgba(130, 155, 185, 0.34);
+  color: rgba(226, 236, 246, 0.9); font-size: 11px; cursor: pointer;
+}
+.rx-btn b { font-size: 10px; letter-spacing: 0.1em; color: rgba(200, 215, 232, 0.78); }
+.rx-btn.on { border-color: #62f5c8; background: rgba(10, 40, 34, 0.92); color: #9effe0; }
+.rx-btn.on b { color: #62f5c8; }
+.rx-btn.rx-ign.on { border-color: #ffb469; background: rgba(48, 28, 10, 0.92); color: #ffe0ad; }
+.rx-btn.rx-ign.on b { color: #ffb469; }
+.rx-btn.rx-warn { border-color: rgba(255, 118, 96, 0.45); color: #ffad9c; }
+.rx-btn.rx-warn b { color: #ff846b; }
+.rx-slider-wrap { padding: 6px 8px; border-radius: 7px; background: rgba(12, 16, 24, 0.72); border: 1px solid rgba(130, 155, 185, 0.22); }
+.rx-sl-head { display: flex; justify-content: space-between; font-size: 10px; color: rgba(210, 224, 238, 0.8); margin-bottom: 4px; }
+.rx-sl-head b { color: #ffb469; }
+#rx-power { width: 100%; accent-color: #ffb469; cursor: pointer; }
+
 @media (max-width: 720px) {
+  .rx-layout { grid-template-columns: 1fr; }
   .rep-list { grid-template-columns: 1fr; }
   .cmp-grid { grid-template-columns: 1fr; }
   .dist-strip { grid-template-columns: 1fr; }

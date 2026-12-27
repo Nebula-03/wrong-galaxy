@@ -229,11 +229,11 @@ export function buildDistantStormNebula() {
   const pillarTex = makeNebTex([8, 4, 16], 2.7, true);
   const texs = [violetTex, blueTex, roseTex, goldTex];
 
-  // Layered luminous emission glow mass
-  for (let i = 0; i < 20; i++) {
+  // Layered subtle luminous emission glow mass (moody, not blown-out white!)
+  for (let i = 0; i < 16; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: texs[i % texs.length], blending: THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, opacity: 0.24 + (i % 3) * 0.08, fog: false
+      transparent: true, depthWrite: false, opacity: 0.08 + (i % 3) * 0.028, fog: false
     }));
     const ang = (i / 20) * Math.PI * 2;
     const rad = i < 4 ? 40 + i * 28 : 130 + (i % 5) * 78;
@@ -314,34 +314,34 @@ const NEB_DOME_FRAG = `
     float arc = exp(-arcDist * arcDist * 18.0);
     float ridge = smoothstep(0.46, 0.66, fil) * smoothstep(0.84, 0.62, fil);
 
-    vec3 deepVoid = vec3(0.008, 0.005, 0.020);
-    vec3 violet   = vec3(0.16, 0.06, 0.36);
-    vec3 elecBlue = vec3(0.14, 0.30, 0.64);
-    vec3 magenta  = vec3(0.46, 0.09, 0.28);
-    vec3 amber    = vec3(0.68, 0.40, 0.16);
+    vec3 deepVoid = vec3(0.004, 0.003, 0.010);
+    vec3 violet   = vec3(0.09, 0.035, 0.22);
+    vec3 elecBlue = vec3(0.07, 0.16, 0.36);
+    vec3 magenta  = vec3(0.24, 0.045, 0.16);
+    vec3 amber    = vec3(0.32, 0.18, 0.07);
 
     vec3 col = deepVoid;
-    col += violet   * smoothstep(0.38, 0.84, q) * 0.62;
-    col += magenta  * smoothstep(0.50, 0.90, r) * 0.46;
-    col += elecBlue * (arc * 0.42 + smoothstep(0.62, 0.94, fil) * 0.30);
-    col += amber    * ridge * (0.18 + arc * 0.46);
+    col += violet   * smoothstep(0.42, 0.88, q) * 0.42;
+    col += magenta  * smoothstep(0.54, 0.92, r) * 0.34;
+    col += elecBlue * (arc * 0.28 + smoothstep(0.66, 0.96, fil) * 0.22);
+    col += amber    * ridge * (0.12 + arc * 0.28);
 
     // Rich dark opaque billowing dust pillars silhouetted right in front of the glowing clouds!
-    float dust = smoothstep(0.46, 0.72, fbm(p * 1.65 + vec3(3.1, -2.4, 5.2) + q * 0.8));
-    col = mix(col, vec3(0.006, 0.003, 0.014), dust * 0.90);
+    float dust = smoothstep(0.44, 0.72, fbm(p * 1.65 + vec3(3.1, -2.4, 5.2) + q * 0.8));
+    col = mix(col, vec3(0.003, 0.002, 0.008), dust * 0.94);
 
-    // Gentle highlight compression so bright cores stay velvety & rich instead of blowing out white!
-    col = col / (1.0 + col * 0.65);
+    // Stronger highlight compression so space stays deep, realistic & velvety (never bright pastel white!)
+    col = col / (1.0 + col * 1.25);
 
-    // Tiny, sparse, smooth circular pinpoint stars (ZERO blocky white squares!)
-    vec3 sc = d * 145.0;
+    // Tiny, sparse, crisp circular pinpoint stars (zero chunky square confetti!)
+    vec3 sc = d * 240.0;
     vec3 ci = floor(sc);
     vec3 cf = fract(sc) - 0.5;
     float rnd = h3(ci);
     float sd = length(cf - (vec3(h3(ci + 7.1), h3(ci + 13.7), h3(ci + 29.3)) - 0.5) * 0.5);
-    float starMask = smoothstep(0.986, 0.998, rnd);
-    float starGlow = smoothstep(0.14, 0.0, sd) * starMask;
-    col += mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.84, 0.66), h3(ci + 3.7)) * starGlow * 1.35 * (1.0 - dust * 0.78);
+    float starMask = smoothstep(0.992, 0.999, rnd);
+    float starGlow = pow(smoothstep(0.11, 0.0, sd), 2.2) * starMask;
+    col += mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.84, 0.66), h3(ci + 3.7)) * starGlow * 0.92 * (1.0 - dust * 0.85);
 
     gl_FragColor = vec4(col, uFade);
   }`;
@@ -370,7 +370,7 @@ export function buildNebulaCorridor() {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: isDark ? darkPillarTex : texs[i % texs.length],
       blending: isDark ? THREE.NormalBlending : THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, opacity: isDark ? 0.74 : 0.07 + Math.random() * 0.06, fog: false
+      transparent: true, depthWrite: false, opacity: isDark ? 0.84 : 0.03 + Math.random() * 0.03, fog: false
     }));
     const side = (i % 2 === 0 ? -1 : 1) * (10 + Math.random() * 58);
     sp.position.set(side, (Math.random() - 0.5) * 44, -25 - Math.random() * 210);
@@ -390,7 +390,7 @@ export function buildNebulaCorridor() {
   const spkStars = [];
   for (let i = 0; i < 14; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: spkTexs[i % 3], blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9, fog: false
+      map: spkTexs[i % 3], blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.52, fog: false
     }));
     sp.position.set((Math.random() - 0.5) * 110, (Math.random() - 0.5) * 55, -25 - Math.random() * 210);
     const sz = 4.5 + Math.random() * 6.5;
@@ -409,7 +409,7 @@ export function buildNebulaCorridor() {
     p.setXYZ(i, x * k, y * k, z * k);
   }
   rockGeo.computeVertexNormals();
-  const rockMat = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bumpMap, bumpScale: 0.22, color: 0x7c8490, roughness: 0.9, metalness: 0.12 });
+  const rockMat = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bumpMap, bumpScale: 0.24, color: 0x525864, roughness: 0.92, metalness: 0.12 });
   const count = 26;
   const rocks = [];
   for (let i = 0; i < count; i++) {
@@ -491,7 +491,7 @@ export function buildNebulaCorridor() {
       }
       const k = Math.max(0, Math.min(1, intensity));
       domeMat.uniforms.uTime.value += dt * (0.65 + k * 2.1);
-      domeMat.uniforms.uFade.value = Math.min(0.95, domeMat.uniforms.uFade.value + dt * 0.45);
+      domeMat.uniforms.uFade.value = Math.min(0.72, domeMat.uniforms.uFade.value + dt * 0.40);
       const cloudSpd = 8 + k * 26;
       const rockSpd = 11 + k * 46;
       const metSpdScale = 0.22 + k * 0.85;
