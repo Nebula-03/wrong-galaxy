@@ -314,25 +314,34 @@ const NEB_DOME_FRAG = `
     float arc = exp(-arcDist * arcDist * 18.0);
     float ridge = smoothstep(0.46, 0.66, fil) * smoothstep(0.84, 0.62, fil);
 
-    vec3 deepVoid = vec3(0.014, 0.008, 0.032);
-    vec3 violet   = vec3(0.32, 0.14, 0.68);
-    vec3 elecBlue = vec3(0.36, 0.62, 1.00);
-    vec3 magenta  = vec3(0.86, 0.24, 0.58);
-    vec3 amber    = vec3(1.00, 0.72, 0.36);
+    vec3 deepVoid = vec3(0.008, 0.005, 0.020);
+    vec3 violet   = vec3(0.16, 0.06, 0.36);
+    vec3 elecBlue = vec3(0.14, 0.30, 0.64);
+    vec3 magenta  = vec3(0.46, 0.09, 0.28);
+    vec3 amber    = vec3(0.68, 0.40, 0.16);
 
     vec3 col = deepVoid;
-    col += violet   * smoothstep(0.30, 0.78, q) * 0.92;
-    col += magenta  * smoothstep(0.44, 0.86, r) * 0.62;
-    col += elecBlue * (arc * 0.78 + smoothstep(0.56, 0.92, fil) * 0.52);
-    col += amber    * ridge * (0.42 + arc * 0.95);
+    col += violet   * smoothstep(0.38, 0.84, q) * 0.62;
+    col += magenta  * smoothstep(0.50, 0.90, r) * 0.46;
+    col += elecBlue * (arc * 0.42 + smoothstep(0.62, 0.94, fil) * 0.30);
+    col += amber    * ridge * (0.18 + arc * 0.46);
 
-    // Dark opaque billowing dust pillars silhouetted right in front of the glowing clouds!
-    float dust = smoothstep(0.54, 0.78, fbm(p * 1.65 + vec3(3.1, -2.4, 5.2) + q * 0.8));
-    col = mix(col, vec3(0.012, 0.007, 0.022), dust * 0.82);
+    // Rich dark opaque billowing dust pillars silhouetted right in front of the glowing clouds!
+    float dust = smoothstep(0.46, 0.72, fbm(p * 1.65 + vec3(3.1, -2.4, 5.2) + q * 0.8));
+    col = mix(col, vec3(0.006, 0.003, 0.014), dust * 0.90);
 
-    // Crisp bright pinpoint stars shining through the thin nebula clouds
-    float st = pow(h3(floor(d * 180.0)), 42.0);
-    col += vec3(0.85, 0.92, 1.0) * st * 2.2 * (1.0 - dust * 0.65);
+    // Gentle highlight compression so bright cores stay velvety & rich instead of blowing out white!
+    col = col / (1.0 + col * 0.65);
+
+    // Tiny, sparse, smooth circular pinpoint stars (ZERO blocky white squares!)
+    vec3 sc = d * 145.0;
+    vec3 ci = floor(sc);
+    vec3 cf = fract(sc) - 0.5;
+    float rnd = h3(ci);
+    float sd = length(cf - (vec3(h3(ci + 7.1), h3(ci + 13.7), h3(ci + 29.3)) - 0.5) * 0.5);
+    float starMask = smoothstep(0.986, 0.998, rnd);
+    float starGlow = smoothstep(0.14, 0.0, sd) * starMask;
+    col += mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.84, 0.66), h3(ci + 3.7)) * starGlow * 1.35 * (1.0 - dust * 0.78);
 
     gl_FragColor = vec4(col, uFade);
   }`;
@@ -351,17 +360,17 @@ export function buildNebulaCorridor() {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(285, 40, 28), domeMat);
   grp.add(dome);
 
-  const palettes = [[118, 72, 232], [86, 178, 255], [224, 72, 158], [248, 178, 96]];
+  const palettes = [[72, 42, 148], [56, 108, 178], [148, 42, 102], [178, 118, 56]];
   const texs = palettes.map((c, idx) => makeNebTex(c, idx * 2.1 + 1, false));
-  const darkPillarTex = makeNebTex([8, 4, 16], 4.2, true);
+  const darkPillarTex = makeNebTex([6, 3, 12], 4.2, true);
 
   const clouds = [];
   for (let i = 0; i < 30; i++) {
-    const isDark = i % 5 === 0;
+    const isDark = i % 3 === 0;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
       map: isDark ? darkPillarTex : texs[i % texs.length],
       blending: isDark ? THREE.NormalBlending : THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, opacity: isDark ? 0.68 : 0.22 + Math.random() * 0.14, fog: false
+      transparent: true, depthWrite: false, opacity: isDark ? 0.74 : 0.07 + Math.random() * 0.06, fog: false
     }));
     const side = (i % 2 === 0 ? -1 : 1) * (10 + Math.random() * 58);
     sp.position.set(side, (Math.random() - 0.5) * 44, -25 - Math.random() * 210);
@@ -432,12 +441,14 @@ export function buildNebulaCorridor() {
   }));
   grp.add(meteors);
 
-  // Occasional slow drifting distant space objects (tumbled hull shards / icy rocks)
-  const objMat = new THREE.MeshStandardMaterial({ color: 0x6b7c8f, roughness: 0.78, metalness: 0.35, emissive: 0x101c28, emissiveIntensity: 0.3 });
+  // Occasional dark weathered rocky / metallic debris shards drifting past (no bright flat white shapes!)
+  const objMat = new THREE.MeshStandardMaterial({ map: maps.map, bumpMap: maps.bumpMap, bumpScale: 0.28, color: 0x353944, roughness: 0.92, metalness: 0.28 });
   const spaceObjs = [];
   for (let i = 0; i < 8; i++) {
-    const geom = i % 2 === 0 ? new THREE.OctahedronGeometry(1.4 + Math.random() * 1.6, 0) : new THREE.BoxGeometry(2.2, 0.9, 3.8);
+    const geom = rockGeo;
     const om = new THREE.Mesh(geom, objMat);
+    const sx = 1.0 + Math.random() * 1.4;
+    om.scale.set(sx * (i % 2 === 0 ? 1.5 : 0.8), sx * 0.65, sx * 1.15);
     const side = (i % 2 === 0 ? -1 : 1) * (14 + Math.random() * 26);
     om.position.set(side, (Math.random() - 0.5) * 18, -55 - i * 26);
     grp.add(om);
