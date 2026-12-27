@@ -355,17 +355,20 @@ export class Chapter2Audio {
       const otherVoices = en.filter(v => !maleRe.test(v.name));
 
       if (speaker === 'MUQUE') {
-        const map = { warm: [1.05, 0.94], calm: [1.02, 0.92], serious: [0.96, 0.89], amazed: [1.09, 0.97], urgent: [1.08, 1.04] };
+        const map = { warm: [1.06, 0.94], calm: [1.02, 0.92], serious: [0.95, 0.89], amazed: [1.11, 0.98], urgent: [1.10, 1.07], playful: [1.12, 1.00], weak: [0.93, 0.84], curious: [1.05, 0.95] };
         const pr = map[mood] || map.calm;
-        u.pitch = pr[0]; u.rate = pr[1];
+        // Tiny organic human variation so lines never sound identically looped/robotic!
+        u.pitch = pr[0] + (Math.random() - 0.5) * 0.04;
+        u.rate = pr[1] + (Math.random() - 0.5) * 0.03;
         if (femVoices.length) u.voice = femVoices[0];
         else if (otherVoices.length) u.voice = otherVoices[0];
         else if (en.length >= 2) u.voice = en[1];
       } else {
         // Kael (P1): warm, husky, casual alien man
-        const map = { calm: [0.82, 0.96], weak: [0.80, 0.74], curious: [0.92, 0.94], amazed: [0.98, 0.95], happy: [1.02, 1.04], scared: [1.04, 1.06] };
+        const map = { calm: [0.82, 0.96], weak: [0.78, 0.74], curious: [0.92, 0.94], amazed: [0.98, 0.96], happy: [1.02, 1.04], scared: [1.05, 1.08], urgent: [1.00, 1.09], warm: [0.86, 0.93] };
         const pr = map[mood] || map.calm;
-        u.pitch = pr[0]; u.rate = pr[1];
+        u.pitch = pr[0] + (Math.random() - 0.5) * 0.04;
+        u.rate = pr[1] + (Math.random() - 0.5) * 0.03;
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
       }
@@ -704,7 +707,31 @@ export class Chapter2Audio {
     this.tremorGain = null;
   }
 
-  // Real looping ship fire alarm klaxon (plays your uploaded fire_alarm.mp3; falls back to synth if still loading!)
+  // Crisp tactile flashlight click & pickup chime for inventory tools!
+  flashlightClick(on = true) {
+    if (!this.enabled || !this.ctx) return;
+    this.consoleClick(on ? 1120 : 680);
+  }
+
+  pickupItem() {
+    if (!this.enabled || !this.ctx) return;
+    this.chime(587.33, 0.16);
+    setTimeout(() => this.chime(880, 0.28), 90);
+  }
+
+  // Fiery meteor shriek + basalt boulder shatter crunch!
+  boulderShatter() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.setValueAtTime(640, now); bp.frequency.exponentialRampToValueAtTime(140, now + 0.42);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.32, now + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    src.connect(bp); bp.connect(g); g.connect(this.sfxGain || this.master);
+    src.start(now); src.stop(now + 0.52);
+  }
+
+  // Alternating ship emergency klaxon -> replaced by real uploaded fire_alarm.mp3!
   startAlarm() {
     if (this._alarmOn || !this.enabled || !this.ctx) return;
     this._alarmOn = true;

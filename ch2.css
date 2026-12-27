@@ -278,11 +278,87 @@
 .rx-sl-head b { color: #ffb469; }
 #rx-power { width: 100%; accent-color: #ffb469; cursor: pointer; }
 
+/* Center Diegetic FPS Reticle + Inline Action Cue */
+#fps-reticle {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  pointer-events: none; z-index: 5;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+#fps-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: rgba(232, 244, 255, 0.58);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+  transition: transform 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+#fps-reticle.active #fps-dot {
+  transform: scale(1.65);
+  background: #62f5c8;
+  box-shadow: 0 0 12px rgba(98, 245, 200, 0.85);
+}
+#fps-reticle.rifle #fps-dot {
+  width: 14px; height: 14px; background: transparent;
+  border: 1.5px solid #ffb469; box-shadow: 0 0 10px rgba(255, 180, 105, 0.65);
+}
+#fps-ret-cue {
+  padding: 3px 9px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.04em; color: #eafff8;
+  background: rgba(6, 14, 20, 0.84); border: 1px solid rgba(98, 245, 200, 0.45);
+  white-space: nowrap; opacity: 0; transition: opacity 0.12s ease;
+}
+#fps-reticle.active #fps-ret-cue { opacity: 1; }
+
+/* Minimal Bottom-Left Inventory & Discovery Tool Belt */
+#inv-bar {
+  position: fixed; bottom: 32px; left: 12px; z-index: 5;
+  display: flex; align-items: center; gap: 5px;
+  padding: 5px 8px; border-radius: 8px;
+  background: rgba(6, 11, 18, 0.78); border: 1px solid rgba(145, 185, 210, 0.22);
+  backdrop-filter: blur(8px); font-size: 10.5px;
+}
+.inv-slot {
+  padding: 4px 8px; border-radius: 5px; color: rgba(185, 200, 215, 0.42);
+  border: 1px solid rgba(145, 185, 210, 0.14); background: rgba(14, 20, 30, 0.55);
+  cursor: pointer; user-select: none; white-space: nowrap; transition: 0.14s ease;
+}
+.inv-slot.has { color: #e6f6ff; border-color: rgba(98, 245, 200, 0.48); background: rgba(12, 34, 34, 0.86); }
+.inv-slot.on { color: #051618; font-weight: 700; background: #62f5c8; border-color: #62f5c8; }
+.inv-slot.armed { color: #1f1104; font-weight: 700; background: #ffb469; border-color: #ffb469; }
+.inv-meta {
+  padding-left: 6px; margin-left: 2px; border-left: 1px solid rgba(145, 185, 210, 0.22);
+  color: #c79eff; font-size: 10px; font-weight: 700; white-space: nowrap;
+}
+
+/* Live Talk-to-Muque Comms Bar ([T]) */
+#ai-chat-bar {
+  position: fixed; bottom: 148px; left: 12px; z-index: 15;
+  display: flex; align-items: center; gap: 6px;
+  width: min(440px, calc(100vw - 24px)); padding: 6px 8px; border-radius: 8px;
+  background: rgba(8, 10, 20, 0.94); border: 1px solid rgba(199, 158, 255, 0.52);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55); backdrop-filter: blur(10px);
+}
+#ai-mode-dot { font-size: 10px; color: #c79eff; padding: 0 2px; }
+#ai-mode-dot.live { color: #62f5c8; text-shadow: 0 0 8px #62f5c8; }
+#ai-chat-input {
+  flex: 1; background: rgba(16, 20, 32, 0.92); color: #eef4fa;
+  border: 1px solid rgba(199, 158, 255, 0.28); border-radius: 5px;
+  padding: 6px 9px; font-size: 12px; outline: none;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+#ai-chat-input:focus { border-color: #62f5c8; }
+#ai-chat-send { padding: 6px 12px; font-size: 11px; border-color: #62f5c8; color: #62f5c8; }
+
+#muzzle-flash {
+  position: fixed; right: 20%; bottom: 18%; width: 120px; height: 120px;
+  border-radius: 50%; pointer-events: none; z-index: 6;
+  background: radial-gradient(circle, rgba(255, 240, 180, 0.95), rgba(98, 245, 200, 0.55) 38%, transparent 72%);
+  opacity: 0.95;
+}
+
 @media (max-width: 720px) {
   .rx-layout { grid-template-columns: 1fr; }
   .rep-list { grid-template-columns: 1fr; }
   .cmp-grid { grid-template-columns: 1fr; }
   .dist-strip { grid-template-columns: 1fr; }
   .dist-arrow { transform: rotate(90deg); }
-  #ch2-steps, #trial-hud { display: none; }
+  #ch2-steps, #trial-hud, #inv-bar { display: none; }
 }

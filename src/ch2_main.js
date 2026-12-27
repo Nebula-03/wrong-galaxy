@@ -8,11 +8,12 @@
 //             prime-number signal comparison, and deciding together to go find who's calling!
 // Continuous procedural suspense music plays all over Chapter II.
 
-import { Chapter2Audio } from './ch2_audio.js?v=13';
-import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
+import { Chapter2Audio } from './ch2_audio.js?v=14';
+import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
+import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=27';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=28';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -66,10 +67,30 @@ const armAmmoEl = document.getElementById('arm-ammo');
 const armSafeEl = document.getElementById('arm-safe');
 const armHitsEl = document.getElementById('arm-hits');
 const armStateEl = document.getElementById('arm-state');
+const fpsReticle = document.getElementById('fps-reticle');
+const fpsRetCue = document.getElementById('fps-ret-cue');
+const invBar = document.getElementById('inv-bar');
+const invCellEl = document.getElementById('inv-cell');
+const invRifleEl = document.getElementById('inv-rifle');
+const invLightEl = document.getElementById('inv-light');
+const invPatchEl = document.getElementById('inv-patch');
+const discBadge = document.getElementById('disc-badge');
+const aiChatBar = document.getElementById('ai-chat-bar');
+const aiChatInput = document.getElementById('ai-chat-input');
+const aiModeDot = document.getElementById('ai-mode-dot');
+const muzzleFlashEl = document.getElementById('muzzle-flash');
+const btnMouseLook = document.getElementById('btn-mouselook');
+const btnTalk = document.getElementById('btn-talk');
 let armOpen = false;
 const arm = { unlocked: false, loaded: false, safetyOff: false, ammo: 0, hits: 0, passed: false, ax: 210, ay: 110, tx: 210, ty: 110, flash: 0, hitMsg: '' };
 function syncArmUI() {
   document.getElementById('arm-unlock').classList.toggle('on', arm.unlocked);
+  if (arm.unlocked && !inventory.has('rifle')) {
+    inventory.add('rifle');
+    audio.pickupItem();
+    syncInvUI();
+    aiSay('pickup_rifle');
+  }
   document.getElementById('arm-unlock-st').textContent = arm.unlocked ? 'RELEASED' : 'LOCKED';
   const loadBtn = document.getElementById('arm-load');
   loadBtn.disabled = !arm.unlocked;
@@ -267,6 +288,11 @@ document.getElementById('rx-ignite').addEventListener('click', () => {
     rx.online = true;
     bridge.setPowerLevel(true);
     audio.stationLock(2);
+    if (!cellSlotted) {
+      cellSlotted = true;
+      if (inventory.has('cell')) aiSay('reactor_cell_slotted');
+      syncInvUI();
+    }
     rxTip.textContent = rx.pump ? 'Reactor ONLINE! Adjust output throttle anytime — keep Temp below 1050 K.' : 'Reactor ONLINE without coolant! Turn on Step 3 (COOLANT PUMP) fast!';
     if (!doneStations.has('reactor')) {
       doneStations.add('reactor');
@@ -400,6 +426,128 @@ if (THREE.PMREMGenerator) {
 }
 const camera = new THREE.PerspectiveCamera(64, 1, 0.05, 3200);
 camera.rotation.order = 'YXZ';
+// Real 3D Helmet Flashlight attached to camera (toggle anytime with [L]!)
+const flashlight = new THREE.SpotLight(0xeef6ff, 0, 38, Math.PI / 5.4, 0.45, 1.3);
+flashlight.position.set(0.18, -0.14, 0);
+const flTarget = new THREE.Object3D();
+flTarget.position.set(0, -0.04, -10);
+camera.add(flashlight, flTarget);
+flashlight.target = flTarget;
+scene.add(camera);
+
+// ---------- Phase 1-3 Adventure State: Inventory, Discoveries, Choice Mods & Live Companion AI ----------
+const companion = new CompanionAI();
+const inventory = new Set();     // 'cell' | 'rifle' | 'patch'
+const discoveries = new Set();   // 'rv04' | 'beacon' | 'vent'
+let cellSlotted = false, rifleEquipped = false, flashlightOn = false, isCrouching = false, crouchY = 0;
+let ptrLocked = false, aiChatOpen = false, chosenMod = '', rifleCooldown = 0, muzzleT = 0, lastMeteorMsgT = -20;
+
+function syncInvUI() {
+  if (!invBar) return;
+  invCellEl.className = 'inv-slot' + (cellSlotted ? ' on' : (inventory.has('cell') ? ' has' : ''));
+  invCellEl.textContent = cellSlotted ? '⚡ Slotted' : (inventory.has('cell') ? '⚡ Cell' : '⚡ —');
+  invRifleEl.className = 'inv-slot' + (rifleEquipped ? ' armed' : (inventory.has('rifle') ? ' has' : ''));
+  invRifleEl.textContent = rifleEquipped ? '⌖ Armed' : (inventory.has('rifle') ? '⌖ Rifle' : '⌖ —');
+  invLightEl.className = 'inv-slot' + (flashlightOn ? ' on' : ' has');
+  invPatchEl.className = 'inv-slot' + (inventory.has('patch') ? ' has' : '');
+  invPatchEl.textContent = inventory.has('patch') ? '✚ Patch' : '✚ —';
+  discBadge.textContent = `Logs ${discoveries.size}/3${chosenMod ? ' · ' + chosenMod : ''}`;
+  aiModeDot?.classList.toggle('live', Boolean(getStoredGeminiKey()));
+  companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
+}
+
+function aiSay(eventId) {
+  companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
+  const r = companion.react(eventId);
+  if (r) log(r.speaker, r.text, 4.4, false, r.mood);
+}
+
+function toggleFlashlight() {
+  flashlightOn = !flashlightOn;
+  flashlight.intensity = flashlightOn ? 3.2 : 0;
+  audio.flashlightClick(flashlightOn);
+  syncInvUI();
+  aiSay(flashlightOn ? 'flashlight_on' : 'flashlight_off');
+}
+
+function toggleRifleEquip() {
+  if (!inventory.has('rifle')) {
+    log('MUQUE', "Unlock the Gear Locker near the rear airlock door first to grab a plasma scout rifle!", 4.2, false, 'curious');
+    return;
+  }
+  rifleEquipped = !rifleEquipped;
+  fpsReticle?.classList.toggle('rifle', rifleEquipped);
+  audio.consoleClick(rifleEquipped ? 880 : 440);
+  syncInvUI();
+}
+
+function fireEquippedRifle() {
+  if (!rifleEquipped || !inventory.has('rifle') || rifleCooldown > 0) return false;
+  rifleCooldown = 0.28;
+  muzzleT = 0.08;
+  if (muzzleFlashEl) muzzleFlashEl.classList.remove('hidden');
+  audio.plasmaShot();
+  bridgePitch += 0.025; extPitch += 0.025;
+  // Center raycast hits shatterable glowing boulders during Act V!
+  ndc.set(0, 0);
+  raycaster.setFromCamera(ndc, camera);
+  if (shipExt.grp.visible && shipExt.hazardRocks) {
+    const hits = raycaster.intersectObjects(shipExt.hazardRocks.filter(r => r.visible), false);
+    if (hits.length) {
+      shipExt.shatterRock(hits[0].object);
+      audio.boulderShatter();
+      aiSay('boulder_shatter');
+      return true;
+    }
+  }
+  aiSay('rifle_shot');
+  return true;
+}
+
+function toggleAiChat(forceOpen) {
+  aiChatOpen = typeof forceOpen === 'boolean' ? forceOpen : !aiChatOpen;
+  aiChatBar?.classList.toggle('hidden', !aiChatOpen);
+  if (aiChatOpen) {
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    syncInvUI();
+    setTimeout(() => aiChatInput?.focus(), 20);
+  } else {
+    aiChatInput?.blur();
+  }
+}
+
+aiChatBar?.addEventListener('submit', async e => {
+  e.preventDefault();
+  const txt = aiChatInput.value.trim();
+  if (!txt) return;
+  aiChatInput.value = '';
+  toggleAiChat(false);
+  log('KAEL', txt, 3.0, true, 'calm');
+  companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
+  const reply = await companion.chat(txt);
+  if (reply) log(reply.speaker, reply.text, 4.8, false, reply.mood);
+});
+btnTalk?.addEventListener('click', () => toggleAiChat());
+btnMouseLook?.addEventListener('click', () => {
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  else canvas.requestPointerLock?.();
+});
+document.addEventListener('pointerlockchange', () => {
+  ptrLocked = document.pointerLockElement === canvas;
+  btnMouseLook?.classList.toggle('on', ptrLocked);
+  if (btnMouseLook) btnMouseLook.textContent = ptrLocked ? 'FPS Lock ON' : 'Mouse Look';
+});
+invLightEl?.addEventListener('click', toggleFlashlight);
+invRifleEl?.addEventListener('click', toggleRifleEquip);
+invCellEl?.addEventListener('click', () => {
+  if (inventory.has('cell')) log('KAEL', "I'm carrying a live Aux Energy Cell — time to slot it into [1] Reactor.", 3.6, false, 'curious');
+  else if (cellSlotted) log('KAEL', "Aux Cell is already locked into the Reactor core.", 3.4, false, 'warm');
+  else log('MUQUE', "Check behind the rear airlock in Bay 02 for a glowing cyan Aux Cell.", 4.0, false, 'warm');
+});
+invPatchEl?.addEventListener('click', () => {
+  if (inventory.has('patch')) log('KAEL', "Got the hull patch kit ready if the canopy cracks.", 3.6, false, 'calm');
+  else log('MUQUE', "There's a spare hull patch sitting on the supply crate in Bay 02.", 3.8, false, 'warm');
+});
 
 // ---------- Dedicated Interactive 3D Star Map Scene ([4] STAR MAP) ----------
 const smRenderer = new THREE.WebGLRenderer({ canvas: smCanvas, antialias: true, powerPreference: 'high-performance' });
@@ -803,6 +951,11 @@ function startChapter2() {
   walkX = 0; walkZ = 0.65; walkStepAccum = 0; outYaw = 0; outYawGoal = 0;
   doneStations.clear();
   cmpPlayed = { buoy: false, m64: false, both: false };
+  inventory.clear(); discoveries.clear(); cellSlotted = false; rifleEquipped = false;
+  flashlightOn = false; flashlight.intensity = 0; isCrouching = false; crouchY = 0; chosenMod = '';
+  if (aiChatOpen) toggleAiChat(false);
+  fpsReticle?.classList.remove('rifle');
+  syncInvUI();
   trLevel = 0; trTransitioning = false; trHits = 0; trRepairStep = 0; trRepairActive = 0; trRepairProg = 0; trCrashed = false; trSpeed = 0; trShield = 100; trHeat = 24; trHitFlash = 0; trShake = 0;
   crackEl.classList.add('hidden'); crackEl.classList.remove('ch2-cracks'); crackEl.style.opacity = ''; repairModal.classList.add('hidden');
   smOpen = false; smModal.classList.add('hidden');
@@ -829,6 +982,8 @@ function startChapter2() {
   flightTarget.classList.add('hidden');
   ctrlHint.classList.add('hidden');
   topBar.classList.remove('hidden');
+  invBar?.classList.remove('hidden');
+  fpsReticle?.classList.remove('hidden');
   audio.updateEngine(0);
 
   if (!audio.enabled) audio.toggle(true);
@@ -1006,9 +1161,24 @@ function activateStation(id) {
     } else if (id === 'bunk') {
       toggleBunkRest();
     } else if (id === 'cells') {
-      audio.chime(840, 0.35);
-      log('MUQUE', ex.line, 5.0, false, 'warm');
-      log('KAEL', ex.kael, 3.8, false, 'warm');
+      if (!inventory.has('cell') && !cellSlotted) {
+        inventory.add('cell');
+        audio.pickupItem();
+        syncInvUI();
+        aiSay('pickup_cell');
+      } else {
+        audio.chime(840, 0.35);
+        log('MUQUE', ex.line, 4.6, false, 'warm');
+      }
+    } else if (id === 'patch_crate') {
+      if (!inventory.has('patch')) {
+        inventory.add('patch');
+        audio.pickupItem();
+        syncInvUI();
+        aiSay('pickup_patch');
+      } else {
+        log('KAEL', "Already grabbed the spare hull patch kit.", 3.2, false, 'calm');
+      }
     }
     return;
   }
@@ -1029,6 +1199,9 @@ function activateStation(id) {
   bridge.setMuqueTarget(sm.x, sm.z, sm.ry);
 
   if (id === 'reactor') {
+    if (!inventory.has('cell') && !cellSlotted && !doneStations.has('reactor')) {
+      aiSay('reactor_no_cell');
+    }
     openReactorPanel();
     return;
   }
@@ -1158,7 +1331,9 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
       home: "Muque lingers one quiet minute on Hoag's Object before clearing MQ-01 for lift-off. Five trial flights stand between them and Chapter III."
     };
     chosenLine = endings[ch] || endings.scared;
-    saveCloudProgress({ choice: { ch2Decision: ch } });
+    chosenMod = ch === 'scared' ? 'DEFLECTOR+' : (ch === 'curious' ? 'THRUST+' : 'SCANNER+');
+    saveCloudProgress({ choice: { ch2Decision: ch, shipMod: chosenMod } });
+    syncInvUI();
     audio.consoleClick(660);
     stepsBox.classList.add('hidden');
     // Free Exploration phase before training — let Kael explore every part of MQ-01 first!
@@ -1599,6 +1774,8 @@ function updateAct4Trials(dt, t) {
   if (keys.has(K.pitchDown) || keys.has('arrowdown')) pIn -= 1;
   const boosting = keys.has(K.boost) && trHeat < 95;
   const braking = keys.has(K.brake);
+  const thrustMod = chosenMod === 'THRUST+' ? 1.18 : 1.0;
+  const hitCap = chosenMod === 'DEFLECTOR+' ? TR_HIT_LIMIT + 1 : TR_HIT_LIMIT;
 
   // Level 5 shear crosswind pushes nose gently so Kael trims actively!
   const shearDrift = trLevel === 5 ? Math.sin(t * 1.45) * 0.28 : 0;
@@ -1613,8 +1790,8 @@ function updateAct4Trials(dt, t) {
     trPitch *= Math.pow(0.45, dt);
   }
 
-  const maxSpd = boosting ? 92 : 62;
-  if (thr !== 0) trSpeed = Math.max(0, Math.min(maxSpd, trSpeed + thr * (boosting ? 56 : 36) * dt));
+  const maxSpd = boosting ? 92 * thrustMod : 62 * thrustMod;
+  if (thr !== 0) trSpeed = Math.max(0, Math.min(maxSpd, trSpeed + thr * (boosting ? 56 : 36) * thrustMod * dt));
   if (braking) trSpeed *= Math.pow(0.06, dt);
   else trSpeed *= Math.pow(0.92, dt);
   // Real takeoff inertia: forward thrust (W / Shift) tilts the nose UP / pulls back; braking dips forward!
@@ -1650,10 +1827,10 @@ function updateAct4Trials(dt, t) {
       fbHitsWrap.className = trHits >= 4 ? 'danger' : (trHits >= 3 ? 'warn' : '');
       trHitFlash = 0.85; trShake = 1.45;
       audio.rockHit();
-      if (trHits > TR_HIT_LIMIT) {
+      if (trHits > hitCap) {
         triggerTrainingCrash();
-      } else if (trHits === TR_HIT_LIMIT) {
-        log('MUQUE', "Five hits! One more rock and I'm taking over!", 3.6, true, 'urgent');
+      } else if (trHits === hitCap) {
+        log('MUQUE', `That's ${hitCap} hits! One more rock and I'm taking over!`, 3.6, true, 'urgent');
       }
     }
   });
@@ -1825,13 +2002,22 @@ function triggerHoveredItem() {
     log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
     return true;
   }
-  if (stage === 'exterior' && id === 'wreck_rv04') {
-    audio.chime(640, 0.55);
-    log('MUQUE', "I still don't know how you walked out of that crater alive… that hidden emergency shield around your cockpit is the only piece left intact.", 5.6, false, 'amazed');
-    log('KAEL', "Secret emergency mod from Hoag's Object. Guess it actually held against a whole planet.", 4.6, false, 'warm');
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'wreck_rv04') {
+    discoveries.add('rv04'); audio.pickupItem(); syncInvUI(); aiSay('discovery_rv04'); return true;
+  }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'discovery_beacon') {
+    discoveries.add('beacon'); audio.pickupItem(); syncInvUI(); aiSay('discovery_beacon'); return true;
+  }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'discovery_vent') {
+    discoveries.add('vent'); audio.pickupItem(); syncInvUI(); aiSay('discovery_vent'); return true;
+  }
+  if (stage === 'finale' && shipExt.grp.visible && hoveredItem.isHazard) {
+    if (inventory.has('rifle')) { rifleEquipped = true; syncInvUI(); fireEquippedRifle(); }
+    else log('MUQUE', "Grab the scout rifle from the Gear Locker first to shatter glowing rocks!", 4.2, false, 'urgent');
     return true;
   }
   if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
+    if (id === 'bunk' && stage === 'finale') aiSay('bunk_during_alarm');
     activateStation(id);
     return true;
   }
@@ -1839,8 +2025,13 @@ function triggerHoveredItem() {
 }
 
 window.addEventListener('keydown', e => {
+  if (aiChatOpen) {
+    if (e.key === 'Escape') toggleAiChat(false);
+    return;
+  }
   if (settingsUI.isOpen() || authUI.isOpen()) return;
   const k = e.key.toLowerCase();
+  if (k === 'tab') { e.preventDefault(); btnMouseLook?.click(); return; }
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !settingsUI.isOpen() && !authUI.isOpen()) {
     e.preventDefault();
   }
@@ -1852,6 +2043,13 @@ window.addEventListener('keydown', e => {
   const K = settings.keys;
   keys.add(k);
   if (e.repeat) return;
+  if (k === 'l' && stage !== 'trials') { toggleFlashlight(); return; }
+  if (k === 't' && stage !== 'mission' && stage !== 'trials') { e.preventDefault(); toggleAiChat(true); return; }
+  if (k === 'c' && stage !== 'trials' && stage !== 'mission') {
+    isCrouching = !isCrouching;
+    if (isCrouching) aiSay('crouch');
+    return;
+  }
   if (k === K.mute) {
     const on = audio.toggle();
     document.getElementById('btn-snd').classList.toggle('on', on);
@@ -1895,12 +2093,14 @@ canvas.addEventListener('pointerdown', e => {
       if (EXTRA_OBJECTS[id]) log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
       dragging = false;
     }
-  } else if (stage === 'exterior') {
+  } else if (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) {
+    if (rifleEquipped && !hoveredItem?.stationId?.startsWith('discovery') && hoveredItem?.stationId !== 'wreck_rv04') {
+      if (fireEquippedRifle()) { dragging = false; return; }
+    }
     const hits = raycaster.intersectObjects(shipExt.clickables || [], false);
     if (hits.length) {
-      audio.chime(640, 0.55);
-      log('MUQUE', "I still don't know how you walked out of that crater alive… that hidden emergency shield around your cockpit is the only piece left intact.", 5.6, false, 'amazed');
-      log('KAEL', "Secret emergency mod from Hoag's Object. Guess it actually held against a whole planet.", 4.6, false, 'warm');
+      hoveredItem = hits[0].object.userData;
+      triggerHoveredItem();
       dragging = false;
     }
   } else if (stage === 'bridge' || stage === 'explore' || (stage === 'finale' && !shipExt.grp.visible && (finaleStep === 'rest' || finaleStep === 'arm'))) {
@@ -1909,40 +2109,52 @@ canvas.addEventListener('pointerdown', e => {
   }
 });
 window.addEventListener('pointermove', e => {
-  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  const dx = ptrLocked ? (e.movementX || 0) : (e.clientX - lastX);
+  const dy = ptrLocked ? (e.movementY || 0) : (e.clientY - lastY);
   lastX = e.clientX; lastY = e.clientY;
-  if (dragging) {
-    // Completely unrestricted 360° free look (up/down ±80°, full horizontal circle anywhere!)
+  if (dragging || ptrLocked) {
+    // Completely unrestricted 360° free look (pointer-lock OR drag!)
     if (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) {
-      extYawGoal -= dx * 0.0058;
-      extPitch = Math.max(-1.35, Math.min(1.35, extPitch - dy * 0.0042));
+      extYawGoal -= dx * (ptrLocked ? 0.0028 : 0.0058);
+      extPitch = Math.max(-1.35, Math.min(1.35, extPitch - dy * (ptrLocked ? 0.0024 : 0.0042)));
     } else if (stage === 'outpost') {
-      outYawGoal -= dx * 0.0058;
-      bridgePitch = Math.max(-1.35, Math.min(1.35, bridgePitch - dy * 0.0042));
+      outYawGoal -= dx * (ptrLocked ? 0.0028 : 0.0058);
+      bridgePitch = Math.max(-1.35, Math.min(1.35, bridgePitch - dy * (ptrLocked ? 0.0024 : 0.0042)));
     } else if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
-      bridgeYawGoal -= dx * 0.006;
-      bridgePitch = Math.max(-1.35, Math.min(1.35, bridgePitch - dy * 0.0042));
+      bridgeYawGoal -= dx * (ptrLocked ? 0.0028 : 0.006);
+      bridgePitch = Math.max(-1.35, Math.min(1.35, bridgePitch - dy * (ptrLocked ? 0.0024 : 0.0042)));
       updateLookButtons(bridgeYawGoal);
     }
-  } else if (stage === 'bridge' || stage === 'explore' || stage === 'outpost' || stage === 'exterior' || stage === 'finale') {
-    ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
+  }
+  if (!dragging && (stage === 'bridge' || stage === 'explore' || stage === 'outpost' || stage === 'exterior' || stage === 'finale')) {
+    if (ptrLocked) ndc.set(0, 0);
+    else ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     const list = stage === 'outpost'
       ? (outpost.clickables || [])
-      : (stage === 'exterior' ? (shipExt.clickables || []) : bridge.clickables);
+      : ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) ? (shipExt.clickables || []).filter(o => o.visible) : bridge.clickables);
     const hits = raycaster.intersectObjects(list, false);
     if (hits.length) {
       hoveredItem = hits[0].object.userData;
-      switchTip.textContent = `${hoveredItem.tip} · Press [H]`;
-      const tx = Math.max(12, Math.min(window.innerWidth - 290, e.clientX + 14));
-      const ty = Math.max(12, Math.min(window.innerHeight - 105, e.clientY - 28));
-      switchTip.style.left = `${tx}px`; switchTip.style.top = `${ty}px`;
-      switchTip.classList.remove('hidden');
-      canvas.style.cursor = 'pointer';
+      const cue = hoveredItem.isHazard ? 'Click / [H] Shatter Boulder' : `${hoveredItem.tip} · [H]`;
+      if (ptrLocked) {
+        switchTip.classList.add('hidden');
+        fpsReticle?.classList.add('active');
+        if (fpsRetCue) fpsRetCue.textContent = cue;
+      } else {
+        fpsReticle?.classList.remove('active');
+        switchTip.textContent = cue;
+        const tx = Math.max(12, Math.min(window.innerWidth - 290, e.clientX + 14));
+        const ty = Math.max(12, Math.min(window.innerHeight - 105, e.clientY - 28));
+        switchTip.style.left = `${tx}px`; switchTip.style.top = `${ty}px`;
+        switchTip.classList.remove('hidden');
+      }
+      canvas.style.cursor = rifleEquipped ? 'crosshair' : 'pointer';
     } else {
       hoveredItem = null;
+      fpsReticle?.classList.remove('active');
       switchTip.classList.add('hidden');
-      canvas.style.cursor = 'grab';
+      canvas.style.cursor = ptrLocked ? 'none' : (rifleEquipped ? 'crosshair' : 'grab');
     }
   }
 });
@@ -2003,6 +2215,8 @@ let last = performance.now();
 function moveInsideBridge(dt, t, speed = 3.9) {
   if (keys.has('q')) bridgeYawGoal += 2.05 * dt;
   if (keys.has('e')) bridgeYawGoal -= 2.05 * dt;
+  const sprinting = keys.has('shift');
+  const effSpd = speed * (sprinting ? 1.52 : (isCrouching ? 0.58 : 1.0));
   const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
   const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
   let tvx = 0, tvz = 0;
@@ -2010,7 +2224,7 @@ function moveInsideBridge(dt, t, speed = 3.9) {
     const sx = -Math.sin(bridgeYaw) * fwd + Math.cos(bridgeYaw) * str;
     const sz = -Math.cos(bridgeYaw) * fwd - Math.sin(bridgeYaw) * str;
     const len = Math.hypot(sx, sz) || 1;
-    tvx = (sx / len) * speed; tvz = (sz / len) * speed;
+    tvx = (sx / len) * effSpd; tvz = (sz / len) * effSpd;
   }
   const damp = Math.min(1, dt * 10.5);
   walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
@@ -2022,8 +2236,8 @@ function moveInsideBridge(dt, t, speed = 3.9) {
   const spd = Math.hypot(walkVX, walkVZ);
   if (spd > 0.35) {
     walkStepAccum += dt * (spd / 3.5);
-    if (walkStepAccum > 0.42) { walkStepAccum = 0; audio.footstep('metal'); }
-    return Math.abs(Math.sin(t * 7.8)) * 0.044 * Math.min(1, spd / 3.5);
+    if (walkStepAccum > (sprinting ? 0.30 : 0.42)) { walkStepAccum = 0; audio.footstep('metal'); }
+    return Math.abs(Math.sin(t * (sprinting ? 10.6 : 7.8))) * (sprinting ? 0.062 : 0.044) * Math.min(1, spd / 3.5);
   }
   return 0;
 }
@@ -2031,6 +2245,9 @@ function loop(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   const t = now * 0.001;
   if (interactCooldown > 0) interactCooldown = Math.max(0, interactCooldown - dt);
+  if (rifleCooldown > 0) rifleCooldown = Math.max(0, rifleCooldown - dt);
+  if (muzzleT > 0) { muzzleT -= dt; if (muzzleT <= 0) muzzleFlashEl?.classList.add('hidden'); }
+  crouchY += ((isCrouching ? -0.52 : 0) - crouchY) * Math.min(1, dt * 10);
   const pxScale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   updateLogs(dt);
   drawReactorSchematic(dt, t);
@@ -2095,8 +2312,13 @@ function loop(now) {
         walkStepAccum += dt * (spd / 3.2);
         if (walkStepAccum > 0.44) { walkStepAccum = 0; audio.footstep('metal'); }
       }
-      camera.position.set(walkX, 1.56 + bob, walkZ);
+      camera.position.set(walkX, 1.56 + bob + crouchY, walkZ);
       camera.rotation.set(bridgePitch, outYaw, 0);
+      // Physical walk-through trigger: walk up to the East Airlock Door to physically step outside!
+      if (act1Step === 'readyLeave' && walkX > 3.25 && walkZ < -1.15 && interactCooldown <= 0) {
+        leaveOutpostToShip();
+        aiSay('door_walk_out');
+      }
     } else {
       camera.position.set(0, 1.56, 0.65);
       camera.rotation.set(Math.sin(t * 0.35) * 0.015 - 0.04, Math.sin(t * 0.22) * 0.04, 0);
@@ -2110,11 +2332,13 @@ function loop(now) {
     const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
     const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
     let tvx = 0, tvz = 0;
+    const sprinting = keys.has('shift');
+    const effExtSpd = sprinting ? 13.8 : (isCrouching ? 4.8 : 8.6);
     if (fwd !== 0 || str !== 0) {
       const sx = -Math.sin(extYaw) * fwd + Math.cos(extYaw) * str;
       const sz = -Math.cos(extYaw) * fwd - Math.sin(extYaw) * str;
       const len = Math.hypot(sx, sz) || 1;
-      tvx = (sx / len) * 8.6; tvz = (sz / len) * 8.6;
+      tvx = (sx / len) * effExtSpd; tvz = (sz / len) * effExtSpd;
     }
     const damp = Math.min(1, dt * 10.0);
     extVX += (tvx - extVX) * damp; extVZ += (tvz - extVZ) * damp;
@@ -2123,12 +2347,17 @@ function loop(now) {
     const spd = Math.hypot(extVX, extVZ);
     let bob = 0;
     if (spd > 0.6) {
-      bob = Math.abs(Math.sin(t * 8.2)) * 0.08 * Math.min(1, spd / 7.5);
+      bob = Math.abs(Math.sin(t * (sprinting ? 11.4 : 8.2))) * (sprinting ? 0.11 : 0.08) * Math.min(1, spd / 7.5);
       walkStepAccum += dt * (spd / 7.5);
-      if (walkStepAccum > 0.40) { walkStepAccum = 0; audio.footstep('stone'); }
+      if (walkStepAccum > (sprinting ? 0.28 : 0.40)) { walkStepAccum = 0; audio.footstep('stone'); }
     }
-    camera.position.set(extWalkX, 2.35 + bob, extWalkZ);
+    camera.position.set(extWalkX, 2.35 + bob + crouchY, extWalkZ);
     camera.rotation.set(extPitch, extYaw, 0);
+    // Physical walk-up trigger: walk right up MQ-01's front boarding ramp to enter the bridge!
+    if (Math.abs(extWalkX) < 2.6 && extWalkZ < 15.2 && extWalkZ > 9.0 && interactCooldown <= 0) {
+      enterBridge();
+      aiSay('ramp_board');
+    }
   } else if (stage === 'trials') {
     updateAct4Trials(dt, t);
   } else if (stage === 'finale') {
@@ -2147,7 +2376,13 @@ function loop(now) {
     const fsx = (Math.sin(t * 27.3) * 0.6 + Math.sin(t * 14.1) * 0.4) * activeShake * 0.085;
     const fsy = (Math.cos(t * 23.7) * 0.6 + Math.sin(t * 17.3) * 0.4) * activeShake * 0.075;
     if (shipExt.grp.visible) {
-      shipExt.update(t, dt, extWalkX, extWalkZ, surf => audio.footstep(surf));
+      shipExt.update(t, dt, extWalkX, extWalkZ, surf => audio.footstep(surf), dist => {
+        if (dist < 14) {
+          finaleShake = Math.max(finaleShake, 0.55);
+          audio.explosion(0.75);
+          if (t - lastMeteorMsgT > 5.0) { lastMeteorMsgT = t; aiSay('meteor_near'); }
+        }
+      });
       if (keys.has('q')) extYawGoal += 2.05 * dt;
       if (keys.has('e')) extYawGoal -= 2.05 * dt;
       extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 11.0);
@@ -2155,10 +2390,12 @@ function loop(now) {
       const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
       let tvx = 0, tvz = 0;
       if (fwd !== 0 || str !== 0) {
+        const sprinting = keys.has('shift');
+        const effSpd = sprinting ? 13.8 : (isCrouching ? 4.8 : 8.2);
         const sx = -Math.sin(extYaw) * fwd + Math.cos(extYaw) * str;
         const sz = -Math.cos(extYaw) * fwd - Math.sin(extYaw) * str;
         const len = Math.hypot(sx, sz) || 1;
-        tvx = (sx / len) * 8.2; tvz = (sz / len) * 8.2;
+        tvx = (sx / len) * effSpd; tvz = (sz / len) * effSpd;
       }
       const damp = Math.min(1, dt * 10.0);
       extVX += (tvx - extVX) * damp; extVZ += (tvz - extVZ) * damp;
@@ -2171,8 +2408,14 @@ function loop(now) {
         walkStepAccum += dt * (spd / 7.5);
         if (walkStepAccum > 0.40) { walkStepAccum = 0; audio.footstep('stone'); }
       }
-      camera.position.set(extWalkX + fsx, 2.35 + bob + fsy, extWalkZ);
+      camera.position.set(extWalkX + fsx, 2.35 + bob + crouchY + fsy, extWalkZ);
       camera.rotation.set(extPitch, extYaw, 0);
+      // Physical escape trigger: sprint up MQ-01's ramp during Blast #2 / Check to jump into the launch act!
+      if ((finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3') && Math.abs(extWalkX) < 3.0 && extWalkZ < 15.8 && extWalkZ > 9.0) {
+        if (finaleStep === 'blast3') advanceFinale();
+        else { finaleStep = 'blast3'; advanceFinale(); }
+        aiSay('seat_launch');
+      }
     } else {
       if (finaleStep === 'launch') {
         finaleLaunchT += dt;
@@ -2204,7 +2447,7 @@ function loop(now) {
         let bob = 0;
         if (finaleStep === 'rest' || finaleStep === 'arm') bob = moveInsideBridge(dt, t, 3.6);
         bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
-        camera.position.set(walkX + fsx, 1.85 + bob + fsy, walkZ);
+        camera.position.set(walkX + fsx, 1.85 + bob + crouchY + fsy, walkZ);
         camera.rotation.set(bridgePitch, bridgeYaw, 0);
         bridge.update(dt, t, null, null, surf => audio.footstep(surf));
       }
@@ -2215,7 +2458,7 @@ function loop(now) {
     bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
     const nextId = stage === 'bridge' ? STATION_ORDER.find(id => !doneStations.has(id)) : null;
     bridge.update(dt, t, nextId, null, surf => audio.footstep(surf));
-    camera.position.set(walkX, 1.85 + bob, walkZ);
+    camera.position.set(walkX, 1.85 + bob + crouchY, walkZ);
     camera.rotation.set(bridgePitch, bridgeYaw, 0);
     if (stage === 'compare') drawCompareWaves(t);
   }

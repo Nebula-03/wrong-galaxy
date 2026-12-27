@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=7">
+<link rel="stylesheet" href="ch2.css?v=9">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -43,9 +43,11 @@
     <span id="obj-line">Recover inside Muque's outpost</span>
   </div>
   <div class="top-actions">
+    <button id="btn-mouselook" title="Toggle Free FPS Mouse Look (Tab / Esc)">Mouse Look</button>
+    <button id="btn-talk" title="Talk to Muque Live (T)">Talk [T]</button>
     <button id="btn-snd" class="on" title="Mute / Unmute Suspense Music (M)">Music</button>
     <button id="btn-voice" class="on" title="Toggle Spoken Voices">Voice</button>
-    <button id="btn-set" title="Audio Mixer &amp; Key Controls">Settings</button>
+    <button id="btn-set" title="Audio Mixer, Key Controls &amp; AI Key">Settings</button>
     <button onclick="location.href='index.html'" title="Chapter I">Ch I</button>
   </div>
 </div>
@@ -326,6 +328,28 @@
   </div>
 </div>
 
+<!-- Center Diegetic FPS Reticle + inline action cue -->
+<div id="fps-reticle" class="hidden"><span id="fps-dot"></span><span id="fps-ret-cue"></span></div>
+
+<!-- Diegetic Bottom-Left Inventory & Discovery Tool Belt -->
+<div id="inv-bar" class="hidden">
+  <div class="inv-slot" id="inv-cell" title="Aux Energy Cell from Bay 02">⚡ Cell</div>
+  <div class="inv-slot" id="inv-rifle" title="Equip Scout Rifle (Left Click to Fire!)">⌖ Rifle</div>
+  <div class="inv-slot" id="inv-light" title="Toggle Helmet Flashlight [L]">☀ Light [L]</div>
+  <div class="inv-slot" id="inv-patch" title="Hull Patch Kit">✚ Patch</div>
+  <div class="inv-meta" id="disc-badge">Logs 0/3</div>
+</div>
+
+<!-- Live Real-Time Talk-to-Muque Comms Input ([T]) -->
+<form id="ai-chat-bar" class="hidden" autocomplete="off">
+  <span id="ai-mode-dot" title="Offline Companion AI (Add Gemini key in Settings for Live LLM)">●</span>
+  <input id="ai-chat-input" type="text" maxlength="160" placeholder="Talk to Muque… (Enter to send, Esc to close)">
+  <button type="submit" id="ai-chat-send">Send</button>
+</form>
+
+<!-- Subtle first-person plasma muzzle flash overlay -->
+<div id="muzzle-flash" class="hidden"></div>
+
 <!-- Chapter II Ending Card -->
 <div id="ch2-end" class="hidden">
   <div class="title-wrap ch2-card">
@@ -351,6 +375,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=52"></script>
+<script type="module" src="src/ch2_main.js?v=53"></script>
 </body>
 </html>

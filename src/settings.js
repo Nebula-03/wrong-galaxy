@@ -148,6 +148,16 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
         <div class="wg-keys-grid" id="wg-keys-grid"></div>
       </div>
 
+      ${hasMusic ? `<div class="wg-set-sec">
+        <h3>Live Companion AI (Optional · Local Only)</h3>
+        <div class="wg-vol-row" style="grid-template-columns:150px 1fr auto">
+          <span>Gemini API Key</span>
+          <input type="password" id="wg-ai-key" placeholder="Optional — stored only in your browser" style="background:rgba(14,22,34,0.92);border:1px solid rgba(99,216,196,0.34);color:#e2ebf2;border-radius:5px;padding:5px 8px;font-size:11px">
+          <button id="wg-ai-save" style="padding:5px 10px;font-size:10.5px">Save</button>
+        </div>
+        <div class="wg-set-tip" id="wg-ai-stat">Leave blank to use the built-in offline emotional companion AI (free).</div>
+      </div>` : ''}
+
       <div class="wg-set-foot">
         <span class="wg-set-tip" id="wg-set-tip">Changes save automatically across Chapters I &amp; II.</span>
         <div style="display:flex;gap:8px">
@@ -239,6 +249,25 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
       close();
     }
   }, true);
+
+  const aiKeyInput = modal.querySelector('#wg-ai-key');
+  const aiKeySave = modal.querySelector('#wg-ai-save');
+  const aiKeyStat = modal.querySelector('#wg-ai-stat');
+  if (aiKeyInput && aiKeySave) {
+    try { aiKeyInput.value = localStorage.getItem('wg_gemini_key_v1') || ''; } catch (_) {}
+    if (aiKeyInput.value) aiKeyStat.textContent = 'Live Gemini AI key saved locally in your browser.';
+    aiKeySave.addEventListener('click', () => {
+      const val = aiKeyInput.value.trim();
+      try {
+        if (val) localStorage.setItem('wg_gemini_key_v1', val);
+        else localStorage.removeItem('wg_gemini_key_v1');
+      } catch (_) {}
+      aiKeyStat.textContent = val
+        ? '✓ Live Gemini AI enabled (stored only in your browser)!'
+        : 'Cleared key — using built-in offline emotional companion AI.';
+      if (onChange) onChange(settings);
+    });
+  }
 
   syncUI();
   return {

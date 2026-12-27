@@ -948,6 +948,77 @@ export function buildBigShipExteriorScene() {
   shipFireGrp.visible = false;
   grp.add(blastFx, shipFireGrp);
 
+  // Optional Discovery #2: Muque's Mentor's Broken Relay Beacon (glowing amber pulsing mast off east ridge!)
+  const beaconGrp = new THREE.Group();
+  beaconGrp.position.set(19.5, 0, 4.0);
+  const bBase = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 0.7, 8), new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.7, metalness: 0.5 }));
+  const bMast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 4.8, 8), new THREE.MeshStandardMaterial({ color: 0x5c6876, roughness: 0.5, metalness: 0.65 }));
+  bMast.position.set(0.3, 2.3, 0); bMast.rotation.z = -0.26;
+  const bDish = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.45, 10, 1, true), new THREE.MeshStandardMaterial({ color: 0x6f7c8c, roughness: 0.45, metalness: 0.7, side: THREE.DoubleSide }));
+  bDish.position.set(0.85, 4.05, 0); bDish.rotation.z = -0.7;
+  const bLed = makeGlowSprite('rgba(255,176,82,0.92)', 2.4);
+  bLed.position.set(0.92, 4.45, 0);
+  const bLight = new THREE.PointLight(0xffb45c, 1.4, 14);
+  bLight.position.set(0.92, 4.2, 0);
+  beaconGrp.add(bBase, bMast, bDish, bLed, bLight);
+  grp.add(beaconGrp);
+  const beaconHit = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5.2, 4.2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  beaconHit.position.set(19.5, 2.2, 4.0);
+  beaconHit.userData = { stationId: 'discovery_beacon', tip: "MENTOR'S BROKEN BEACON · Inspect" };
+  grp.add(beaconHit);
+
+  // Optional Discovery #3: Glowing Seismic Vent Fissure (steaming basalt melt — proves impacts, not lasers!)
+  const ventGrp = new THREE.Group();
+  ventGrp.position.set(-14.5, 0.05, 19.5);
+  const ventCrack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 1.35), new THREE.MeshBasicMaterial({ color: 0xff6224 }));
+  ventCrack.rotation.y = 0.45;
+  const ventLight = new THREE.PointLight(0xff6b28, 2.2, 14); ventLight.position.set(0, 1.2, 0);
+  const ventSmokeTex = makeSmokeTex([135, 92, 74]);
+  const ventSteams = [];
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ventSmokeTex, transparent: true, depthWrite: false, opacity: 0.34 }));
+    sp.position.set((Math.random() - 0.5) * 2.8, 0.6 + i * 0.9, (Math.random() - 0.5) * 1.4);
+    sp.scale.set(3.2 + i * 0.4, 3.0 + i * 0.3, 1);
+    ventGrp.add(sp);
+    ventSteams.push({ sp, spd: 1.0 + Math.random() * 0.8 });
+  }
+  ventGrp.add(ventCrack, ventLight);
+  grp.add(ventGrp);
+  const ventHit = new THREE.Mesh(new THREE.BoxGeometry(5.0, 2.8, 3.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  ventHit.position.set(-14.5, 1.0, 19.5);
+  ventHit.userData = { stationId: 'discovery_vent', tip: 'SEISMIC VENT FISSURE · Inspect' };
+  grp.add(ventHit);
+
+  // Act V Shatterable Glowing Asteroid Boulders (shoot with equipped Scout Rifle!)
+  const hazardRocks = [];
+  const hazMat = new THREE.MeshStandardMaterial({ map: rMaps.map, bumpMap: rMaps.bumpMap, color: 0x624438, emissive: 0xff5a18, emissiveIntensity: 0.65, roughness: 0.82 });
+  [[4.5, 25.5], [-3.8, 27.0], [9.5, 22.0]].forEach(([hx, hz], idx) => {
+    const m = new THREE.Mesh(rGeo, hazMat);
+    const sc = 1.65 + idx * 0.2;
+    m.scale.set(sc * 1.15, sc * 0.95, sc);
+    m.position.set(hx, sc * 0.68, hz);
+    m.visible = false;
+    m.userData = { stationId: `hazard_${idx}`, tip: 'GLOWING BOULDER · Fire Scout Rifle to Shatter', isHazard: true, hp: 1 };
+    const hGlow = makeGlowSprite('rgba(255,112,38,0.55)', sc * 3.4);
+    m.add(hGlow);
+    grp.add(m);
+    hazardRocks.push(m);
+  });
+
+  // Act V Real 3D Falling Meteors streaking out of M64's sky!
+  const meteors = [];
+  const metGrp = new THREE.Group();
+  metGrp.visible = false;
+  for (let i = 0; i < 4; i++) {
+    const head = makeGlowSprite('rgba(255,176,72,0.98)', 4.8);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.8, 9.5, 8), new THREE.MeshBasicMaterial({ color: 0xff7828, transparent: true, opacity: 0.62 }));
+    tail.rotation.z = 0.55;
+    head.add(tail);
+    metGrp.add(head);
+    meteors.push({ obj: head, t: i * 1.9, period: 5.4 + i * 0.8, sx: (i - 1.5) * 18, tx: (i - 1.5) * 11, tz: 8 + (i % 2) * 18 });
+  }
+  grp.add(metGrp);
+
   // Clickable hitbox on crashed RV-04 so player can inspect the secret cockpit survival shield!
   const wreckHit = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.5, 9.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   wreckHit.position.set(-23, 1.2, -4);
@@ -956,13 +1027,22 @@ export function buildBigShipExteriorScene() {
 
   return {
     grp,
-    clickables: [wreckHit],
+    hazardRocks,
+    clickables: [wreckHit, beaconHit, ventHit, ...hazardRocks],
     setBlastFX(level = 0) {
-      // 0 = clean | 1 = distant blast smoke | 2 = MQ-01 surrounded by fire & black smoke!
+      // 0 = clean | 1 = distant blast smoke | 2 = MQ-01 surrounded by fire, falling meteors & shatterable boulders!
       blastFx.visible = level >= 1;
       shipFireGrp.visible = level >= 2;
+      metGrp.visible = level >= 2;
+      hazardRocks.forEach(r => { if (level === 0) r.userData.hp = 1; r.visible = level >= 1 && r.userData.hp > 0; });
       key.color.setHex(level >= 2 ? 0xff9b5a : 0xfff0d4);
       key.intensity = level >= 2 ? 1.65 : 2.1;
+    },
+    shatterRock(mesh) {
+      if (!mesh || !mesh.userData) return false;
+      mesh.userData.hp = 0;
+      mesh.visible = false;
+      return true;
     },
     setMuqueUrgent(active, targetX = 2.8, targetZ = 17.5) {
       mUrgent = Boolean(active);
@@ -977,7 +1057,36 @@ export function buildBigShipExteriorScene() {
         mArrived = false;
       }
     },
-    update(t, dt = 0.016, playerX = null, playerZ = null, onStep = null) {
+    update(t, dt = 0.016, playerX = null, playerZ = null, onStep = null, onMeteor = null) {
+      // Animate optional discoveries (beacon pulse & vent steam!)
+      bLed.scale.setScalar(2.0 + Math.sin(t * 4.2) * 0.55);
+      bLight.intensity = 1.1 + Math.sin(t * 4.2) * 0.55;
+      ventLight.intensity = 1.8 + Math.sin(t * 7.5) * 0.55;
+      ventSteams.forEach(vs => {
+        vs.sp.position.y += vs.spd * dt;
+        if (vs.sp.position.y > 6.5) vs.sp.position.y = 0.5;
+      });
+      // Animate real fiery falling meteors during Act V!
+      if (metGrp.visible) {
+        meteors.forEach(mt => {
+          mt.t += dt;
+          if (mt.t > mt.period) mt.t -= mt.period;
+          const p = mt.t / 1.45;
+          if (p <= 1.0) {
+            mt.obj.visible = true;
+            mt.obj.position.set(mt.sx + (mt.tx - mt.sx) * p, 42 * (1 - p), mt.tz);
+            if (p > 0.96 && !mt.hit) {
+              mt.hit = true;
+              if (onMeteor && playerX !== null && playerZ !== null) {
+                onMeteor(Math.hypot(playerX - mt.tx, playerZ - mt.tz));
+              }
+            }
+          } else {
+            mt.obj.visible = false;
+            mt.hit = false;
+          }
+        });
+      }
       if (mUrgent) {
         const tx = playerX !== null ? playerX : mTargetX;
         const tz = playerZ !== null ? playerZ : mTargetZ;
@@ -1435,7 +1544,8 @@ export function buildBigBridgeScene() {
   makeHit(1.4, 2.7, 0.8, -4.0, 1.36, 2.9, 0.28, 'server_right', 'COMMS BUFFER RACK · Ping Signal Log');
   // Clickable objects inside the Crew Quarters bay behind the airlock door!
   makeHit(1.2, 2.4, 2.4, -1.45, 1.25, 6.7, 0, 'bunk', 'CREW BUNKS · Lie Down & Rest');
-  makeHit(0.9, 2.3, 1.8, 1.55, 1.15, 6.7, 0, 'cells', 'AUX ENERGY CELLS · Check Charge');
+  makeHit(0.9, 2.3, 1.8, 1.55, 1.15, 6.7, 0, 'cells', 'AUX ENERGY CELL · Grab for Reactor');
+  makeHit(0.95, 0.78, 1.05, 1.52, 0.42, 8.35, 0, 'patch_crate', 'HULL PATCH KIT · Grab Supply');
 
   // Mini glowing 3D holo-galaxies floating above Station 4 (Star Map!)
   const holoGrp = new THREE.Group();
