@@ -7,8 +7,8 @@ import {
   makeRockMaps, makeHullMaps,
   makeHexArmorMaps, makeHullGreebleMaps, makeQuiltedLeatherMaps,
   makeBraidedCableMaps, makeBlueTrussTex, makeDeckGrateMaps, makeCockpitConsoleTex,
-  makeServerRackTex, makeOutpostTerminalTex, makeControllerPadTex
-} from './textures.js?v=2';
+  makeServerRackTex, makeOutpostTerminalTex, makeControllerPadTex, makeMatteAeroMaps
+} from './textures.js?v=3';
 
 function makeGlowSprite(rgba, size = 4) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -44,38 +44,199 @@ function makePlateLabel(text, accent = '#63d8c4') {
   return new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.24), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
 }
 
-// 3D figure of Muque — sleeker dark bronze-slate scout suit with glowing amber visor
+// Starry cosmic midnight fabric texture for Muque's jacket & flared pleated skirt
+function makeCosmicDressTex() {
+  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#070914'; c.fillRect(0, 0, S, S);
+  // Subtle deep indigo-cobalt cosmic nebula wisps
+  for (let i = 0; i < 22; i++) {
+    const x = Math.random() * S, y = Math.random() * S, r = 55 + Math.random() * 110;
+    const g = c.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, i % 3 === 0 ? 'rgba(42,92,255,0.28)' : 'rgba(22,48,148,0.24)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Sparkling electric-blue & crisp white stars woven across the dress
+  for (let i = 0; i < 240; i++) {
+    const x = Math.random() * S, y = Math.random() * S;
+    const big = Math.random() > 0.90;
+    const r = big ? 2.4 + Math.random() * 2.2 : 0.7 + Math.random() * 1.1;
+    c.fillStyle = Math.random() > 0.3 ? 'rgba(110,185,255,0.95)' : 'rgba(235,245,255,0.95)';
+    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    if (big) {
+      c.strokeStyle = 'rgba(120,195,255,0.75)'; c.lineWidth = 1.2;
+      c.beginPath(); c.moveTo(x - r * 3.2, y); c.lineTo(x + r * 3.2, y); c.moveTo(x, y - r * 3.2); c.lineTo(x, y + r * 3.2); c.stroke();
+    }
+  }
+  // Delicate dark lace trim near bottom skirt hem
+  c.fillStyle = 'rgba(18,22,36,0.92)'; c.fillRect(0, S - 36, S, 36);
+  c.strokeStyle = 'rgba(92,145,255,0.42)'; c.lineWidth = 2;
+  for (let x = 0; x < S; x += 22) { c.beginPath(); c.arc(x + 11, S - 18, 9, 0, Math.PI, true); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+// High-res anime-styled face plate for Muque (pale porcelain skin, glowing blue eyes, tiny cross mark under right eye!)
+function makeMuqueFaceTex() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#eee6ea'; c.fillRect(0, 0, S, S);
+  // Soft cool lavender blush contour along cheeks & chin
+  const g = c.createRadialGradient(S / 2, S * 0.56, 20, S / 2, S * 0.52, S * 0.55);
+  g.addColorStop(0, 'rgba(255,248,252,0.2)'); g.addColorStop(1, 'rgba(165,168,204,0.34)');
+  c.fillStyle = g; c.fillRect(0, 0, S, S);
+  // Sharp dark lashes + luminous electric-blue eyes
+  [-1, 1].forEach(side => {
+    const cx = S / 2 + side * 44, cy = 128;
+    // Upper lash arc
+    c.strokeStyle = '#181926'; c.lineWidth = 7; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(cx - 26, cy - 6); c.quadraticCurveTo(cx, cy - 22, cx + 26, cy - 6); c.stroke();
+    // Iris gradient (electric cobalt -> bright cyan)
+    const eg = c.createRadialGradient(cx, cy + 2, 2, cx, cy + 2, 18);
+    eg.addColorStop(0, '#c8f0ff'); eg.addColorStop(0.45, '#3b7cff'); eg.addColorStop(1, '#122064');
+    c.fillStyle = eg; c.beginPath(); c.ellipse(cx, cy + 2, 17, 13, 0, 0, Math.PI * 2); c.fill();
+    // Crisp white specular glint
+    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(cx - 5, cy - 3, 3.8, 0, Math.PI * 2); c.fill();
+    // Delicate silver-white brows
+    c.strokeStyle = '#8b92a8'; c.lineWidth = 2.6;
+    c.beginPath(); c.moveTo(cx - 24, cy - 26); c.quadraticCurveTo(cx, cy - 31, cx + 24, cy - 23); c.stroke();
+  });
+  // Signature tiny dark gothic cross mark beneath her right eye
+  const mx = S / 2 - 48, my = 158;
+  c.strokeStyle = '#1a1e30'; c.lineWidth = 2.4;
+  c.beginPath(); c.moveTo(mx, my - 8); c.lineTo(mx, my + 8); c.moveTo(mx - 6, my - 2); c.lineTo(mx + 6, my - 2); c.stroke();
+  // Subtle nose shadow & calm composed lips
+  c.fillStyle = 'rgba(130,122,144,0.45)'; c.beginPath(); c.moveTo(S / 2, 152); c.lineTo(S / 2 - 4, 168); c.lineTo(S / 2 + 2, 168); c.fill();
+  c.strokeStyle = '#9a7886'; c.lineWidth = 2.8; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(S / 2 - 14, 192); c.quadraticCurveTo(S / 2, 196, S / 2 + 14, 192); c.stroke();
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+}
+
+// 3D figure of Muque — cosmic gothic queen (white bob hair, blue-cross crown, starry black/crimson coat, gold buttons!)
 function buildMuqueFigure() {
   const grp = new THREE.Group();
-  const suitMat = new THREE.MeshStandardMaterial({ color: 0x2b2528, roughness: 0.68, metalness: 0.34 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x5c463b, roughness: 0.52, metalness: 0.45 });
-  const visorMat = new THREE.MeshBasicMaterial({ color: 0xffc072 });
+  const cosmicTex = makeCosmicDressTex();
+  const faceTex = makeMuqueFaceTex();
 
-  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 0.34), suitMat);
-  hips.position.y = 1.05;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.72, 10), suitMat);
-  torso.position.y = 1.52;
-  const chestTrim = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.34), trimMat);
-  chestTrim.position.set(0, 1.68, 0.04);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.14, 10), trimMat);
-  neck.position.y = 1.94;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 14), suitMat);
-  head.scale.set(0.96, 1.06, 1.0); head.position.y = 2.18;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.10, 0.12), visorMat);
-  visor.position.set(0, 2.20, 0.19);
-  const visorGlow = makeGlowSprite('rgba(255,190,104,0.55)', 0.65);
-  visorGlow.position.set(0, 2.20, 0.28);
+  const dressMat = new THREE.MeshStandardMaterial({ map: cosmicTex, roughness: 0.44, metalness: 0.22, side: THREE.DoubleSide });
+  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0x720a18, roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x0d0f16, roughness: 0.56, metalness: 0.22 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xdcb056, roughness: 0.28, metalness: 0.88 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xdfd3d9, roughness: 0.72, metalness: 0.02 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0xd2dbf0, emissive: 0x3852a8, emissiveIntensity: 0.08, roughness: 0.50, metalness: 0.12 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0x161926, roughness: 0.34, metalness: 0.78 });
+  const crossBlue = new THREE.MeshBasicMaterial({ color: 0x3f96ff });
 
-  const legL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.96, 0.22), suitMat); legL.position.set(-0.15, 0.48, 0);
-  const legR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.96, 0.22), suitMat); legR.position.set(0.15, 0.48, 0);
-  const armL = new THREE.Group(); armL.position.set(-0.36, 1.76, 0);
-  const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 0.15), suitMat); armLMesh.position.y = -0.32;
-  armL.add(armLMesh);
-  const armR = new THREE.Group(); armR.position.set(0.36, 1.76, 0);
-  const armRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 0.15), suitMat); armRMesh.position.y = -0.32;
-  armR.add(armRMesh);
+  // Thigh-high dark stockings / boots + subtle porcelain thigh band above
+  [-0.145, 0.145].forEach(lx => {
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.064, 0.84, 12), gloveMat);
+    boot.position.set(lx, 0.42, 0);
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.098, 0.090, 0.22, 12), skinMat);
+    thigh.position.set(lx, 0.94, 0);
+    grp.add(boot, thigh);
+  });
 
-  grp.add(hips, torso, chestTrim, neck, head, visor, visorGlow, legL, legR, armL, armR);
+  // Clean flared starry cosmic bell skirt + rich deep crimson-red inner lining (no poking cone spikes!)
+  const skirtOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.76, 0.76, 32, 1, true), dressMat);
+  skirtOuter.position.set(0, 1.04, 0);
+  const skirtInner = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.73, 0.74, 32, 1, true), crimsonMat);
+  skirtInner.position.set(0, 1.02, 0);
+  grp.add(skirtOuter, skirtInner);
+
+  // Fitted dark cosmic bodice + crimson-trimmed high-collar bolero jacket + double gold buttons!
+  const torso = new THREE.Group();
+  torso.position.set(0, 1.54, 0);
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.19, 0.34, 16), gloveMat);
+  waist.position.y = -0.10;
+  const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.23, 0.34, 16), dressMat);
+  jacket.position.y = 0.18;
+  const trimBot = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.015, 6, 24), crimsonMat);
+  trimBot.rotation.x = Math.PI / 2; trimBot.position.y = 0.02;
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.135, 0.14, 12), gloveMat);
+  collar.position.y = 0.39;
+  torso.add(waist, jacket, trimBot, collar);
+  [-0.095, 0.095].forEach(bx => {
+    for (let r = 0; r < 4; r++) {
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), goldMat);
+      btn.position.set(bx, 0.07 + r * 0.082, 0.252);
+      torso.add(btn);
+    }
+  });
+  grp.add(torso);
+
+  // Sculpted head + crisp forward-facing anime face (+Z!) + silver-white bob hair + blue-cross gothic crown!
+  const head = new THREE.Group();
+  head.position.set(0, 2.15, 0);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.080, 0.16, 10), skinMat);
+  neck.position.y = -0.22;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.212, 24, 20), skinMat);
+  skull.scale.set(0.95, 1.04, 0.96);
+  // Three.js SphereGeometry centers phi=PI/2 right on +Z! Keep rotation.y = 0 so eyes face straight forward!
+  const faceShell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.216, 20, 18, Math.PI * 0.26, Math.PI * 0.48, Math.PI * 0.24, Math.PI * 0.52),
+    new THREE.MeshBasicMaterial({ map: faceTex, transparent: true })
+  );
+  faceShell.scale.set(0.95, 1.04, 0.96);
+
+  // Short luminous silver-white bob hair (rounded dome + back bob cleanly on -Z + soft tapered side locks!)
+  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.236, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.50), hairMat);
+  hairTop.position.set(0, 0.055, -0.045);
+  const hairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.232, 0.275, 0.34, 18, 1, false, Math.PI * 0.62, Math.PI * 0.76), hairMat);
+  hairBack.position.set(0, -0.06, -0.02); // theta=0 is +Z, so thetaStart=0.62PI..1.38PI already wraps the BACK (-Z)!
+  [-1, 1].forEach(side => {
+    const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.032, 0.34, 10), hairMat);
+    lock.position.set(side * 0.195, -0.05, 0.04);
+    lock.rotation.set(0.06, 0, side * 0.08);
+    const bang = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.012, 0.14, 8), hairMat);
+    bang.position.set(side * 0.095, 0.14, 0.185);
+    bang.rotation.set(0.28, 0, side * 0.25);
+    head.add(lock, bang);
+  });
+
+  // Dark Gothic-Cosmic Crown + 5 Crisp Glowing Electric-Blue Crosses!
+  const crownBase = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.022, 8, 22), crownMat);
+  crownBase.rotation.x = Math.PI / 2; crownBase.position.set(0, 0.228, -0.01);
+  head.add(crownBase);
+  for (let k = 0; k < 5; k++) {
+    const a = -0.95 + k * 0.475;
+    const px = Math.sin(a) * 0.175, pz = Math.cos(a) * 0.175 - 0.01;
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.10, 4), crownMat);
+    spike.position.set(px, 0.275, pz);
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.088, 0.015), crossBlue);
+    crossV.position.set(px, 0.348, pz);
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.015, 0.015), crossBlue);
+    crossH.position.set(px, 0.360, pz);
+    head.add(spike, crossV, crossH);
+  }
+  const crownGlow = makeGlowSprite('rgba(64,148,255,0.28)', 0.42);
+  crownGlow.position.set(0, 0.36, 0.04);
+  head.add(neck, skull, faceShell, hairTop, hairBack, crownGlow);
+  grp.add(head);
+
+  // Seamless puffed cosmic bolero sleeves + connected inner arm + slender gloved forearms!
+  const makeArm = (side) => {
+    const aGrp = new THREE.Group();
+    aGrp.position.set(side * 0.32, 1.80, 0);
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), dressMat);
+    puff.scale.set(0.95, 1.22, 0.95); puff.position.set(0, -0.06, 0);
+    const bridgeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.34, 10), dressMat);
+    bridgeArm.position.set(0, -0.22, 0);
+    const cuff = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), dressMat);
+    cuff.position.set(0, -0.34, 0);
+    const redCuff = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.012, 6, 14), crimsonMat);
+    redCuff.rotation.x = Math.PI / 2; redCuff.position.set(0, -0.40, 0);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.30, 10), gloveMat);
+    forearm.position.set(0, -0.52, 0);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 8), gloveMat);
+    hand.position.set(0, -0.68, 0.02);
+    aGrp.add(puff, bridgeArm, cuff, redCuff, forearm, hand);
+    return aGrp;
+  };
+  const armL = makeArm(-1);
+  const armR = makeArm(1);
+  grp.add(armL, armR);
+
+  // Note: keep torso.position.y base compatible with existing breathing sway (`1.54 + sin(...) * 0.015`)
   return { grp, torso, head, armL, armR };
 }
 
@@ -841,35 +1002,49 @@ export function buildBigBridgeScene() {
   const radCtx = radCv.getContext('2d');
   const radTex = new THREE.CanvasTexture(radCv); radTex.encoding = THREE.sRGBEncoding;
 
-  // Cohesive dark obsidian-charcoal metallic greeble surface across the ENTIRE cockpit (matches BAY 02!)
-  const armorMaps = makeHullGreebleMaps(1.4, 0.9);
+  // Photorealistic matte anodized dark slate aerospace finish (NASA / ISS Cupola style!)
+  const aeroMaps = makeMatteAeroMaps(1.2, 1.0);
+  const aeroFloorMaps = makeMatteAeroMaps(2.4, 2.4);
+  const aeroWallMaps = makeMatteAeroMaps(1.6, 1.2);
   const armorMat = new THREE.MeshStandardMaterial({
-    map: armorMaps.map, bumpMap: armorMaps.bumpMap, bumpScale: 0.15,
-    color: 0x3a414b, roughness: 0.56, metalness: 0.48
+    map: aeroMaps.map, bumpMap: aeroMaps.bumpMap, bumpScale: 0.04,
+    color: 0x8e98a6, roughness: 0.68, metalness: 0.28
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    map: armorMaps.map, bumpMap: armorMaps.bumpMap, bumpScale: 0.12,
-    color: 0x242a32, roughness: 0.50, metalness: 0.56
+    map: aeroWallMaps.map, bumpMap: aeroWallMaps.bumpMap, bumpScale: 0.035,
+    color: 0x68727e, roughness: 0.56, metalness: 0.38
   });
-  const deckMat = new THREE.MeshStandardMaterial({ map: grateMaps.map, bumpMap: grateMaps.bumpMap, bumpScale: 0.14, color: 0x505862, roughness: 0.64, metalness: 0.40 });
-  const hexOuterMat = new THREE.MeshStandardMaterial({ map: hexMaps.map, bumpMap: hexMaps.bumpMap, bumpScale: 0.14, roughnessMap: hexMaps.roughnessMap, color: 0x434a54, roughness: 0.58, metalness: 0.48 });
-  const roofMat = new THREE.MeshStandardMaterial({ map: greebMaps.map, bumpMap: greebMaps.bumpMap, bumpScale: 0.16, color: 0x3c434d, roughness: 0.64, metalness: 0.42 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0x444e5a, roughness: 0.34, metalness: 0.70 });
-  const cyanStripMat = new THREE.MeshBasicMaterial({ color: 0x34bda8 });
-  const blueGlowMat = new THREE.MeshBasicMaterial({ map: trussTex });
-  const cableMat = new THREE.MeshStandardMaterial({ map: cableMaps.map, bumpMap: cableMaps.bumpMap, bumpScale: 0.12, color: 0x626b78, roughness: 0.62, metalness: 0.42 });
+  const brushedBezelMat = new THREE.MeshStandardMaterial({
+    color: 0x56606c, roughness: 0.44, metalness: 0.60
+  });
+  const darkRecessMat = new THREE.MeshStandardMaterial({
+    color: 0x0b0e13, roughness: 0.82, metalness: 0.22
+  });
+  const deckMat = new THREE.MeshStandardMaterial({
+    map: aeroFloorMaps.map, bumpMap: aeroFloorMaps.bumpMap, bumpScale: 0.05,
+    color: 0x58626e, roughness: 0.72, metalness: 0.28
+  });
+  const hexOuterMat = new THREE.MeshStandardMaterial({ map: hexMaps.map, bumpMap: hexMaps.bumpMap, bumpScale: 0.14, roughnessMap: hexMaps.roughnessMap, color: 0x363d46, roughness: 0.60, metalness: 0.46 });
+  const roofMat = new THREE.MeshStandardMaterial({ map: aeroWallMaps.map, bumpMap: aeroWallMaps.bumpMap, bumpScale: 0.035, color: 0x646e7a, roughness: 0.62, metalness: 0.32 });
+  const bayMat = new THREE.MeshStandardMaterial({ map: greebMaps.map, bumpMap: greebMaps.bumpMap, bumpScale: 0.12, color: 0x343b45, roughness: 0.68, metalness: 0.36 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0x626c78, roughness: 0.40, metalness: 0.66 });
+  const cyanStripMat = new THREE.MeshBasicMaterial({ color: 0x4ed4be });
+  const blueGlowMat = new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.62, metalness: 0.42, emissive: new THREE.Color(0x07161e), emissiveIntensity: 0.35 });
+  const cableMat = new THREE.MeshStandardMaterial({ map: cableMaps.map, bumpMap: cableMaps.bumpMap, bumpScale: 0.08, color: 0x262c35, roughness: 0.62, metalness: 0.45 });
 
-  // Moody stealth interceptor cockpit lighting (boots brighter once [1:REACTOR] is flipped!)
-  const amb = new THREE.AmbientLight(0x324256, 0.32);
-  const mainLight = new THREE.PointLight(0x6ec0e6, 0.58, 22);
-  mainLight.position.set(0, 3.3, -1.2);
-  const sideAmberL = new THREE.PointLight(0xffa452, 0.38, 12);
-  sideAmberL.position.set(-4.4, 2.0, -1.0);
-  const sideTealR = new THREE.PointLight(0x4ad8be, 0.42, 12);
-  sideTealR.position.set(4.4, 2.0, -1.0);
+  // Realistic ISS Cupola lighting: deep dark matte slate + soft cool window bounce + subtle warm amber sill pins!
+  const amb = new THREE.AmbientLight(0x465468, 0.34);
+  const mainLight = new THREE.PointLight(0x9bc8e4, 0.54, 24);
+  mainLight.position.set(0, 3.3, -1.6);
+  const sideAmberL = new THREE.PointLight(0xffb46a, 0.38, 12);
+  sideAmberL.position.set(-4.2, 2.0, -1.2);
+  const sideTealR = new THREE.PointLight(0x68cbbd, 0.34, 12);
+  sideTealR.position.set(4.2, 2.0, -1.2);
+  const windowBounce = new THREE.DirectionalLight(0xaad0ea, 0.38);
+  windowBounce.position.set(0, 2.8, -8.5);
   const alarmLight = new THREE.PointLight(0xff2818, 0, 26);
   alarmLight.position.set(0, 3.35, -0.4);
-  grp.add(amb, mainLight, sideAmberL, sideTealR, alarmLight);
+  grp.add(amb, mainLight, sideAmberL, sideTealR, windowBounce, alarmLight);
   let alarmOn = false;
 
   // Grated dark deck floor + signature glowing mint-cyan edge walkway strips (frame_18!)
@@ -884,26 +1059,46 @@ export function buildBigBridgeScene() {
     floorStrips.push(strip);
   });
 
-  // Angled armored overhead canopy ceiling with recessed greebled roof panels (frame_11 / frame_18!)
-  const ceilArc = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 7.4, 0.28, 24, 1, false, Math.PI * 0.5, Math.PI), roofMat);
+  // Angled matte slate overhead canopy ceiling (matches NASA / ISS cupola frame!)
+  const ceilArc = new THREE.Mesh(new THREE.CylinderGeometry(6.4, 7.4, 0.28, 24, 1, false, Math.PI * 0.5, Math.PI), trimMat);
   ceilArc.position.set(0, 3.85, -0.6);
   grp.add(ceilArc);
-  const overheadCyan = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 0.14), cyanStripMat);
-  overheadCyan.position.set(0, 3.65, 2.4);
+  // Crisp brushed-aluminum window bezel frame + recessed rib notches + tiny warm amber corner indicator LEDs!
+  const bezelTop = new THREE.Mesh(new THREE.CylinderGeometry(6.18, 6.18, 0.10, 32, 1, true, Math.PI * 0.54, Math.PI * 0.92), brushedBezelMat);
+  bezelTop.material.side = THREE.DoubleSide; bezelTop.position.set(0, 3.36, -0.35);
+  const bezelBot = new THREE.Mesh(new THREE.CylinderGeometry(5.68, 5.68, 0.09, 32, 1, true, Math.PI * 0.52, Math.PI * 0.96), brushedBezelMat);
+  bezelBot.material.side = THREE.DoubleSide; bezelBot.position.set(0, 1.71, -0.35);
+  const sillTrim = new THREE.Mesh(new THREE.CylinderGeometry(5.58, 5.58, 0.05, 32, 1, true, Math.PI * 0.52, Math.PI * 0.96), chromeMat);
+  sillTrim.material.side = THREE.DoubleSide; sillTrim.position.set(0, 1.24, -0.35);
+  grp.add(bezelTop, bezelBot, sillTrim);
+  [-3.85, -1.95, 1.95, 3.85].forEach(lx => {
+    const amberLed = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb866 }));
+    const az = -Math.sqrt(Math.max(1, 5.25 * 5.25 - lx * lx)) + 0.15;
+    amberLed.position.set(lx, 1.75, az);
+    const ledGlow = new THREE.PointLight(0xffb45c, 0.34, 3.8);
+    ledGlow.position.set(lx, 1.82, az + 0.25);
+    grp.add(amberLed, ledGlow);
+  });
+  const overheadCyan = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 0.10), brushedBezelMat);
+  overheadCyan.position.set(0, 3.66, 2.4);
   grp.add(overheadCyan);
 
-  // Sharp angled beveled canopy struts matching exterior frame_01 / frame_07 / frame_18!
+  // Sharp angled matte-slate beveled canopy struts with brushed silver inner window flange flush with bezels!
   const deskRadius = 4.6;
   const strutAngles = [-1.28, -0.78, -0.34, 0.34, 0.78, 1.28];
   strutAngles.forEach(a => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.20, 4.3, 0.28), trimMat);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.3, 0.30), trimMat);
     m.position.set(Math.sin(a) * 6.0, 1.85, -Math.cos(a) * 6.0);
     m.rotation.y = -a;
     m.rotation.x = 0.14;
-    grp.add(m);
+    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.72, 0.32), brushedBezelMat);
+    flange.position.set(Math.sin(a) * 5.88, 2.53, -Math.cos(a) * 5.88);
+    flange.rotation.y = -a;
+    flange.rotation.x = 0.14;
+    grp.add(m, flange);
   });
-  // Top & lower armored brow frames
-  const brow = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.3, 0.36, 28, 1, true, Math.PI * 0.54, Math.PI * 0.92), armorMat);
+  // Top & lower matte slate canopy frames with machined brushed-silver inner lip!
+  const brow = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.3, 0.36, 28, 1, true, Math.PI * 0.54, Math.PI * 0.92), trimMat);
   brow.material.side = THREE.DoubleSide;
   brow.position.set(0, 3.55, -0.35);
   grp.add(brow);
@@ -977,9 +1172,9 @@ export function buildBigBridgeScene() {
   const bay = new THREE.Group();
   const bayFloor = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 5.8), deckMat); bayFloor.position.set(0, -0.09, 6.75);
   const bayCeil = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.20, 5.8), trimMat); bayCeil.position.set(0, 3.12, 6.75);
-  const bayWallL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), roofMat); bayWallL.position.set(-2.12, 1.56, 6.75);
-  const bayWallR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), roofMat); bayWallR.position.set(2.12, 1.56, 6.75);
-  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.3, 0.26), roofMat); bayBack.position.set(0, 1.56, 9.55);
+  const bayWallL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), bayMat); bayWallL.position.set(-2.12, 1.56, 6.75);
+  const bayWallR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), bayMat); bayWallR.position.set(2.12, 1.56, 6.75);
+  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.3, 0.26), bayMat); bayBack.position.set(0, 1.56, 9.55);
   bay.add(bayFloor, bayCeil, bayWallL, bayWallR, bayBack);
   // Overhead steel ribs & glowing cyan walkway strips leading inside
   [5.0, 6.7, 8.4].forEach(bz => {
@@ -1065,22 +1260,24 @@ export function buildBigBridgeScene() {
   const radPed = new THREE.Group();
   radPed.position.set(-1.42, 0, -3.62); radPed.rotation.y = 0.30; radPed.scale.setScalar(0.84);
   const radBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.56), armorMat); radBase.position.y = 0.48;
-  const radHood = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.82, 0.20), trimMat); radHood.position.set(0, 1.24, -0.08); radHood.rotation.x = -0.35;
+  const radTrim = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.045), brushedBezelMat); radTrim.position.set(0, 1.24, 0.025); radTrim.rotation.x = -0.35;
+  const radHood = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.82, 0.20), trimMat); radHood.position.set(0, 1.24, -0.09); radHood.rotation.x = -0.35;
   const radScr = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.76), new THREE.MeshBasicMaterial({ map: radTex }));
-  radScr.position.set(0, 1.24, 0.05); radScr.rotation.x = -0.35;
+  radScr.position.set(0, 1.24, 0.058); radScr.rotation.x = -0.35;
   const radPad = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.24), new THREE.MeshBasicMaterial({ map: padTex }));
   radPad.position.set(0, 0.97, 0.22); radPad.rotation.x = -Math.PI / 2 + 0.18;
-  radPed.add(radBase, radHood, radScr, radPad);
+  radPed.add(radBase, radHood, radTrim, radScr, radPad);
 
   // Right-side Tactical Telemetry Mini-Tower between [3] HELM and [4] STAR MAP
   const navPed = new THREE.Group();
   navPed.position.set(1.42, 0, -3.62); navPed.rotation.y = -0.30; navPed.scale.setScalar(0.84);
   const navBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.56), armorMat); navBase.position.y = 0.48;
+  const navTrim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.50, 0.05), brushedBezelMat); navTrim.position.set(0, 1.20, 0.045); navTrim.rotation.x = -0.45;
   const navScr = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.42), new THREE.MeshBasicMaterial({ map: consoleTexR }));
   navScr.position.set(0, 1.20, 0.09); navScr.rotation.x = -0.45;
   const navPad = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.26), new THREE.MeshBasicMaterial({ map: padTex }));
   navPad.position.set(0, 0.98, 0.24); navPad.rotation.x = -Math.PI / 2 + 0.2;
-  navPed.add(navBase, navScr, navPad);
+  navPed.add(navBase, navTrim, navScr, navPad);
 
   grp.add(rearWall, doorPanel, lockerBack, lockerRecess, lockerGlow, lockerLight, srvL, srvLFace, srvR, srvRFace, radPed, navPed);
 
@@ -1180,7 +1377,7 @@ export function buildBigBridgeScene() {
   makeHit(1.4, 2.7, 0.8, -2.55, 1.36, 3.25, 0, 'server_left', 'CORE SERVER RACK · Check Bus Diagnostics');
   makeHit(1.4, 2.7, 0.8, -4.0, 1.36, 2.9, 0.28, 'server_right', 'COMMS BUFFER RACK · Ping Signal Log');
   // Clickable objects inside the Crew Quarters bay behind the airlock door!
-  makeHit(1.2, 2.4, 2.4, -1.45, 1.25, 6.7, 0, 'bunk', 'CREW BUNKS · Click to Inspect');
+  makeHit(1.2, 2.4, 2.4, -1.45, 1.25, 6.7, 0, 'bunk', 'CREW BUNKS · Lie Down & Rest');
   makeHit(0.9, 2.3, 1.8, 1.55, 1.15, 6.7, 0, 'cells', 'AUX ENERGY CELLS · Check Charge');
 
   // Mini glowing 3D holo-galaxies floating above Station 4 (Star Map!)
@@ -1204,6 +1401,17 @@ export function buildBigBridgeScene() {
     const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.72, 0.95), armorMat);
     consoleBox.position.y = -0.25;
     g.add(consoleBox);
+    // Brushed-aluminum Cupola bezel frame + recessed dark screen housing + curved side grab bars!
+    const scrBezel = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.80, 0.05), brushedBezelMat);
+    scrBezel.position.set(0, 0.31, 0.125); scrBezel.rotation.x = -0.35;
+    const scrRecess = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.72, 0.04), darkRecessMat);
+    scrRecess.position.set(0, 0.318, 0.138); scrRecess.rotation.x = -0.35;
+    g.add(scrBezel, scrRecess);
+    [-0.84, 0.84].forEach(gx => {
+      const grab = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 16, Math.PI), chromeMat);
+      grab.position.set(gx, 0.19, 0.34); grab.rotation.set(-0.55, gx < 0 ? 0.35 : -0.35, 0);
+      g.add(grab);
+    });
     // Crisp illuminated mechanical keyboard / controller switch bank on every station lip!
     const kb = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.34), new THREE.MeshBasicMaterial({ map: padTex }));
     kb.position.set(0, 0.12, 0.38); kb.rotation.x = -Math.PI / 2 + 0.16;
@@ -1216,9 +1424,9 @@ export function buildBigBridgeScene() {
         ? new THREE.MeshBasicMaterial({ map: shdTex })
         : (d.id === 'helm'
           ? new THREE.MeshBasicMaterial({ map: helmTex })
-          : new THREE.MeshBasicMaterial({ color: 0x0b1620 })));
+          : new THREE.MeshBasicMaterial({ color: 0x03060a })));
     const scr = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 0.68), scrMat);
-    scr.position.set(0, 0.32, 0.16); scr.rotation.x = -0.35;
+    scr.position.set(0, 0.326, 0.168); scr.rotation.x = -0.35;
     g.add(scr);
 
     if (d.id === 'helm') {
@@ -1279,12 +1487,12 @@ export function buildBigBridgeScene() {
     grp, stations, clickables,
     setPowerLevel(powered) {
       reactorPowered = powered;
-      amb.intensity = powered ? (stealthMode ? 0.24 : 0.42) : 0.18;
-      mainLight.color.setHex(stealthMode ? 0xff4c38 : 0x6ec0e6);
-      mainLight.intensity = powered ? (stealthMode ? 0.75 : 1.05) : 0.26;
-      sideAmberL.intensity = powered ? 0.65 : 0.22;
-      sideTealR.color.setHex(stealthMode ? 0xff6b38 : 0x4ad8be);
-      sideTealR.intensity = powered ? 0.65 : 0.22;
+      amb.intensity = powered ? (stealthMode ? 0.24 : 0.40) : 0.18;
+      mainLight.color.setHex(stealthMode ? 0xff4c38 : 0x9bc8e4);
+      mainLight.intensity = powered ? (stealthMode ? 0.65 : 0.72) : 0.28;
+      sideAmberL.intensity = powered ? 0.48 : 0.20;
+      sideTealR.color.setHex(stealthMode ? 0xff6b38 : 0x68cbbd);
+      sideTealR.intensity = powered ? 0.42 : 0.20;
       cyanStripMat.color.setHex(powered ? (stealthMode ? 0xe04832 : 0x34bda8) : 0x163834);
     },
     toggleReactorPower() {
@@ -1381,9 +1589,11 @@ export function buildBigBridgeScene() {
       }
       if (conduitPulseT > 0) {
         conduitPulseT = Math.max(0, conduitPulseT - dt);
-        blueGlowMat.color.setRGB(0.6 + Math.sin(t * 22) * 0.4, 0.9 + Math.sin(t * 16) * 0.3, 1.35);
+        blueGlowMat.emissive.setRGB(0.18 + Math.sin(t * 22) * 0.14, 0.52 + Math.sin(t * 16) * 0.22, 0.78);
+        blueGlowMat.emissiveIntensity = 1.25;
       } else {
-        blueGlowMat.color.setRGB(reactorPowered ? 1.0 : 0.42, reactorPowered ? 1.0 : 0.48, reactorPowered ? 1.0 : 0.58);
+        blueGlowMat.emissive.setHex(reactorPowered ? 0x0c242e : 0x060d12);
+        blueGlowMat.emissiveIntensity = reactorPowered ? 0.48 : 0.18;
       }
       if (shieldTestT > 0) {
         shieldTestT = Math.max(0, shieldTestT - dt);

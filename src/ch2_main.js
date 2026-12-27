@@ -12,7 +12,7 @@ import { Chapter2Audio } from './ch2_audio.js?v=10';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=17';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=23';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -605,9 +605,10 @@ function clearTimers() { while (timers.length) clearTimeout(timers.pop()); }
 
 let extTheta = 0.24, extPhi = 0.16, extDist = 30;
 let bridgeYaw = 0, bridgeYawGoal = 0, bridgePitch = -0.04;
-let walkX = 0, walkZ = 0.6, walkStepAccum = 0, outYaw = 0, outYawGoal = 0;
-let extWalkX = 2.0, extWalkZ = 34.0, extYaw = 0.06, extYawGoal = 0.06, extPitch = 0.04;
+let walkX = 0, walkZ = 0.6, walkVX = 0, walkVZ = 0, walkStepAccum = 0, outYaw = 0, outYawGoal = 0;
+let extWalkX = 2.0, extWalkZ = 34.0, extVX = 0, extVZ = 0, extYaw = 0.06, extYawGoal = 0.06, extPitch = 0.04;
 let hoveredItem = null; // tracks whatever 3D object cursor is hovering over -> press [H] to interact!
+let isRestingOnBunk = false, bunkProg = 0, preRestX = -0.35, preRestZ = 6.7;
 let dragging = false, lastX = 0, lastY = 0;
 
 const STATION_ORDER = ['reactor', 'shields', 'helm', 'starmap', 'array'];
@@ -799,6 +800,7 @@ function startChapter2() {
   armOpen = false; armModal.classList.add('hidden');
   arm.unlocked = arm.loaded = arm.safetyOff = arm.passed = false; arm.ammo = 0; arm.hits = 0;
   finaleStep = ''; finaleShake = 0; finaleLaunchT = 0; shipExt.setBlastFX(0);
+  isRestingOnBunk = false; bunkProg = 0; eyelids.className = '';
   audio.stopAlarm(); bridge.setEmergencyAlarm(false);
   bridge.setRepairFX(0); bridge.setMuqueTarget(2.55, -1.95, -0.82);
   bridge.resetStations(); bridge.setPowerLevel(false); bridge.setFlightMode(false);
@@ -988,8 +990,10 @@ function activateStation(id) {
       audio.chime(id === 'server_left' ? 540 : 780, 0.38);
       log('MUQUE', ex.line, 5.4, true, 'calm');
       log('KAEL', ex.kael, 3.6, false, 'curious');
-    } else if (id === 'bunk' || id === 'cells') {
-      audio.chime(id === 'cells' ? 840 : 460, 0.35);
+    } else if (id === 'bunk') {
+      toggleBunkRest();
+    } else if (id === 'cells') {
+      audio.chime(840, 0.35);
       log('MUQUE', ex.line, 5.0, false, 'warm');
       log('KAEL', ex.kael, 3.8, false, 'warm');
     }
@@ -1023,13 +1027,22 @@ function activateStation(id) {
     } else if (id === 'helm') {
       bridge.triggerYokeTest();
       audio.consoleClick(520);
-      log('MUQUE', "Running attitude gimbal test across the yoke.", 4.0, true, 'calm');
+      if (stage === 'explore') {
+        log('MUQUE', "She's warmed up and waiting. Click the purple prompt or press [F] / [H] to begin your 5 flight trials!", 4.8, true, 'warm');
+        setPrompt('[F] / [H] / Click · Ready — Start Co-Pilot Flight Trials', 'violet');
+      } else {
+        log('MUQUE', "Running attitude gimbal test across the yoke.", 4.0, true, 'calm');
+      }
     } else if (id === 'starmap') {
       openStarMap();
     } else if (id === 'array') {
       bridge.triggerArrayBoost();
       audio.playPrimeSequence('m64');
       log('MUQUE', info.line, 5.2, true, 'serious');
+    }
+    if (stage === 'bridge' && doneStations.size < STATION_ORDER.length) {
+      const rem = STATION_ORDER.filter(k => !doneStations.has(k)).map(k => `[${STATION_ORDER.indexOf(k) + 1}] ${k.toUpperCase()}`);
+      objLine.textContent = `Remaining for tour (${doneStations.size}/5): ${rem.join(' · ')}`;
     }
     return;
   }
@@ -1355,6 +1368,7 @@ function startAct5Finale() {
   timers.push(setTimeout(() => {
     if (stage !== 'finale' || finaleStep !== 'rest') return;
     finaleStep = 'blast1';
+    if (isRestingOnBunk) toggleBunkRest(true); // Blast #1 jolts Kael awake off the bunk!
     triggerBlast(1.1, 0.72);
     audio.setTension(0.95);
     bridge.setEmergencyAlarm(true); // Strobing crimson emergency & fire lights!
@@ -1685,7 +1699,31 @@ const keys = new Set();
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 
+function toggleBunkRest(forceStand = false) {
+  if (isRestingOnBunk || forceStand) {
+    if (!isRestingOnBunk) return;
+    isRestingOnBunk = false;
+    eyelids.className = 'half';
+    timers.push(setTimeout(() => { if (!isRestingOnBunk) eyelids.className = ''; }, 380));
+    walkX = preRestX; walkZ = preRestZ;
+    bridgePitch = -0.04;
+    audio.footstep('metal');
+    if (stage !== 'finale') setPrompt('');
+    if (!forceStand) log('KAEL', "Okay… breather's over. Back on my feet.", 3.6, false, 'calm');
+  } else {
+    isRestingOnBunk = true;
+    preRestX = walkX; preRestZ = walkZ;
+    audio.consoleClick(460);
+    setPrompt('[H] / [W] / Click · Stand Up From Bunk', 'violet');
+    log('KAEL', "Man… feels good to actually lie down for a minute.", 4.2, false, 'warm');
+    timers.push(setTimeout(() => { if (isRestingOnBunk) eyelids.className = 'squint'; }, 650));
+    timers.push(setTimeout(() => { if (isRestingOnBunk) eyelids.className = 'half'; }, 1450));
+    timers.push(setTimeout(() => { if (isRestingOnBunk) eyelids.className = 'shut'; }, 2400));
+  }
+}
+
 function handlePrimaryInteract() {
+  if (isRestingOnBunk) { toggleBunkRest(false); return; }
   audio.consoleClick(700);
   if (stage === 'outpost' && act1Step === 'offer') drinkVioletVial();
   else if (stage === 'outpost' && act1Step === 'readyLeave') leaveOutpostToShip();
@@ -1723,6 +1761,9 @@ function triggerHoveredItem() {
 window.addEventListener('keydown', e => {
   if (settingsUI.isOpen() || authUI.isOpen()) return;
   const k = e.key.toLowerCase();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && !settingsUI.isOpen() && !authUI.isOpen()) {
+    e.preventDefault();
+  }
   if (k === 'escape' && stage === 'compare') { closeComparator(); return; }
   if (k === 'escape' && armOpen) { closeArmoryPanel(); return; }
   if (k === 'escape' && rxOpen) { closeReactorPanel(); return; }
@@ -1736,8 +1777,18 @@ window.addEventListener('keydown', e => {
     document.getElementById('btn-snd').classList.toggle('on', on);
     document.getElementById('btn-snd').textContent = on ? 'Music' : 'Muted';
   }
-  if (k === 'h' && triggerHoveredItem()) return;
-  if (k === K.interact) handlePrimaryInteract();
+  if (k === 'h' && isRestingOnBunk) { toggleBunkRest(true); return; }
+  if ((k === 'w' || k === ' ' || k === 'escape') && isRestingOnBunk) { toggleBunkRest(true); return; }
+  if (k === 'h') {
+    if (triggerHoveredItem()) return;
+    handlePrimaryInteract();
+    return;
+  }
+  if (k === K.interact) {
+    if (!ctxPrompt.classList.contains('hidden')) handlePrimaryInteract();
+    else if (triggerHoveredItem()) return;
+    else handlePrimaryInteract();
+  }
   if (k === K.vent && stage === 'trials') { trCooling = 1.6; audio.ventCool(); }
   if (stage === 'bridge' || stage === 'explore') {
     if (k === '1') activateStation('reactor');
@@ -1893,25 +1944,46 @@ function loop(now) {
   }
   m64Sky.update(dt, pxScale);
 
+  if (isRestingOnBunk) {
+    bunkProg = Math.min(1, bunkProg + dt * 1.9);
+    const e = bunkProg * bunkProg * (3 - 2 * bunkProg);
+    const bx = walkX + (-1.45 - walkX) * e;
+    const by = 1.85 + (0.98 - 1.85) * e + Math.sin(t * 1.4) * 0.015 * e;
+    const bz = walkZ + (7.28 - walkZ) * e;
+    bridge.update(dt, t, null, null, surf => audio.footstep(surf));
+    camera.position.set(bx, by, bz);
+    camera.rotation.set(bridgePitch + (0.72 - bridgePitch) * e, bridgeYaw + (Math.PI - 0.15 - bridgeYaw) * e, 0);
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+    return;
+  } else if (bunkProg > 0) {
+    bunkProg = Math.max(0, bunkProg - dt * 2.4);
+  }
   if (stage === 'mission' || stage === 'outpost') {
     outpost.update(dt, t, surf => audio.footstep(surf));
     let bob = 0;
     if (stage === 'outpost' && act1Step !== 'wake') {
-      if (keys.has('arrowleft') || keys.has('q')) outYawGoal += 1.85 * dt;
-      if (keys.has('arrowright') || keys.has('e')) outYawGoal -= 1.85 * dt;
-      outYaw += (outYawGoal - outYaw) * Math.min(1, dt * 8.0);
-      const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
-      const str = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+      if (keys.has('q')) outYawGoal += 2.05 * dt;
+      if (keys.has('e')) outYawGoal -= 2.05 * dt;
+      outYaw += (outYawGoal - outYaw) * Math.min(1, dt * 11.0);
+      const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
+      const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
+      let tvx = 0, tvz = 0;
       if (fwd !== 0 || str !== 0) {
-        const sp = 3.2 * dt;
         const sx = -Math.sin(outYaw) * fwd + Math.cos(outYaw) * str;
         const sz = -Math.cos(outYaw) * fwd - Math.sin(outYaw) * str;
         const len = Math.hypot(sx, sz) || 1;
-        walkX = Math.max(-3.9, Math.min(3.9, walkX + (sx / len) * sp));
-        walkZ = Math.max(-3.6, Math.min(2.4, walkZ + (sz / len) * sp));
-        bob = Math.abs(Math.sin(t * 7.8)) * 0.045;
-        walkStepAccum += dt;
-        if (walkStepAccum > 0.42) { walkStepAccum = 0; audio.footstep('metal'); }
+        tvx = (sx / len) * 3.8; tvz = (sz / len) * 3.8;
+      }
+      const damp = Math.min(1, dt * 10.5);
+      walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
+      walkX = Math.max(-3.9, Math.min(3.9, walkX + walkVX * dt));
+      walkZ = Math.max(-3.6, Math.min(2.4, walkZ + walkVZ * dt));
+      const spd = Math.hypot(walkVX, walkVZ);
+      if (spd > 0.35) {
+        bob = Math.abs(Math.sin(t * 7.6)) * 0.04 * Math.min(1, spd / 3.2);
+        walkStepAccum += dt * (spd / 3.2);
+        if (walkStepAccum > 0.44) { walkStepAccum = 0; audio.footstep('metal'); }
       }
       camera.position.set(walkX, 1.56 + bob, walkZ);
       camera.rotation.set(bridgePitch, outYaw, 0);
@@ -1921,22 +1993,28 @@ function loop(now) {
     }
   } else if (stage === 'exterior') {
     shipExt.update(t);
-    // True unrestricted first-person walking anywhere on the scorched basalt planet!
-    if (keys.has('arrowleft') || keys.has('q')) extYawGoal += 1.85 * dt;
-    if (keys.has('arrowright') || keys.has('e')) extYawGoal -= 1.85 * dt;
-    extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 8.0);
-    const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
-    const str = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-    let bob = 0;
+    // Buttery smooth first-person WASD + Arrow keys walking anywhere on the basalt planet!
+    if (keys.has('q')) extYawGoal += 2.05 * dt;
+    if (keys.has('e')) extYawGoal -= 2.05 * dt;
+    extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 11.0);
+    const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
+    const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
+    let tvx = 0, tvz = 0;
     if (fwd !== 0 || str !== 0) {
-      const sp = 7.8 * dt;
       const sx = -Math.sin(extYaw) * fwd + Math.cos(extYaw) * str;
       const sz = -Math.cos(extYaw) * fwd - Math.sin(extYaw) * str;
       const len = Math.hypot(sx, sz) || 1;
-      extWalkX = Math.max(-48, Math.min(48, extWalkX + (sx / len) * sp));
-      extWalkZ = Math.max(-42, Math.min(54, extWalkZ + (sz / len) * sp));
-      bob = Math.abs(Math.sin(t * 8.4)) * 0.09;
-      walkStepAccum += dt;
+      tvx = (sx / len) * 8.6; tvz = (sz / len) * 8.6;
+    }
+    const damp = Math.min(1, dt * 10.0);
+    extVX += (tvx - extVX) * damp; extVZ += (tvz - extVZ) * damp;
+    extWalkX = Math.max(-48, Math.min(48, extWalkX + extVX * dt));
+    extWalkZ = Math.max(-42, Math.min(54, extWalkZ + extVZ * dt));
+    const spd = Math.hypot(extVX, extVZ);
+    let bob = 0;
+    if (spd > 0.6) {
+      bob = Math.abs(Math.sin(t * 8.2)) * 0.08 * Math.min(1, spd / 7.5);
+      walkStepAccum += dt * (spd / 7.5);
       if (walkStepAccum > 0.40) { walkStepAccum = 0; audio.footstep('stone'); }
     }
     camera.position.set(extWalkX, 2.35 + bob, extWalkZ);
@@ -1951,21 +2029,27 @@ function loop(now) {
     const fsy = (Math.random() - 0.5) * finaleShake * 0.22;
     if (shipExt.grp.visible) {
       shipExt.update(t);
-      if (keys.has('arrowleft') || keys.has('q')) extYawGoal += 1.85 * dt;
-      if (keys.has('arrowright') || keys.has('e')) extYawGoal -= 1.85 * dt;
-      extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 8.0);
-      const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
-      const str = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-      let bob = 0;
+      if (keys.has('q')) extYawGoal += 2.05 * dt;
+      if (keys.has('e')) extYawGoal -= 2.05 * dt;
+      extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 11.0);
+      const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
+      const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
+      let tvx = 0, tvz = 0;
       if (fwd !== 0 || str !== 0) {
-        const sp = 7.4 * dt;
         const sx = -Math.sin(extYaw) * fwd + Math.cos(extYaw) * str;
         const sz = -Math.cos(extYaw) * fwd - Math.sin(extYaw) * str;
         const len = Math.hypot(sx, sz) || 1;
-        extWalkX = Math.max(-48, Math.min(48, extWalkX + (sx / len) * sp));
-        extWalkZ = Math.max(-42, Math.min(54, extWalkZ + (sz / len) * sp));
-        bob = Math.abs(Math.sin(t * 8.4)) * 0.09;
-        walkStepAccum += dt;
+        tvx = (sx / len) * 8.2; tvz = (sz / len) * 8.2;
+      }
+      const damp = Math.min(1, dt * 10.0);
+      extVX += (tvx - extVX) * damp; extVZ += (tvz - extVZ) * damp;
+      extWalkX = Math.max(-48, Math.min(48, extWalkX + extVX * dt));
+      extWalkZ = Math.max(-42, Math.min(54, extWalkZ + extVZ * dt));
+      const spd = Math.hypot(extVX, extVZ);
+      let bob = 0;
+      if (spd > 0.6) {
+        bob = Math.abs(Math.sin(t * 8.2)) * 0.08 * Math.min(1, spd / 7.5);
+        walkStepAccum += dt * (spd / 7.5);
         if (walkStepAccum > 0.40) { walkStepAccum = 0; audio.footstep('stone'); }
       }
       camera.position.set(extWalkX + fsx, 2.35 + bob + fsy, extWalkZ);
@@ -1982,20 +2066,29 @@ function loop(now) {
         camera.rotation.set(bridgePitch + liftPitch, bridgeYaw, 0);
       } else {
         if (finaleStep === 'rest' || finaleStep === 'arm') {
-          const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
-          const str = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+          if (keys.has('q')) bridgeYawGoal += 2.05 * dt;
+          if (keys.has('e')) bridgeYawGoal -= 2.05 * dt;
+          const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
+          const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
+          let tvx = 0, tvz = 0;
           if (fwd !== 0 || str !== 0) {
-            const sp = 2.6 * dt;
             const sx = -Math.sin(bridgeYaw) * fwd + Math.cos(bridgeYaw) * str;
             const sz = -Math.cos(bridgeYaw) * fwd - Math.sin(bridgeYaw) * str;
             const len = Math.hypot(sx, sz) || 1;
-            const nx = walkX + (sx / len) * sp, nz = walkZ + (sz / len) * sp;
-            if (Math.hypot(nx, nz) <= 3.1 && nz <= 2.45) { walkX = nx; walkZ = nz; }
-            walkStepAccum += dt;
+            tvx = (sx / len) * 3.6; tvz = (sz / len) * 3.6;
+          }
+          const damp = Math.min(1, dt * 10.5);
+          walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
+          const nx = walkX + walkVX * dt, nz = walkZ + walkVZ * dt;
+          if (Math.hypot(nx, walkZ) <= 4.05 || (bridge.isAirlockOpen() && Math.abs(nx) <= 1.25 && walkZ > 2.0)) walkX = nx;
+          if (Math.hypot(walkX, nz) <= 4.05 || (bridge.isAirlockOpen() && Math.abs(walkX) <= 1.25 && nz <= 8.85)) walkZ = Math.min(8.85, nz);
+          const spd = Math.hypot(walkVX, walkVZ);
+          if (spd > 0.35) {
+            walkStepAccum += dt * (spd / 3.2);
             if (walkStepAccum > 0.44) { walkStepAccum = 0; audio.footstep('metal'); }
           }
         }
-        bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 6.5);
+        bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
         camera.position.set(walkX + fsx, 1.85 + fsy, walkZ);
         camera.rotation.set(bridgePitch, bridgeYaw, 0);
       }
@@ -2004,34 +2097,31 @@ function loop(now) {
   } else if (stage === 'bridge' || stage === 'explore' || stage === 'compare' || stage === 'decision' || stage === 'end') {
     let bob = 0;
     if (stage === 'bridge' || stage === 'explore') {
-      if (keys.has('arrowleft') || keys.has('q')) bridgeYawGoal += 1.65 * dt;
-      if (keys.has('arrowright') || keys.has('e')) bridgeYawGoal -= 1.65 * dt;
-      const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
-      const str = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+      if (keys.has('q')) bridgeYawGoal += 2.05 * dt;
+      if (keys.has('e')) bridgeYawGoal -= 2.05 * dt;
+      const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
+      const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
+      let tvx = 0, tvz = 0;
       if (fwd !== 0 || str !== 0) {
-        const sp = 2.9 * dt;
         const sx = -Math.sin(bridgeYaw) * fwd + Math.cos(bridgeYaw) * str;
         const sz = -Math.cos(bridgeYaw) * fwd - Math.sin(bridgeYaw) * str;
         const len = Math.hypot(sx, sz) || 1;
-        const nx = walkX + (sx / len) * sp;
-        const nz = walkZ + (sz / len) * sp;
-        // Unrestricted walk anywhere inside MQ-01 bridge OR straight through open airlock into BAY 02!
-        const inBay = nz > 2.45;
-        if (inBay && bridge.isAirlockOpen() && Math.abs(nx) <= 1.25 && nz <= 8.85) {
-          walkX = nx; walkZ = nz;
-        } else if (nz <= 2.45) {
-          const rad = Math.hypot(nx, nz);
-          if (rad <= 4.05) { walkX = nx; walkZ = nz; }
-          else { walkX = (nx / rad) * 4.05; walkZ = Math.min(2.45, (nz / rad) * 4.05); }
-        } else if (bridge.isAirlockOpen() && Math.abs(nx) <= 0.85) {
-          walkX = nx; walkZ = Math.min(8.85, nz);
-        }
-        bob = Math.abs(Math.sin(t * 7.8)) * 0.048;
-        walkStepAccum += dt;
+        tvx = (sx / len) * 3.9; tvz = (sz / len) * 3.9;
+      }
+      const damp = Math.min(1, dt * 10.5);
+      walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
+      // Smooth axis-separated sliding collision — glide effortlessly along walls & through BAY 02 doorway!
+      const canStand = (x, z) => (Math.hypot(x, z) <= 4.05 && z <= 2.75) || (bridge.isAirlockOpen() && Math.abs(x) <= 1.25 && z > 2.0 && z <= 8.85);
+      if (canStand(walkX + walkVX * dt, walkZ)) walkX += walkVX * dt; else walkVX *= 0.2;
+      if (canStand(walkX, walkZ + walkVZ * dt)) walkZ += walkVZ * dt; else walkVZ *= 0.2;
+      const spd = Math.hypot(walkVX, walkVZ);
+      if (spd > 0.35) {
+        bob = Math.abs(Math.sin(t * 7.8)) * 0.044 * Math.min(1, spd / 3.5);
+        walkStepAccum += dt * (spd / 3.5);
         if (walkStepAccum > 0.42) { walkStepAccum = 0; audio.footstep('metal'); }
       }
     }
-    bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 6.5);
+    bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
     const nextId = stage === 'bridge' ? STATION_ORDER.find(id => !doneStations.has(id)) : null;
     bridge.update(dt, t, nextId, null, surf => audio.footstep(surf));
     camera.position.set(walkX, 1.85 + bob, walkZ);

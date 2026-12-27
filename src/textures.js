@@ -720,3 +720,49 @@ export function makeControllerPadTex() {
   }
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t;
 }
+
+// 11. Matte anodized dark slate aerospace aluminum (NASA / ISS Cupola cockpit finish — smooth, clean, realistic!)
+export function makeMatteAeroMaps(rx = 1, ry = 1) {
+  const S = 512;
+  const cCv = document.createElement('canvas'); cCv.width = cCv.height = S;
+  const bCv = document.createElement('canvas'); bCv.width = bCv.height = S;
+  const cc = cCv.getContext('2d'), bc = bCv.getContext('2d');
+
+  // Deep smooth matte slate-charcoal base
+  cc.fillStyle = '#1b2027'; cc.fillRect(0, 0, S, S);
+  bc.fillStyle = '#808080'; bc.fillRect(0, 0, S, S);
+
+  // Fine powder-coat aluminum micro-grain (no busy lines!)
+  for (let i = 0; i < 4200; i++) {
+    const x = Math.random() * S, y = Math.random() * S;
+    const v = 22 + Math.floor(Math.random() * 18);
+    cc.fillStyle = `rgba(${v},${v + 4},${v + 9},0.28)`;
+    cc.fillRect(x, y, 2, 2);
+    const bv = 120 + Math.floor(Math.random() * 18);
+    bc.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bc.fillRect(x, y, 2, 2);
+  }
+
+  // Soft machined panel seams (very subtle, real aerospace fit!)
+  cc.strokeStyle = 'rgba(10,12,16,0.72)'; cc.lineWidth = 2.5;
+  bc.strokeStyle = '#383838'; bc.lineWidth = 2.5;
+  [256].forEach(p => {
+    cc.beginPath(); cc.moveTo(0, p); cc.lineTo(S, p); cc.moveTo(p, 0); cc.lineTo(p, S); cc.stroke();
+    bc.beginPath(); bc.moveTo(0, p); bc.lineTo(S, p); bc.moveTo(p, 0); bc.lineTo(p, S); bc.stroke();
+  });
+  cc.strokeStyle = 'rgba(145,160,178,0.14)'; cc.lineWidth = 1;
+  cc.beginPath(); cc.moveTo(0, 258); cc.lineTo(S, 258); cc.moveTo(258, 0); cc.lineTo(258, S); cc.stroke();
+
+  // Tiny recessed stainless corner hex bolts
+  [[20, 20], [236, 20], [276, 20], [492, 20], [20, 236], [236, 236], [276, 236], [492, 236],
+   [20, 276], [236, 276], [276, 276], [492, 276], [20, 492], [236, 492], [276, 492], [492, 492]].forEach(([bx, by]) => {
+    cc.fillStyle = '#3d4652'; cc.beginPath(); cc.arc(bx, by, 3.2, 0, Math.PI * 2); cc.fill();
+    cc.fillStyle = '#0f1217'; cc.beginPath(); cc.arc(bx, by, 1.4, 0, Math.PI * 2); cc.fill();
+    bc.fillStyle = '#303030'; bc.beginPath(); bc.arc(bx, by, 3.2, 0, Math.PI * 2); bc.fill();
+  });
+
+  return {
+    map: makeRepeatTex(cCv, true, rx, ry),
+    bumpMap: makeRepeatTex(bCv, false, rx, ry)
+  };
+}
