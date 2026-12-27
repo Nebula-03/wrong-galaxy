@@ -24,6 +24,12 @@
 }
 #log-box.mood-muque #log-meta { color: #d5b8ff; }
 
+/* Bottom-docked context prompt so the Outpost terminal, MQ-01 canopy & cockpit stay unobstructed! */
+#ctx-prompt {
+  top: auto !important;
+  bottom: 92px;
+  max-width: min(560px, calc(100vw - 32px));
+}
 /* Violet vial prompt variant */
 #ctx-prompt.violet {
   border-color: #c785ff;
@@ -32,7 +38,15 @@
   box-shadow: 0 0 28px rgba(178, 88, 255, 0.45);
 }
 
-/* 180° Bridge Look-Around Bar */
+/* Keep hover tooltips readable & never clipping off screen edges */
+#switch-tip {
+  max-width: min(320px, 80vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 180° Bridge Look-Around Bar — crisp single-line buttons */
 #look-bar {
   position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 6px; z-index: 5;
@@ -40,8 +54,23 @@
   background: rgba(6, 11, 18, 0.78); border: 1px solid var(--line);
   backdrop-filter: blur(8px);
 }
-#look-bar button { padding: 4px 10px; font-size: 10.5px; }
+#look-bar button { padding: 5px 11px; font-size: 10.5px; white-space: nowrap; }
 #look-bar button.active { border-color: var(--teal); color: var(--teal); background: rgba(16, 44, 42, 0.85); }
+
+/* Keep #act-pill width tidy so objective text never awkwardly collides */
+#act-pill { max-width: min(460px, calc(100vw - 260px)); }
+
+/* Bold fractured canopy glass cracks during training crashes & Act V emergency launch */
+#crack-overlay.ch2-cracks {
+  background:
+    linear-gradient(124deg, transparent 56%, rgba(232, 244, 255, 0.72) 56.16%, transparent 56.45%),
+    linear-gradient(36deg, transparent 41%, rgba(220, 238, 255, 0.58) 41.15%, transparent 41.48%),
+    linear-gradient(154deg, transparent 67%, rgba(235, 246, 255, 0.64) 67.15%, transparent 67.42%),
+    linear-gradient(22deg, rgba(228, 242, 255, 0.52) 24%, transparent 24.28%),
+    linear-gradient(96deg, transparent 47%, rgba(220, 238, 255, 0.48) 47.12%, transparent 47.36%),
+    radial-gradient(circle at 22% 18%, rgba(255, 130, 68, 0.14), transparent 36%),
+    radial-gradient(circle at 84% 82%, rgba(255, 96, 48, 0.16), transparent 40%);
+}
 
 /* Chapter II Live Bridge Checklist */
 #ch2-steps {

@@ -1313,9 +1313,9 @@ export function buildBigBridgeScene() {
   const srvRFace = new THREE.Mesh(new THREE.PlaneGeometry(1.14, 2.48), new THREE.MeshBasicMaterial({ map: rackTex }));
   srvRFace.position.set(-3.99, 1.36, 2.79); srvRFace.rotation.y = Math.PI + 0.28;
 
-  // Dedicated angled Tactical Circular Radar Pedestal right between [2] SHIELDS and [3] HELM!
+  // Dedicated angled Tactical Circular Radar Pedestal cleanly between [2] SHIELDS and [3] HELM (no console overlap!)
   const radPed = new THREE.Group();
-  radPed.position.set(-1.42, 0, -3.62); radPed.rotation.y = 0.30; radPed.scale.setScalar(0.84);
+  radPed.position.set(-1.32, 0, -3.48); radPed.rotation.y = 0.24; radPed.scale.setScalar(0.68);
   const radBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.56), armorMat); radBase.position.y = 0.48;
   const radTrim = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.045), brushedBezelMat); radTrim.position.set(0, 1.24, 0.025); radTrim.rotation.x = -0.35;
   const radHood = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.82, 0.20), trimMat); radHood.position.set(0, 1.24, -0.09); radHood.rotation.x = -0.35;
@@ -1325,9 +1325,9 @@ export function buildBigBridgeScene() {
   radPad.position.set(0, 0.97, 0.22); radPad.rotation.x = -Math.PI / 2 + 0.18;
   radPed.add(radBase, radHood, radTrim, radScr, radPad);
 
-  // Right-side Tactical Telemetry Mini-Tower between [3] HELM and [4] STAR MAP
+  // Right-side Tactical Telemetry Mini-Tower cleanly between [3] HELM and [4] STAR MAP (no console overlap!)
   const navPed = new THREE.Group();
-  navPed.position.set(1.42, 0, -3.62); navPed.rotation.y = -0.30; navPed.scale.setScalar(0.84);
+  navPed.position.set(1.32, 0, -3.48); navPed.rotation.y = -0.24; navPed.scale.setScalar(0.68);
   const navBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.96, 0.56), armorMat); navBase.position.y = 0.48;
   const navTrim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.50, 0.05), brushedBezelMat); navTrim.position.set(0, 1.20, 0.045); navTrim.rotation.x = -0.45;
   const navScr = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.42), new THREE.MeshBasicMaterial({ map: consoleTexR }));
@@ -1338,9 +1338,9 @@ export function buildBigBridgeScene() {
 
   grp.add(rearWall, doorPanel, lockerBack, lockerRecess, lockerGlow, lockerLight, srvL, srvLFace, srvR, srvRFace, radPed, navPed);
 
-  // Signature diamond-quilted espresso leather armored co-pilot chair right next to Kael!
+  // Signature diamond-quilted espresso leather armored pilot chair facing the front consoles!
   const muqueSeat = buildArmoredPilotChair(leatherMaps, armorMat, trimMat);
-  muqueSeat.position.set(1.62, 0, -1.65); muqueSeat.rotation.y = -0.22;
+  muqueSeat.position.set(1.62, 0, -1.65); muqueSeat.rotation.y = Math.PI - 0.22;
   grp.add(muqueSeat);
 
   let airlockOpen = false, airlockSlide = 0, lockerOpen = false, muqueStepAccum = 0;
@@ -1380,6 +1380,7 @@ export function buildBigBridgeScene() {
   shieldPulse.position.set(-1.95, 1.55, -3.8);
   grp.add(shieldPulse);
   let activeRepair = 0; // 0 none | 1 welding | 2 shield pulse | 3 thruster reboot
+  let muqueSeated = false, muqueSeatProg = 0, muqueIgnite = false;
 
   // Live canvas for Station 5 (DEEP ARRAY — unknown far-away galaxy waveform!)
   const arrCv = document.createElement('canvas'); arrCv.width = 256; arrCv.height = 128;
@@ -1426,11 +1427,10 @@ export function buildBigBridgeScene() {
   makeHit(1.85, 0.7, 0.5, Math.sin(1.38) * 4.55, 2.18, -Math.cos(1.38) * 4.55, -1.38, 'vent_right', 'AIR VENT · Toggle Life-Support Fan');
   // Braided armored power conduits across lower front sill (power diagnostic sweep!)
   makeHit(5.2, 0.52, 0.65, 0, 1.48, -5.4, 0, 'conduits', 'POWER CONDUITS · Run Diagnostic Sweep');
-  // Physical twin-grip flight yoke directly inside the player's reach!
-  makeHit(0.75, 0.65, 0.45, 0, 1.25, -4.04, 0, 'yoke', 'FLIGHT YOKE · Test Gimbal & Thrusters');
-  // New detailed Radar Tower, Nav Telemetry Terminal & Blade Server Racks!
-  makeHit(0.95, 1.55, 0.75, -1.42, 0.85, -3.62, 0.30, 'radar_bank', 'LONG-RANGE RADAR · Sweep Contacts');
-  makeHit(0.95, 1.40, 0.75, 1.42, 0.82, -3.62, -0.30, 'nav_bank', 'NAV COMPUTER · Run Trajectory Check');
+  // Remove separate blocking yoke hitbox so clicking center Helm always hits [3] HELM cleanly!
+  // Radar Tower, Nav Telemetry Terminal & Blade Server Racks (matched to scaled pedestal positions!)
+  makeHit(0.72, 1.15, 0.55, -1.32, 0.65, -3.48, 0.24, 'radar_bank', 'LONG-RANGE RADAR · Sweep Contacts');
+  makeHit(0.72, 1.05, 0.55, 1.32, 0.62, -3.48, -0.24, 'nav_bank', 'NAV COMPUTER · Run Trajectory Check');
   makeHit(1.4, 2.7, 0.8, -2.55, 1.36, 3.25, 0, 'server_left', 'CORE SERVER RACK · Check Bus Diagnostics');
   makeHit(1.4, 2.7, 0.8, -4.0, 1.36, 2.9, 0.28, 'server_right', 'COMMS BUFFER RACK · Ping Signal Log');
   // Clickable objects inside the Crew Quarters bay behind the airlock door!
@@ -1515,8 +1515,8 @@ export function buildBigBridgeScene() {
       g.add(tube);
     }
     if (d.id === 'starmap') {
-      holoGrp.scale.setScalar(0.62);
-      holoGrp.position.set(0, 0.34, 0.08);
+      holoGrp.scale.setScalar(0.46);
+      holoGrp.position.set(0, 0.14, 0.32);
       g.add(holoGrp);
     }
 
@@ -1601,6 +1601,19 @@ export function buildBigBridgeScene() {
     setMuqueTarget(x, z, ry) {
       muqueGoal.x = x; muqueGoal.z = z; muqueGoal.ry = ry;
     },
+    setMuqueSeated(seated, ignite = false) {
+      muqueSeated = Boolean(seated);
+      muqueIgnite = Boolean(ignite);
+      if (muqueSeated) {
+        muqueGoal.x = 1.60; muqueGoal.z = -1.78; muqueGoal.ry = Math.PI - 0.22; // facing forward (-Z) seated against backrest!
+      }
+    },
+    snapMuque(x, z, ry) {
+      muque.grp.position.set(x, 0, z);
+      muque.grp.rotation.y = ry;
+      muqueGoal.x = x; muqueGoal.z = z; muqueGoal.ry = ry;
+      muqueSeated = false; muqueSeatProg = 0; muqueIgnite = false;
+    },
     setRepairFX(step) {
       activeRepair = step;
       sparks.visible = step === 1;
@@ -1616,6 +1629,11 @@ export function buildBigBridgeScene() {
     },
     toggleLocker() {
       lockerOpen = !lockerOpen;
+      lockerLight.intensity = lockerOpen ? 1.85 : 0.15;
+      return lockerOpen;
+    },
+    setLockerOpen(open) {
+      lockerOpen = Boolean(open);
       lockerLight.intensity = lockerOpen ? 1.85 : 0.15;
       return lockerOpen;
     },
@@ -1638,7 +1656,7 @@ export function buildBigBridgeScene() {
       rifleGrp.position.z = -rackPull * 0.22;
       rifleGrp.rotation.x = rackPull * 0.08;
       // Co-pilot armored leather chair smoothly swivels toward / away from console!
-      const targetSeatRy = seatSwivel ? 0.95 : -0.22;
+      const targetSeatRy = seatSwivel ? 0.95 : Math.PI - 0.22;
       muqueSeat.rotation.y += (targetSeatRy - muqueSeat.rotation.y) * Math.min(1, dt * 3.0);
       // Pulsing reactor tube + diagnostic conduit sweep + interactive shield/yoke tests!
       if (reactorTubeMat) {
@@ -1663,21 +1681,43 @@ export function buildBigBridgeScene() {
       if (arrayBoostT > 0) arrayBoostT = Math.max(0, arrayBoostT - dt);
       if (yokeTestT > 0) yokeTestT = Math.max(0, yokeTestT - dt);
 
-      // Smooth Muque walking motion across the bridge + subtle metallic footstep triggers!
+      // Smooth Muque walking / seated-pilot motion across the bridge + subtle metallic footstep triggers!
       const dxm = muqueGoal.x - muque.grp.position.x;
       const dzm = muqueGoal.z - muque.grp.position.z;
-      const moving = Math.hypot(dxm, dzm) > 0.08;
-      muque.grp.position.x += dxm * Math.min(1, dt * 1.9);
-      muque.grp.position.z += dzm * Math.min(1, dt * 1.9);
-      muque.grp.rotation.y += (muqueGoal.ry - muque.grp.rotation.y) * Math.min(1, dt * 2.4);
-      muque.grp.position.y = moving ? Math.abs(Math.sin(t * 7.5)) * 0.08 : 0;
+      const distM = Math.hypot(dxm, dzm);
+      const moving = distM > 0.08 && muqueSeatProg < 0.3;
+      const moveRate = muqueSeated ? 2.6 : 1.9;
+      muque.grp.position.x += dxm * Math.min(1, dt * moveRate);
+      muque.grp.position.z += dzm * Math.min(1, dt * moveRate);
+      let ryDiff = muqueGoal.ry - muque.grp.rotation.y;
+      while (ryDiff > Math.PI) ryDiff -= Math.PI * 2;
+      while (ryDiff < -Math.PI) ryDiff += Math.PI * 2;
+      muque.grp.rotation.y += ryDiff * Math.min(1, dt * (muqueSeated ? 4.2 : 2.4));
+
+      // Smoothly lower Muque into her quilted leather pilot seat when launching!
+      const wantSeat = (muqueSeated && distM < 0.45) ? 1 : 0;
+      muqueSeatProg += (wantSeat - muqueSeatProg) * Math.min(1, dt * 3.0);
+      const seatY = -0.34 * muqueSeatProg;
+
+      muque.grp.position.y = seatY + (moving ? Math.abs(Math.sin(t * 8.5)) * 0.085 : 0);
       if (moving) {
         muqueStepAccum += dt;
-        if (muqueStepAccum > 0.44) { muqueStepAccum = 0; if (onStep) onStep('metal'); }
+        if (muqueStepAccum > (muqueSeated ? 0.30 : 0.44)) { muqueStepAccum = 0; if (onStep) onStep('metal'); }
       } else { muqueStepAccum = 0; }
       muque.torso.position.y = 1.52 + Math.sin(t * 1.5) * 0.015;
+      muque.torso.rotation.x = muqueSeated && muqueSeatProg > 0.4 ? -0.10 : (moving && muqueSeated ? 0.14 : 0);
       muque.head.rotation.y = Math.sin(t * 0.65) * 0.08;
-      muque.armR.rotation.x = activeRepair > 0 ? -0.95 + Math.sin(t * 10) * 0.14 : 0;
+      if (muqueIgnite && muqueSeatProg > 0.4) {
+        // Reaching forward to press ignition & hold helm during launch!
+        muque.armR.rotation.x = -1.18 + Math.sin(t * 3.5) * 0.05;
+        muque.armL.rotation.x = -0.82;
+      } else if (muqueSeatProg > 0.4) {
+        muque.armR.rotation.x = -0.58;
+        muque.armL.rotation.x = -0.52;
+      } else {
+        muque.armR.rotation.x = activeRepair > 0 ? -0.95 + Math.sin(t * 10) * 0.14 : (moving && muqueSeated ? -Math.sin(t * 8.5) * 0.55 : 0);
+        muque.armL.rotation.x = moving && muqueSeated ? Math.sin(t * 8.5) * 0.55 : 0;
+      }
       holoGrp.rotation.y = t * 0.32;
 
       // Live 3D Repair Visuals!

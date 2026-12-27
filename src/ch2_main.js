@@ -12,7 +12,7 @@ import { Chapter2Audio } from './ch2_audio.js?v=13';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=24';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=27';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -89,7 +89,13 @@ function syncArmUI() {
   armBadge.style.color = arm.passed ? '#62f5c8' : (arm.safetyOff ? '#ffb469' : '#9cf5da');
   armBadge.style.borderColor = arm.passed ? '#62f5c8' : (arm.safetyOff ? '#ffb469' : 'rgba(98,245,200,0.4)');
 }
+function clearTooltip() {
+  hoveredItem = null;
+  if (switchTip) switchTip.classList.add('hidden');
+  if (canvas) canvas.style.cursor = 'grab';
+}
 function openArmoryPanel() {
+  clearTooltip();
   armOpen = true;
   armModal.classList.remove('hidden');
   syncArmUI();
@@ -105,7 +111,7 @@ document.getElementById('arm-close').addEventListener('click', closeArmoryPanel)
 document.getElementById('arm-unlock').addEventListener('click', () => {
   arm.unlocked = !arm.unlocked;
   if (!arm.unlocked) { arm.safetyOff = false; arm.loaded = false; arm.ammo = 0; }
-  bridge.toggleLocker();
+  bridge.setLockerOpen(arm.unlocked);
   audio.lockerOpen(arm.unlocked);
   armTip.textContent = arm.unlocked ? 'Clamp released! Step 2: Click LOAD PLASMA CELL.' : 'Rifle clamped & stowed safely.';
   syncArmUI();
@@ -215,6 +221,7 @@ function syncRxUI() {
   rxBadge.style.borderColor = overheat ? '#ff6b6b' : (rx.online ? '#62f5c8' : 'rgba(255,180,105,0.4)');
 }
 function openReactorPanel() {
+  clearTooltip();
   rxOpen = true;
   rxModal.classList.remove('hidden');
   syncRxUI();
@@ -452,6 +459,7 @@ const SM_TARGETS = {
 };
 
 function openStarMap() {
+  clearTooltip();
   smOpen = true;
   smModal.classList.remove('hidden');
   resize();
@@ -586,7 +594,8 @@ function updateLogs(dt) {
       breathPause = 0.34;
       const rawName = getPlayerName();
       const safeName = (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : 'Kael';
-      logSpeaker.textContent = e.speaker === 'MUQUE' ? 'MUQUE · M64 OUTPOST' : `${safeName.toUpperCase()} · ${e.mood.toUpperCase()}`;
+      const muqueLoc = stage === 'outpost' ? 'M64 OUTPOST' : (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible) ? 'M64 SURFACE' : (stage === 'trials' ? 'ORBITAL TRIAL' : 'MQ-01 BRIDGE'));
+      logSpeaker.textContent = e.speaker === 'MUQUE' ? `MUQUE · ${muqueLoc}` : `${safeName.toUpperCase()} · ${e.mood.toUpperCase()}`;
       logTime.textContent = e.time;
       logText.textContent = e.text;
       logBox.className = e.speaker === 'MUQUE' ? 'mood-muque' : `mood-${e.mood || 'calm'}`;
@@ -609,6 +618,7 @@ let walkX = 0, walkZ = 0.6, walkVX = 0, walkVZ = 0, walkStepAccum = 0, outYaw = 
 let extWalkX = 2.0, extWalkZ = 34.0, extVX = 0, extVZ = 0, extYaw = 0.06, extYawGoal = 0.06, extPitch = 0.04;
 let hoveredItem = null; // tracks whatever 3D object cursor is hovering over -> press [H] to interact!
 let isRestingOnBunk = false, bunkProg = 0, preRestX = -0.35, preRestZ = 6.7;
+let interactCooldown = 0;
 let dragging = false, lastX = 0, lastY = 0;
 
 const STATION_ORDER = ['reactor', 'shields', 'helm', 'starmap', 'array'];
@@ -757,6 +767,7 @@ function setPrompt(text, cls = '') {
 }
 
 function showScene(which) {
+  clearTooltip();
   outpost.grp.visible = which === 'outpost';
   shipExt.grp.visible = which === 'exterior';
   bridge.grp.visible = which === 'bridge';
@@ -793,7 +804,7 @@ function startChapter2() {
   doneStations.clear();
   cmpPlayed = { buoy: false, m64: false, both: false };
   trLevel = 0; trTransitioning = false; trHits = 0; trRepairStep = 0; trRepairActive = 0; trRepairProg = 0; trCrashed = false; trSpeed = 0; trShield = 100; trHeat = 24; trHitFlash = 0; trShake = 0;
-  crackEl.classList.add('hidden'); crackEl.style.opacity = ''; repairModal.classList.add('hidden');
+  crackEl.classList.add('hidden'); crackEl.classList.remove('ch2-cracks'); crackEl.style.opacity = ''; repairModal.classList.add('hidden');
   smOpen = false; smModal.classList.add('hidden');
   rxOpen = false; rxModal.classList.add('hidden');
   rx.fuel = rx.field = rx.pump = rx.online = false; rx.temp = 290; rx.mw = 0; rx.targetPwr = 65; rxPower.value = '65';
@@ -802,7 +813,7 @@ function startChapter2() {
   finaleStep = ''; finaleShake = 0; finaleLaunchT = 0; shipExt.setBlastFX(0);
   isRestingOnBunk = false; bunkProg = 0; eyelids.className = '';
   audio.stopAlarm(); audio.stopFire(); audio.stopTremor(); bridge.setEmergencyAlarm(false); shipExt.setMuqueUrgent(false);
-  bridge.setRepairFX(0); bridge.setMuqueTarget(2.55, -1.95, -0.82);
+  bridge.setRepairFX(0); bridge.setMuqueSeated(false, false); bridge.snapMuque(2.55, -1.95, -0.82);
   bridge.resetStations(); bridge.setPowerLevel(false); bridge.setFlightMode(false);
   trialCourse.grp.visible = false; trialCourse.setBuoy(false);
   outpost.reset();
@@ -897,6 +908,7 @@ function leaveOutpostToShip() {
 // ---------- ACT II: 3D Front Reveal of Muque's Big Ship -> 180° Interior Bridge Tour ----------
 function enterShipExterior() {
   stage = 'exterior';
+  interactCooldown = 0.85;
   audio.hatchHiss();
   audio.setTension(0.56);
   showScene('exterior');
@@ -916,6 +928,7 @@ function enterShipExterior() {
 
 function enterBridge() {
   stage = 'bridge';
+  interactCooldown = 0.75;
   audio.hatchHiss();
   audio.setTension(0.62);
   showScene('bridge');
@@ -1004,13 +1017,13 @@ function activateStation(id) {
   if (!info) return;
   bridgeYawGoal = info.angle;
   updateLookButtons(info.angle);
-  // Always keep Muque standing gracefully to the SIDE of every station (never blocking Helm or consoles!)
+  // Always keep Muque standing gracefully clear of every console, screen & chair!
   const standMap = {
-    reactor: { x: -2.45, z: -1.65, ry:  0.85 },
-    shields: { x: -2.65, z: -2.55, ry:  0.55 },
-    helm:    { x:  2.48, z: -2.05, ry: -0.78 },
-    starmap: { x:  2.85, z: -2.35, ry: -0.68 },
-    array:   { x:  3.05, z: -1.45, ry: -0.92 }
+    reactor: { x: -2.25, z: -0.95, ry:  0.85 },
+    shields: { x: -2.95, z: -1.35, ry:  0.55 },
+    helm:    { x:  2.75, z: -0.95, ry: -0.78 },
+    starmap: { x:  3.05, z: -1.15, ry: -0.68 },
+    array:   { x:  3.25, z: -0.55, ry: -0.92 }
   };
   const sm = standMap[id] || { x: 2.48, z: -2.05, ry: -0.78 };
   bridge.setMuqueTarget(sm.x, sm.z, sm.ry);
@@ -1056,24 +1069,25 @@ function activateStation(id) {
   if (id === 'starmap') openStarMap();
   if (id === 'array') { bridge.triggerArrayBoost(); audio.playPrimeSequence('m64'); }
   updateStepUI();
-  objLine.textContent = info.act;
+  objLine.textContent = `${doneStations.size} / 5 · ${info.act.replace(/^\d+\s*\/\s*5\s*·\s*/, '')}`;
   log('MUQUE', info.line, 5.6, true, id === 'array' ? 'serious' : 'warm');
   log('KAEL', info.kael, 4.0, false, id === 'array' ? 'curious' : 'amazed');
 
   if (doneStations.size === STATION_ORDER.length) {
     timers.push(setTimeout(() => {
+      stepsBox.classList.add('hidden');
       actLabel.textContent = 'ACT III · TWIN SIGNALS';
       objLine.textContent = 'Open the Signal Comparator to compare Buoy-07 & M64';
       setPrompt('[F] / Click · Compare Buoy-07 vs M64 Signal', 'violet');
       audio.setTension(0.78);
       log('MUQUE', "Pull up your Buoy-07 recording next to mine. Watch this.", 4.6, true, 'serious');
-    }, 6400));
+    }, 5200));
   } else {
     const nextId = STATION_ORDER.find(k => !doneStations.has(k));
     if (nextId) {
       timers.push(setTimeout(() => {
         if (stage === 'bridge' && !doneStations.has(nextId)) {
-          objLine.textContent = `Next: [${STATION_ORDER.indexOf(nextId) + 1}] ${nextId.toUpperCase()} — or explore Door, Chair & Locker`;
+          objLine.textContent = `Next: [${STATION_ORDER.indexOf(nextId) + 1}] ${nextId.toUpperCase()}${nextId === 'reactor' ? ' (Ignite Core)' : ''} — or explore Door, Bunk & Locker`;
         }
       }, 4200));
     }
@@ -1082,6 +1096,7 @@ function activateStation(id) {
 
 // ---------- ACT III: Side-by-Side Signal Comparison & Decision ----------
 function openComparator() {
+  clearTooltip();
   stage = 'compare';
   setPrompt('');
   cmpModal.classList.remove('hidden');
@@ -1199,8 +1214,8 @@ function startTrialLevel(n) {
   audio.setTension(0.50 + n * 0.09);
 
   if (n === 1) {
-    objLine.textContent = 'Hold [W] to hit 45 m/s & burn 120 m smoothly';
-    fbGoal.textContent = 'Hold [W] throttle — build speed to 45 m/s & fly 120 m';
+    objLine.textContent = 'Hold [W] or [↑] to hit 40 m/s & burn 120 m smoothly';
+    fbGoal.textContent = 'Hold [W] / [↑] throttle — build speed to 40 m/s & fly 120 m';
     log('MUQUE', "Level 1: Smooth lift-off. Hold W and feel her weight.", 4.6, true, 'warm');
   } else if (n === 2) {
     objLine.textContent = 'Steer reticle over ALPHA · BRAVO · CHARLIE (A/D & ↑/↓)';
@@ -1248,7 +1263,7 @@ function triggerTrainingCrash() {
   audio.updateEngine(0);
   audio.rockHit();
   trHitFlash = 0.95; trShake = 2.4;
-  crackEl.classList.remove('hidden'); crackEl.style.opacity = '1';
+  crackEl.classList.remove('hidden'); crackEl.classList.add('ch2-cracks'); crackEl.style.opacity = '0.92';
   aimReticle.classList.add('hidden');
   flightTarget.classList.add('hidden');
   flightBar.classList.add('hidden');
@@ -1335,11 +1350,11 @@ function passTrialLevel() {
 
 // ---------- ACT V FINALE: Blast #1 -> Arm Up -> Search Smoke -> Blast #2 Fire -> Blast #3 Launch! ----------
 let finaleStep = ''; // rest | blast1 | arm | search | blast2 | check | blast3 | launch
-let finaleShake = 0, finaleLaunchT = 0;
+let finaleShake = 0, finaleLaunchT = 0, launchIgnited = false, launchSeatedMsg = false;
 
 function triggerBlast(power = 1.0, flashAlpha = 0.85) {
   audio.explosion(power);
-  finaleShake = Math.max(finaleShake, 1.8 * power);
+  finaleShake = Math.max(finaleShake, 0.55 * power);
   trHitFlash = Math.max(trHitFlash, flashAlpha);
 }
 
@@ -1421,11 +1436,12 @@ function advanceFinale() {
     audio.cellLoad();
     setTimeout(() => audio.doorOpen(false), 600);
     shipExt.setBlastFX(1); // Outside slowly filled with blast smoke!
-    shipExt.setMuqueUrgent(true, extWalkX, extWalkZ); // Muque sprints out urgently right alongside P1!
+    shipExt.setMuqueUrgent(true, 4.0, 34.0); // Muque sprints out urgently right alongside P1!
     audio.startTremor(0.45);
     showScene('exterior');
     extWalkX = 4.0; extWalkZ = 34.0; extYaw = 0.14; extYawGoal = 0.14; extPitch = 0.04;
     lookBar.classList.add('hidden');
+    ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Outside · <b>Drag / Q-E / ←→</b> Look 360° · <b>[F]</b> Advance';
     actLabel.textContent = 'ACT V · OUTER PERIMETER';
     objLine.textContent = 'Step carefully through the smoke to see what hit';
     setPrompt('[F] / Click · Search Ahead in the Smoke', 'violet');
@@ -1444,7 +1460,6 @@ function advanceFinale() {
       audio.setFireLevel(0.95); // Fire crackle roars loudly around burning MQ-01!
       audio.startTremor(0.85);  // Continuous deep seismic ground rumble!
       audio.startAlarm();       // Ensure klaxon keeps wailing loudly!
-      extWalkX = -6.0; extWalkZ = 30.0; extYaw = -0.22; extYawGoal = -0.22; extPitch = 0.06;
       shipExt.setMuqueUrgent(true, extWalkX, extWalkZ); // Muque sprints straight toward P1 in panic!
       actLabel.textContent = 'ACT V · DIRECT STRIKE NEAR MQ-01';
       objLine.textContent = 'MQ-01 is surrounded by fire & black smoke — run back!';
@@ -1458,36 +1473,58 @@ function advanceFinale() {
     setPrompt('');
     [0.2, 0.48, 0.76, 1.04].forEach(d => timers.push(setTimeout(() => audio.footstep('stone'), d * 1000)));
     extWalkX = 2.0; extWalkZ = 22.0; extYaw = 0.08; extYawGoal = 0.08; extPitch = 0.08;
-    crackEl.classList.remove('hidden'); crackEl.style.opacity = '0.52';
     actLabel.textContent = 'ACT V · CHECKING MQ-01';
     objLine.textContent = 'Hull held — hairline cracks across the canopy glass!';
     log('KAEL', "Thank god… she's still standing! Just scorched — wait, the canopy glass is cracked!", 4.8, false, 'amazed');
     log('MUQUE', "This is the time. We need to leave — right now!", 4.2, false, 'urgent');
-    scheduleAfterSpeech(6500, 2400, () => {
+    scheduleAfterSpeech(4200, 1400, () => {
       if (stage !== 'finale') return;
       finaleStep = 'blast3';
       triggerBlast(1.35, 0.88); // BLAST #3!
       setPrompt('[F] / Click · Take Your Seat & Launch MQ-01!', 'violet');
       timers.push(setTimeout(() => {
         if (stage === 'finale') log('KAEL', "Third blast — boarding now!", 3.0, false, 'scared');
-      }, 1400));
+      }, 1200));
     });
   } else if (finaleStep === 'blast3') {
     finaleStep = 'launch';
     setPrompt('');
     audio.doorOpen(true);
-    audio.thrusterRoar();
     bridge.setEmergencyAlarm(true);
     audio.startAlarm();
     showScene('bridge');
-    walkX = 0.42; walkZ = -0.35; bridgeYaw = 0; bridgeYawGoal = 0; bridgePitch = 0.04;
-    bridge.setMuqueTarget(1.5, -1.65, -0.2);
-    finaleShake = 1.65;
+    crackEl.classList.remove('hidden'); crackEl.classList.add('ch2-cracks'); crackEl.style.opacity = '0.82';
+    ctrlHint.innerHTML = '<b>ACT V FINALE</b> · Boarding, Seating &amp; Emergency Launch…';
+    // Beat 1: Both board through the rear airlock — Muque hurries ahead to her pilot seat!
+    bridge.snapMuque(0.72, 1.35, Math.PI);
+    bridge.setMuqueSeated(true, false);
+    walkX = -0.18; walkZ = 2.65; bridgeYaw = -0.22; bridgeYawGoal = -0.22; bridgePitch = -0.02;
+    finaleShake = 0.35;
     finaleLaunchT = 0;
-    actLabel.textContent = 'ACT V · EMERGENCY LAUNCH';
-    objLine.textContent = 'Leaving M64 under emergency burn…';
+    launchIgnited = false;
+    launchSeatedMsg = false;
+    actLabel.textContent = 'ACT V · BOARDING MQ-01';
+    objLine.textContent = 'Muque hurries to her pilot seat…';
     saveCloudProgress({ ch2Cleared: true }, true);
-    log('MUQUE', "Strap in! Full burn — we're getting off this rock!", 4.0, false, 'urgent');
+    log('MUQUE', "Get in — straight to your seat beside me!", 3.2, false, 'urgent');
+    timers.push(setTimeout(() => {
+      if (stage !== 'finale') return;
+      audio.seatSwivel();
+      actLabel.textContent = 'ACT V · TAKING SEATS';
+      objLine.textContent = 'Muque sits at the helm — taking the seat beside her…';
+      log('KAEL', "I'm right beside you — strapped in! Go!", 2.8, false, 'warm');
+    }, 3400));
+    timers.push(setTimeout(() => {
+      if (stage !== 'finale') return;
+      launchIgnited = true;
+      bridge.setMuqueSeated(true, true);
+      audio.consoleClick(820);
+      setTimeout(() => audio.stationLock(3), 180);
+      audio.thrusterRoar();
+      actLabel.textContent = 'ACT V · EMERGENCY LAUNCH';
+      objLine.textContent = 'Muque fires the engines — lifting off M64!';
+      log('MUQUE', "Engines hot — full burn! We're getting off this rock!", 3.6, false, 'urgent');
+    }, 6400));
     timers.push(setTimeout(() => {
       stage = 'end';
       audio.stopAlarm();
@@ -1496,9 +1533,9 @@ function advanceFinale() {
       shipExt.setMuqueUrgent(false);
       bridge.setEmergencyAlarm(false);
       ctrlHint.classList.add('hidden');
-      endLine.innerHTML = `<i>After passing all five flight trials, thunderous asteroid blasts shook M64 and surrounded <b>MQ-01</b> in fire and black smoke. With weapons stowed and cracked canopy glass rattling, ${getPlayerName()} took the co-pilot seat beside <b>Muque</b> — and launched straight off the burning planet toward the unknown signal.</i><br><br>${chosenLine}`;
+      endLine.innerHTML = `<i>After passing all five flight trials, thunderous asteroid blasts shook M64 and surrounded <b>MQ-01</b> in fire and black smoke. ${getPlayerName()} boarded behind <b>Muque</b>, watched her drop into the pilot chair, took the co-pilot seat right beside her — and launched off the burning planet as she fired the engines toward the unknown signal.</i><br><br>${chosenLine}`;
       endCard.classList.remove('hidden');
-    }, 7200));
+    }, 10600));
   }
 }
 
@@ -1554,7 +1591,7 @@ function updateAct4Trials(dt, t) {
   }
   let thr = 0, yIn = 0, pIn = 0;
   const K = settings.keys;
-  if (keys.has(K.fwd)) thr += 1;
+  if (keys.has(K.fwd) || (trLevel === 1 && keys.has('arrowup'))) thr += 1;
   if (keys.has(K.back)) thr -= 1;
   if (keys.has(K.left) || keys.has('arrowleft')) yIn += 1;
   if (keys.has(K.right) || keys.has('arrowright')) yIn -= 1;
@@ -1579,12 +1616,12 @@ function updateAct4Trials(dt, t) {
   const maxSpd = boosting ? 92 : 62;
   if (thr !== 0) trSpeed = Math.max(0, Math.min(maxSpd, trSpeed + thr * (boosting ? 56 : 36) * dt));
   if (braking) trSpeed *= Math.pow(0.06, dt);
-  else trSpeed *= Math.pow(0.84, dt);
+  else trSpeed *= Math.pow(0.92, dt);
   // Real takeoff inertia: forward thrust (W / Shift) tilts the nose UP / pulls back; braking dips forward!
   const accel = (trSpeed - trPrevSpeed) / Math.max(0.008, dt);
   trPrevSpeed = trSpeed;
-  const targetAccelPitch = Math.max(-0.085, Math.min(0.14, accel * 0.0024 + (thr > 0 ? (boosting ? 0.095 : 0.055) : 0)));
-  const targetPullZ = Math.max(-0.10, Math.min(0.24, accel * 0.0038 + (thr > 0 ? (boosting ? 0.14 : 0.07) : 0)));
+  const targetAccelPitch = Math.max(-0.09, Math.min(0.16, accel * 0.0028 + (thr > 0 ? (boosting ? 0.115 : 0.068) : 0)));
+  const targetPullZ = Math.max(-0.10, Math.min(0.28, accel * 0.0044 + (thr > 0 ? (boosting ? 0.17 : 0.09) : 0)));
   trAccelPitch += (targetAccelPitch - trAccelPitch) * Math.min(1, dt * 4.5);
   trPullZ += (targetPullZ - trPullZ) * Math.min(1, dt * 4.5);
   if (trCooling > 0) trCooling -= dt;
@@ -1640,9 +1677,9 @@ function updateAct4Trials(dt, t) {
     return;
   }
   if (trLevel === 1) {
-    if (trSpeed >= 38) trDist += trSpeed * dt;
+    if (trSpeed >= 40) trDist += trSpeed * dt;
     trProg = Math.min(1, trDist / 120);
-    fbGoal.textContent = trSpeed < 38 ? `Hold [W] throttle — speed ${Math.round(trSpeed)} / 45 m/s` : `Keep flying smooth — ${Math.round(trDist)} / 120 m`;
+    fbGoal.textContent = trSpeed < 40 ? `Hold [W] / [↑] throttle — speed ${Math.round(trSpeed)} / 40 m/s` : `Keep flying smooth — ${Math.round(trDist)} / 120 m`;
     if (trProg >= 1) passTrialLevel();
   } else if (trLevel === 2) {
     const mk = TR_MARKERS[trStep];
@@ -1655,8 +1692,8 @@ function updateAct4Trials(dt, t) {
     aimReticle.classList.toggle('lock', locked);
     flightTarget.classList.remove('hidden');
     flightTarget.classList.toggle('lock', locked);
-    flightTarget.style.left = `${Math.max(70, Math.min(window.innerWidth - 70, sx2))}px`;
-    flightTarget.style.top = `${Math.max(85, Math.min(window.innerHeight - 160, sy2))}px`;
+    flightTarget.style.left = `${Math.max(85, Math.min(window.innerWidth - 250, sx2))}px`;
+    flightTarget.style.top = `${Math.max(138, Math.min(window.innerHeight - 160, sy2))}px`;
     ftMark.textContent = locked ? '◈' : '◇';
     ftTxt.textContent = `${mk.tag} · ${Math.round(trProg * 100)}%`;
     const hints = [];
@@ -1687,9 +1724,11 @@ function updateAct4Trials(dt, t) {
       if (trSpeed < 6) { trProg = 1; passTrialLevel(); }
     }
   } else if (trLevel === 4) {
-    trDist += Math.max(18, trSpeed * 0.65) * dt;
+    trDist += trSpeed * 0.72 * dt;
     trProg = Math.min(1, trDist / 220);
-    fbGoal.textContent = `Slalom through rocks — ${Math.round(trDist)} / 220 m · Hits: ${trHits} / ${TR_HIT_LIMIT}`;
+    fbGoal.textContent = trSpeed < 6
+      ? `Hold [W] forward & weave rocks! ${Math.round(trDist)} / 220 m · Hits: ${trHits} / ${TR_HIT_LIMIT}`
+      : `Slalom through rocks — ${Math.round(trDist)} / 220 m · Hits: ${trHits} / ${TR_HIT_LIMIT}`;
     if (trProg >= 1) passTrialLevel();
   } else if (trLevel === 5) {
     const centered = Math.hypot(trYaw, trPitch) < 0.19;
@@ -1726,7 +1765,11 @@ function updateLookButtons(ang) {
 document.querySelectorAll('#look-bar button').forEach(b => {
   b.addEventListener('click', () => {
     audio.consoleClick(620);
-    bridgeYawGoal = parseFloat(b.dataset.ang);
+    const ang = parseFloat(b.dataset.ang);
+    bridgeYawGoal = ang;
+    walkX = 0;
+    walkZ = Math.abs(ang) > 2.2 ? 1.35 : 0.6;
+    walkVX = 0; walkVZ = 0;
     updateLookButtons(bridgeYawGoal);
   });
 });
@@ -1759,6 +1802,7 @@ function toggleBunkRest(forceStand = false) {
 }
 
 function handlePrimaryInteract() {
+  if (interactCooldown > 0) return;
   if (isRestingOnBunk) { toggleBunkRest(false); return; }
   audio.consoleClick(700);
   if (stage === 'outpost' && act1Step === 'offer') drinkVioletVial();
@@ -1766,7 +1810,7 @@ function handlePrimaryInteract() {
   else if (stage === 'exterior') enterBridge();
   else if (stage === 'bridge' && doneStations.size === STATION_ORDER.length) openComparator();
   else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4Trials(); }
-  else if (stage === 'finale') advanceFinale();
+  else if (stage === 'finale' && ['arm', 'search', 'blast2', 'blast3'].includes(finaleStep)) advanceFinale();
 }
 
 ctxPrompt.addEventListener('click', handlePrimaryInteract);
@@ -1859,7 +1903,7 @@ canvas.addEventListener('pointerdown', e => {
       log('KAEL', "Secret emergency mod from Hoag's Object. Guess it actually held against a whole planet.", 4.6, false, 'warm');
       dragging = false;
     }
-  } else if (stage === 'bridge' || stage === 'explore') {
+  } else if (stage === 'bridge' || stage === 'explore' || (stage === 'finale' && !shipExt.grp.visible && (finaleStep === 'rest' || finaleStep === 'arm'))) {
     const hits = raycaster.intersectObjects(bridge.clickables, false);
     if (hits.length) { activateStation(hits[0].object.userData.stationId); dragging = false; }
   }
@@ -1890,7 +1934,9 @@ window.addEventListener('pointermove', e => {
     if (hits.length) {
       hoveredItem = hits[0].object.userData;
       switchTip.textContent = `${hoveredItem.tip} · Press [H]`;
-      switchTip.style.left = `${e.clientX}px`; switchTip.style.top = `${e.clientY}px`;
+      const tx = Math.max(12, Math.min(window.innerWidth - 290, e.clientX + 14));
+      const ty = Math.max(12, Math.min(window.innerHeight - 105, e.clientY - 28));
+      switchTip.style.left = `${tx}px`; switchTip.style.top = `${ty}px`;
       switchTip.classList.remove('hidden');
       canvas.style.cursor = 'pointer';
     } else {
@@ -1954,9 +2000,37 @@ function drawCompareWaves(t) {
 }
 
 let last = performance.now();
+function moveInsideBridge(dt, t, speed = 3.9) {
+  if (keys.has('q')) bridgeYawGoal += 2.05 * dt;
+  if (keys.has('e')) bridgeYawGoal -= 2.05 * dt;
+  const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
+  const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
+  let tvx = 0, tvz = 0;
+  if (fwd !== 0 || str !== 0) {
+    const sx = -Math.sin(bridgeYaw) * fwd + Math.cos(bridgeYaw) * str;
+    const sz = -Math.cos(bridgeYaw) * fwd - Math.sin(bridgeYaw) * str;
+    const len = Math.hypot(sx, sz) || 1;
+    tvx = (sx / len) * speed; tvz = (sz / len) * speed;
+  }
+  const damp = Math.min(1, dt * 10.5);
+  walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
+  const canStand = (x, z) =>
+    (Math.hypot(x, z) <= 3.75 && z <= 2.65 && z >= -2.55) ||
+    (bridge.isAirlockOpen() && Math.abs(x) <= 0.92 && z > 2.25 && z <= 8.35);
+  if (canStand(walkX + walkVX * dt, walkZ)) walkX += walkVX * dt; else walkVX *= 0.15;
+  if (canStand(walkX, walkZ + walkVZ * dt)) walkZ += walkVZ * dt; else walkVZ *= 0.15;
+  const spd = Math.hypot(walkVX, walkVZ);
+  if (spd > 0.35) {
+    walkStepAccum += dt * (spd / 3.5);
+    if (walkStepAccum > 0.42) { walkStepAccum = 0; audio.footstep('metal'); }
+    return Math.abs(Math.sin(t * 7.8)) * 0.044 * Math.min(1, spd / 3.5);
+  }
+  return 0;
+}
 function loop(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   const t = now * 0.001;
+  if (interactCooldown > 0) interactCooldown = Math.max(0, interactCooldown - dt);
   const pxScale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   updateLogs(dt);
   drawReactorSchematic(dt, t);
@@ -2058,17 +2132,20 @@ function loop(now) {
   } else if (stage === 'trials') {
     updateAct4Trials(dt, t);
   } else if (stage === 'finale') {
-    finaleShake = Math.max(0, finaleShake - dt * 1.15);
-    // Keep living seismic ground tremors trembling underfoot throughout Act V blasts & fire!
-    const minTremor = finaleStep === 'blast2' || finaleStep === 'blast3' || finaleStep === 'check'
-      ? 0.44 + (Math.sin(t * 2.3) > 0.86 ? 0.32 : 0)
-      : (finaleStep === 'blast1' || finaleStep === 'arm' || finaleStep === 'search' || finaleStep === 'searching'
-        ? 0.18 + (Math.sin(t * 1.9) > 0.90 ? 0.22 : 0) : 0);
+    finaleShake = Math.max(0, finaleShake - dt * 0.95);
+    // Subtle, grounded seismic tremors (gentle — never dizzying!)
+    const minTremor = finaleStep === 'launch'
+      ? (launchIgnited ? 0.24 : 0.10)
+      : (finaleStep === 'blast2' || finaleStep === 'blast3' || finaleStep === 'check'
+        ? 0.16 + (Math.sin(t * 2.1) > 0.88 ? 0.10 : 0)
+        : (finaleStep === 'blast1' || finaleStep === 'arm' || finaleStep === 'search' || finaleStep === 'searching'
+          ? 0.08 + (Math.sin(t * 1.8) > 0.90 ? 0.08 : 0) : 0));
     const activeShake = Math.max(finaleShake, minTremor);
     trHitFlash = Math.max(0, trHitFlash - dt * 1.4);
     hurtEl.style.opacity = trHitFlash.toFixed(2);
-    const fsx = (Math.random() - 0.5) * activeShake * 0.24;
-    const fsy = (Math.random() - 0.5) * activeShake * 0.24;
+    // Smooth low-frequency hull rumble (not jarring random jumps!)
+    const fsx = (Math.sin(t * 27.3) * 0.6 + Math.sin(t * 14.1) * 0.4) * activeShake * 0.085;
+    const fsy = (Math.cos(t * 23.7) * 0.6 + Math.sin(t * 17.3) * 0.4) * activeShake * 0.075;
     if (shipExt.grp.visible) {
       shipExt.update(t, dt, extWalkX, extWalkZ, surf => audio.footstep(surf));
       if (keys.has('q')) extYawGoal += 2.05 * dt;
@@ -2099,70 +2176,42 @@ function loop(now) {
     } else {
       if (finaleStep === 'launch') {
         finaleLaunchT += dt;
-        finaleShake = Math.max(finaleShake, 0.75 + Math.min(1.4, finaleLaunchT * 0.35));
-        m64Sky.grp.position.y -= dt * 36;
-        // Real backward takeoff tilt & seat-press inertia as MQ-01 blasts off M64!
-        const liftPitch = Math.min(0.22, finaleLaunchT * 0.065);
-        const liftBackZ = Math.min(0.28, finaleLaunchT * 0.09);
-        camera.position.set(walkX + fsx, 1.85 + fsy - liftPitch * 0.3, walkZ + liftBackZ);
-        camera.rotation.set(bridgePitch + liftPitch, bridgeYaw, 0);
+        const ss = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+        // Real 4-beat in-engine launch act:
+        //  0.0-3.4s: Walk down aisle watching Muque hurry into her quilted pilot seat
+        //  3.4-6.4s: Walk up & sit smoothly into the co-pilot seat beside Muque (glancing at her)
+        //  6.4-10.6s: Muque reaches forward to fire ignition -> Helm CRT ramps speed -> smooth backward tilt lift-off!
+        const p1 = ss(0.0, 3.2, finaleLaunchT);
+        const p2 = ss(3.4, 5.8, finaleLaunchT);
+        const p3 = ss(6.4, 10.2, finaleLaunchT);
+        const cx = -0.18 + p1 * 0.12 + p2 * 0.26;
+        const cy = 1.72 - p2 * 0.38 - p3 * 0.04;
+        const cz = 2.65 - p1 * 2.25 - p2 * 1.85 + p3 * 0.16;
+        const walkBob = p1 < 0.95 ? Math.abs(Math.sin(t * 7.8)) * 0.035 : 0;
+        // Turn head toward Muque as she sits, then smoothly forward as engines fire!
+        const yawTarget = -0.22 - p1 * 0.24 + p2 * 0.08 + ss(5.6, 7.0, finaleLaunchT) * 0.38;
+        const pitchTarget = -0.02 - p2 * 0.02 + p3 * 0.11;
+        m64Sky.grp.position.y -= p3 * dt * 28;
+        const launchSpd = Math.round(p3 * 92);
+        camera.position.set(cx + fsx, cy + walkBob + fsy, cz);
+        camera.rotation.set(pitchTarget, yawTarget, 0);
+        bridge.update(dt, t, null, {
+          yIn: 0, pIn: p3 * 0.35, speed: launchSpd,
+          heat: 28 + Math.round(p3 * 46), shield: 94,
+          pitch: p3 * 0.18, roll: 0, level: 5
+        }, surf => audio.footstep(surf));
       } else {
-        if (finaleStep === 'rest' || finaleStep === 'arm') {
-          if (keys.has('q')) bridgeYawGoal += 2.05 * dt;
-          if (keys.has('e')) bridgeYawGoal -= 2.05 * dt;
-          const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
-          const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
-          let tvx = 0, tvz = 0;
-          if (fwd !== 0 || str !== 0) {
-            const sx = -Math.sin(bridgeYaw) * fwd + Math.cos(bridgeYaw) * str;
-            const sz = -Math.cos(bridgeYaw) * fwd - Math.sin(bridgeYaw) * str;
-            const len = Math.hypot(sx, sz) || 1;
-            tvx = (sx / len) * 3.6; tvz = (sz / len) * 3.6;
-          }
-          const damp = Math.min(1, dt * 10.5);
-          walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
-          const nx = walkX + walkVX * dt, nz = walkZ + walkVZ * dt;
-          if (Math.hypot(nx, walkZ) <= 4.05 || (bridge.isAirlockOpen() && Math.abs(nx) <= 1.25 && walkZ > 2.0)) walkX = nx;
-          if (Math.hypot(walkX, nz) <= 4.05 || (bridge.isAirlockOpen() && Math.abs(walkX) <= 1.25 && nz <= 8.85)) walkZ = Math.min(8.85, nz);
-          const spd = Math.hypot(walkVX, walkVZ);
-          if (spd > 0.35) {
-            walkStepAccum += dt * (spd / 3.2);
-            if (walkStepAccum > 0.44) { walkStepAccum = 0; audio.footstep('metal'); }
-          }
-        }
+        let bob = 0;
+        if (finaleStep === 'rest' || finaleStep === 'arm') bob = moveInsideBridge(dt, t, 3.6);
         bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
-        camera.position.set(walkX + fsx, 1.85 + fsy, walkZ);
+        camera.position.set(walkX + fsx, 1.85 + bob + fsy, walkZ);
         camera.rotation.set(bridgePitch, bridgeYaw, 0);
+        bridge.update(dt, t, null, null, surf => audio.footstep(surf));
       }
-      bridge.update(dt, t, null, null, surf => audio.footstep(surf));
     }
   } else if (stage === 'bridge' || stage === 'explore' || stage === 'compare' || stage === 'decision' || stage === 'end') {
     let bob = 0;
-    if (stage === 'bridge' || stage === 'explore') {
-      if (keys.has('q')) bridgeYawGoal += 2.05 * dt;
-      if (keys.has('e')) bridgeYawGoal -= 2.05 * dt;
-      const fwd = ((keys.has('w') || keys.has('arrowup')) ? 1 : 0) - ((keys.has('s') || keys.has('arrowdown')) ? 1 : 0);
-      const str = ((keys.has('d') || keys.has('arrowright')) ? 1 : 0) - ((keys.has('a') || keys.has('arrowleft')) ? 1 : 0);
-      let tvx = 0, tvz = 0;
-      if (fwd !== 0 || str !== 0) {
-        const sx = -Math.sin(bridgeYaw) * fwd + Math.cos(bridgeYaw) * str;
-        const sz = -Math.cos(bridgeYaw) * fwd - Math.sin(bridgeYaw) * str;
-        const len = Math.hypot(sx, sz) || 1;
-        tvx = (sx / len) * 3.9; tvz = (sz / len) * 3.9;
-      }
-      const damp = Math.min(1, dt * 10.5);
-      walkVX += (tvx - walkVX) * damp; walkVZ += (tvz - walkVZ) * damp;
-      // Smooth axis-separated sliding collision — glide effortlessly along walls & through BAY 02 doorway!
-      const canStand = (x, z) => (Math.hypot(x, z) <= 4.05 && z <= 2.75) || (bridge.isAirlockOpen() && Math.abs(x) <= 1.25 && z > 2.0 && z <= 8.85);
-      if (canStand(walkX + walkVX * dt, walkZ)) walkX += walkVX * dt; else walkVX *= 0.2;
-      if (canStand(walkX, walkZ + walkVZ * dt)) walkZ += walkVZ * dt; else walkVZ *= 0.2;
-      const spd = Math.hypot(walkVX, walkVZ);
-      if (spd > 0.35) {
-        bob = Math.abs(Math.sin(t * 7.8)) * 0.044 * Math.min(1, spd / 3.5);
-        walkStepAccum += dt * (spd / 3.5);
-        if (walkStepAccum > 0.42) { walkStepAccum = 0; audio.footstep('metal'); }
-      }
-    }
+    if (stage === 'bridge' || stage === 'explore') bob = moveInsideBridge(dt, t, 3.9);
     bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
     const nextId = stage === 'bridge' ? STATION_ORDER.find(id => !doneStations.has(id)) : null;
     bridge.update(dt, t, nextId, null, surf => audio.footstep(surf));

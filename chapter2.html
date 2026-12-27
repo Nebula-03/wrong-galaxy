@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=6">
+<link rel="stylesheet" href="ch2.css?v=7">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -27,10 +27,11 @@
       <button onclick="location.href='index.html'">Back to Chapter I</button>
     </div>
     <div class="title-meta">
-      <span>Act I · Outpost &amp; Violet Vial</span>
-      <span>Act II · 180° Big Ship Tour</span>
+      <span>Act I · Outpost</span>
+      <span>Act II · MQ-01 Tour</span>
       <span>Act III · Twin Signals</span>
-      <span>Act IV · 5 Flight Trials</span>
+      <span>Act IV · 5 Trials</span>
+      <span>Act V · Impacts &amp; Launch</span>
     </div>
   </div>
 </div>
@@ -56,7 +57,7 @@
 </div>
 
 <!-- Action Prompt ([F] Drink Violet Vial / Follow Muque / Board Ship / Inspect Station) -->
-<div id="ctx-prompt" class="hidden">
+<div id="ctx-prompt" class="hidden" role="button" tabindex="0">
   <div id="ctx-label"></div>
 </div>
 
@@ -350,6 +351,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=49"></script>
+<script type="module" src="src/ch2_main.js?v=52"></script>
 </body>
 </html>
