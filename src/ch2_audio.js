@@ -26,6 +26,22 @@ export class Chapter2Audio {
     this.swellTimer = null;
     this.voices = [];
     this.duckTimer = null;
+    this.blastBuf = null;
+    this.blastLoading = false;
+    this.fireBuf = null;
+    this.fireLoading = false;
+    this.fireSrc = null;
+    this.fireGain = null;
+    this.fireLevel = 0.55;
+    this.fireEl = null;
+    this.alarmBuf = null;
+    this.alarmLoading = false;
+    this.alarmSrc = null;
+    this.alarmGain = null;
+    this.alarmEl = null;
+    this.tremorOsc = null;
+    this.tremorNoise = null;
+    this.tremorGain = null;
     this.tension = 0.45; // 0.35 calm -> 0.9 high suspense
     this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.95 };
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -123,6 +139,30 @@ export class Chapter2Audio {
     const airG = ctx.createGain(); airG.gain.value = 0.032;
     airSrc.connect(airBp); airBp.connect(airG); airG.connect(this.musicGain);
     airSrc.start();
+
+    // Preload real cinematic Act V MP3 samples (blast, crackling fire, fire alarm!)
+    this.loadBlastSample();
+  }
+
+  async _loadSample(url, bufKey, loadingKey) {
+    if (!this.ctx || this[bufKey] || this[loadingKey]) return;
+    this[loadingKey] = true;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const arr = await res.arrayBuffer();
+      this[bufKey] = await this.ctx.decodeAudioData(arr);
+    } catch (_) {
+      this[bufKey] = null;
+    } finally {
+      this[loadingKey] = false;
+    }
+  }
+
+  async loadBlastSample() {
+    this._loadSample('./assets/blast.mp3', 'blastBuf', 'blastLoading');
+    this._loadSample('./assets/fire.mp3', 'fireBuf', 'fireLoading');
+    this._loadSample('./assets/fire_alarm.mp3', 'alarmBuf', 'alarmLoading');
   }
 
   applyVolumes(vols = {}) {
@@ -132,7 +172,11 @@ export class Chapter2Audio {
       if (this.musicGain) this.musicGain.gain.setTargetAtTime(MUSIC_LEVEL * this.volumes.music, this.ctx.currentTime, 0.08);
       if (this.musicWet) this.musicWet.gain.setTargetAtTime(MUSIC_WET * this.volumes.music, this.ctx.currentTime, 0.08);
       if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.08);
+      if (this.fireGain) this.fireGain.gain.setTargetAtTime(this.fireLevel * this.volumes.sfx * this.volumes.master, this.ctx.currentTime, 0.12);
+      if (this.alarmGain) this.alarmGain.gain.setTargetAtTime(0.46 * this.volumes.sfx * this.volumes.master, this.ctx.currentTime, 0.12);
     }
+    if (this.fireEl) this.fireEl.volume = Math.max(0, Math.min(1, this.fireLevel * this.volumes.sfx * this.volumes.master));
+    if (this.alarmEl) this.alarmEl.volume = Math.max(0, Math.min(1, 0.46 * this.volumes.sfx * this.volumes.master));
   }
 
   toggle(force) {
@@ -147,6 +191,8 @@ export class Chapter2Audio {
       this.master.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.12);
       this.stopSpeech();
       this.stopAlarm();
+      this.stopFire();
+      this.stopTremor();
       clearTimeout(this.pulseTimer);
       clearTimeout(this.swellTimer);
       clearTimeout(this.arpTimer);
@@ -533,32 +579,44 @@ export class Chapter2Audio {
     o.start(now); o.stop(now + 0.22);
   }
 
-  // Massive deep asteroid-impact blast boom + crunching rumble
+  // Massive cinematic asteroid-impact blast using your uploaded blast.mp3 (full punch + ducked music!)
   explosion(power = 1.0) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const p = Math.max(0.6, Math.min(1.6, power));
-    // Sub-bass shockwave thump
+    const p = Math.max(0.75, Math.min(1.6, power));
+    // Duck music briefly so the blast slams through cleanly!
+    this.duck(3200);
+    const outGainVal = 1.35 * p * this.volumes.master * this.volumes.sfx;
+
+    if (this.blastBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.blastBuf;
+      src.playbackRate.value = power > 1.25 ? 0.92 : (power < 0.95 ? 1.05 : 1.0);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(Math.min(2.2, outGainVal), now);
+      src.connect(g);
+      g.connect(this.comp || this.ctx.destination);
+      src.start(now);
+    } else {
+      // Direct HTMLAudio fallback if buffer is still decoding on the first blast
+      try {
+        const a = new Audio('./assets/blast.mp3');
+        a.volume = Math.max(0, Math.min(1, this.volumes.master * this.volumes.sfx));
+        a.play().catch(() => {});
+      } catch (_) {}
+      this.loadBlastSample();
+    }
+
+    // Extra deep chest-thump sub-bass punch underneath the MP3!
     const o = this.ctx.createOscillator(), og = this.ctx.createGain();
     o.type = 'sine';
-    o.frequency.setValueAtTime(112, now);
-    o.frequency.exponentialRampToValueAtTime(24, now + 1.35 * p);
+    o.frequency.setValueAtTime(98, now);
+    o.frequency.exponentialRampToValueAtTime(22, now + 1.15 * p);
     og.gain.setValueAtTime(0.0001, now);
-    og.gain.linearRampToValueAtTime(0.42 * p, now + 0.025);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + 1.55 * p);
+    og.gain.linearRampToValueAtTime(0.55 * p, now + 0.02);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 1.35 * p);
     o.connect(og); og.connect(this.sfxGain || this.master);
-    o.start(now); o.stop(now + 1.65 * p);
-    // Low-pass filtered roar / debris crackle
-    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
-    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(1150 * p, now);
-    lp.frequency.exponentialRampToValueAtTime(110, now + 2.2 * p);
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.0001, now);
-    ng.gain.linearRampToValueAtTime(0.32 * p, now + 0.04);
-    ng.gain.exponentialRampToValueAtTime(0.0001, now + 2.3 * p);
-    src.connect(lp); lp.connect(ng); ng.connect(this.reverb || this.master);
-    src.start(now); src.stop(now + 2.4 * p);
+    o.start(now); o.stop(now + 1.45 * p);
   }
 
   // Deep dramatic lift-off thruster roar for Chapter II escape finale
@@ -579,13 +637,105 @@ export class Chapter2Audio {
     src.start(now); src.stop(now + 4.4);
   }
 
-  // Alternating ship emergency klaxon & fire-alert double-chirp (starts during Act V blasts!)
+  // Real looping fire crackling ambience (plays after Blast #1 starts & swells around burning MQ-01!)
+  startFire(level = 0.55) {
+    this.fireLevel = Math.max(0.15, Math.min(1.0, level));
+    if (!this.enabled || !this.ctx) return;
+    if (this.fireSrc || this.fireEl) { this.setFireLevel(this.fireLevel); return; }
+    const vol = Math.max(0, Math.min(1.2, this.fireLevel * this.volumes.sfx * this.volumes.master));
+    if (this.fireBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.fireBuf;
+      src.loop = true;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+      g.gain.linearRampToValueAtTime(vol, this.ctx.currentTime + 1.2);
+      src.connect(g);
+      g.connect(this.comp || this.ctx.destination);
+      src.start();
+      this.fireSrc = src;
+      this.fireGain = g;
+    } else {
+      try {
+        const a = new Audio('./assets/fire.mp3');
+        a.loop = true;
+        a.volume = Math.max(0, Math.min(1, vol));
+        a.play().catch(() => {});
+        this.fireEl = a;
+      } catch (_) {}
+      this._loadSample('./assets/fire.mp3', 'fireBuf', 'fireLoading');
+    }
+  }
+
+  setFireLevel(level = 0.55) {
+    this.fireLevel = Math.max(0.0, Math.min(1.0, level));
+    const vol = Math.max(0, Math.min(1.2, this.fireLevel * this.volumes.sfx * this.volumes.master));
+    if (this.ctx && this.fireGain) this.fireGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.35);
+    if (this.fireEl) this.fireEl.volume = Math.max(0, Math.min(1, vol));
+  }
+
+  stopFire() {
+    if (this.fireSrc) { try { this.fireSrc.stop(); } catch (_) {} this.fireSrc = null; this.fireGain = null; }
+    if (this.fireEl) { try { this.fireEl.pause(); this.fireEl.currentTime = 0; } catch (_) {} this.fireEl = null; }
+  }
+
+  // Low-frequency seismic ground tremor rumble during Act V asteroid impacts!
+  startTremor(level = 0.42) {
+    if (!this.enabled || !this.ctx) return;
+    if (this.tremorGain) {
+      this.tremorGain.gain.setTargetAtTime(level * 0.24 * this.volumes.sfx * this.volumes.master, this.ctx.currentTime, 0.35);
+      return;
+    }
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+    g.gain.linearRampToValueAtTime(level * 0.24 * this.volumes.sfx * this.volumes.master, this.ctx.currentTime + 0.6);
+    const o = this.ctx.createOscillator();
+    o.type = 'sine'; o.frequency.value = 38;
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 95;
+    o.connect(g); src.connect(lp); lp.connect(g); g.connect(this.comp || this.ctx.destination);
+    o.start(); src.start();
+    this.tremorOsc = o; this.tremorNoise = src; this.tremorGain = g;
+  }
+
+  stopTremor() {
+    if (this.tremorOsc) { try { this.tremorOsc.stop(); } catch (_) {} this.tremorOsc = null; }
+    if (this.tremorNoise) { try { this.tremorNoise.stop(); } catch (_) {} this.tremorNoise = null; }
+    this.tremorGain = null;
+  }
+
+  // Real looping ship fire alarm klaxon (plays your uploaded fire_alarm.mp3; falls back to synth if still loading!)
   startAlarm() {
-    if (this.alarmTimer || !this.enabled || !this.ctx) return;
+    if (this._alarmOn || !this.enabled || !this.ctx) return;
+    this._alarmOn = true;
+    const vol = Math.max(0, Math.min(1.0, 0.46 * this.volumes.sfx * this.volumes.master));
+    if (this.alarmBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.alarmBuf;
+      src.loop = true;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+      g.gain.linearRampToValueAtTime(vol, this.ctx.currentTime + 0.35);
+      src.connect(g);
+      g.connect(this.comp || this.ctx.destination);
+      src.start();
+      this.alarmSrc = src;
+      this.alarmGain = g;
+      return;
+    }
+    try {
+      const a = new Audio('./assets/fire_alarm.mp3');
+      a.loop = true;
+      a.volume = Math.max(0, Math.min(1, vol));
+      a.play().catch(() => {});
+      this.alarmEl = a;
+      this._loadSample('./assets/fire_alarm.mp3', 'alarmBuf', 'alarmLoading');
+      return;
+    } catch (_) {}
+    // Synth fallback if audio element fails
     const tick = () => {
       if (!this.enabled || !this.ctx || !this._alarmOn) { this.alarmTimer = null; return; }
       const now = this.ctx.currentTime;
-      // Classic two-tone sci-fi hull/fire klaxon
       [[640, 0.0], [465, 0.24]].forEach(([f, off]) => {
         const o = this.ctx.createOscillator(), g = this.ctx.createGain();
         const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
@@ -599,7 +749,6 @@ export class Chapter2Audio {
       });
       this.alarmTimer = setTimeout(tick, 1080);
     };
-    this._alarmOn = true;
     tick();
   }
 
@@ -607,6 +756,8 @@ export class Chapter2Audio {
     this._alarmOn = false;
     clearTimeout(this.alarmTimer);
     this.alarmTimer = null;
+    if (this.alarmSrc) { try { this.alarmSrc.stop(); } catch (_) {} this.alarmSrc = null; this.alarmGain = null; }
+    if (this.alarmEl) { try { this.alarmEl.pause(); this.alarmEl.currentTime = 0; } catch (_) {} this.alarmEl = null; }
   }
 
   stationLock(idx = 0) {

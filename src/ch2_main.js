@@ -8,11 +8,11 @@
 //             prime-number signal comparison, and deciding together to go find who's calling!
 // Continuous procedural suspense music plays all over Chapter II.
 
-import { Chapter2Audio } from './ch2_audio.js?v=10';
+import { Chapter2Audio } from './ch2_audio.js?v=13';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=23';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=24';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -801,7 +801,7 @@ function startChapter2() {
   arm.unlocked = arm.loaded = arm.safetyOff = arm.passed = false; arm.ammo = 0; arm.hits = 0;
   finaleStep = ''; finaleShake = 0; finaleLaunchT = 0; shipExt.setBlastFX(0);
   isRestingOnBunk = false; bunkProg = 0; eyelids.className = '';
-  audio.stopAlarm(); bridge.setEmergencyAlarm(false);
+  audio.stopAlarm(); audio.stopFire(); audio.stopTremor(); bridge.setEmergencyAlarm(false); shipExt.setMuqueUrgent(false);
   bridge.setRepairFX(0); bridge.setMuqueTarget(2.55, -1.95, -0.82);
   bridge.resetStations(); bridge.setPowerLevel(false); bridge.setFlightMode(false);
   trialCourse.grp.visible = false; trialCourse.setBuoy(false);
@@ -1343,10 +1343,25 @@ function triggerBlast(power = 1.0, flashAlpha = 0.85) {
   trHitFlash = Math.max(trHitFlash, flashAlpha);
 }
 
+function scheduleAfterSpeech(minMs, extraQuietMs, fn) {
+  const start = performance.now();
+  const check = () => {
+    const elapsed = performance.now() - start;
+    const busy = logQueue.length > 0 || audio.isSpeaking() || logTimer > 0;
+    if (elapsed >= minMs && (!busy || elapsed >= minMs + 14000)) {
+      timers.push(setTimeout(fn, extraQuietMs));
+    } else {
+      timers.push(setTimeout(check, 600));
+    }
+  };
+  timers.push(setTimeout(check, Math.min(minMs, 2000)));
+}
+
 function startAct5Finale() {
   stage = 'finale';
   finaleStep = 'rest';
   audio.updateEngine(0);
+  audio.loadBlastSample();
   trialCourse.grp.visible = false;
   flightTarget.classList.add('hidden');
   aimReticle.classList.add('hidden');
@@ -1362,31 +1377,37 @@ function startAct5Finale() {
   bridge.setPowerLevel(true);
   bridge.setMuqueTarget(0.2, 5.2, 0.2); // Muque steps into Bay 02
   audio.setTension(0.45);
-  log('MUQUE', "Well done, man — you've handled her pretty good. Take a breather and walk around, I'll check the cells.", 5.2, false, 'warm');
+  log('MUQUE', "Well done, man — you've handled her pretty good. Take a breather and walk around, I'll check the cells.", 5.8, false, 'warm');
 
-  // Calm pause while P1 rests & explores — then BLAST #1 hits!
-  timers.push(setTimeout(() => {
+  // Give the player real quiet time to walk around, explore & rest (at least 18 s + speech done + 4 s quiet!)
+  scheduleAfterSpeech(18000, 4000, () => {
     if (stage !== 'finale' || finaleStep !== 'rest') return;
     finaleStep = 'blast1';
     if (isRestingOnBunk) toggleBunkRest(true); // Blast #1 jolts Kael awake off the bunk!
-    triggerBlast(1.1, 0.72);
+    triggerBlast(1.18, 0.78);
     audio.setTension(0.95);
     bridge.setEmergencyAlarm(true); // Strobing crimson emergency & fire lights!
-    audio.startAlarm();             // Emergency klaxon & fire alarm ringing!
     actLabel.textContent = 'ACT V · FIRE & IMPACT ALERT';
     objLine.textContent = 'Something huge just hit outside!';
+    // Let the huge blast boom ring cleanly for 1.8 s before the fire crackling, seismic rumble & fire alarm kick in!
+    timers.push(setTimeout(() => {
+      if (stage === 'finale') { audio.startFire(0.56); audio.startTremor(0.35); audio.startAlarm(); }
+    }, 1800));
     bridge.setMuqueTarget(1.2, -1.6, -0.45); // Muque comes running back frightened!
-    [0.2, 0.52, 0.84, 1.15].forEach(d => timers.push(setTimeout(() => audio.footstep('metal'), d * 1000)));
-    log('MUQUE', "WHAT WAS THAT?! Did you feel that shake?!", 3.4, false, 'urgent');
-    log('KAEL', "Sounded like a warhead — is someone attacking us?!", 3.6, false, 'scared');
+    [0.9, 1.25, 1.6, 1.95].forEach(d => timers.push(setTimeout(() => audio.footstep('metal'), d * 1000)));
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
-      finaleStep = 'arm';
-      objLine.textContent = 'Grab scout rifles & asteroid-buster guns before stepping outside';
-      setPrompt('[F] / Click · Gather Weapons & Asteroid-Buster Guns', 'violet');
-      log('MUQUE', "Grab the scout rifles and the small asteroid-buster guns — fast! We need to check outside!", 5.0, false, 'urgent');
-    }, 3600));
-  }, 6800));
+      log('MUQUE', "WHAT WAS THAT?! Did you feel that shake?!", 3.6, false, 'urgent');
+      log('KAEL', "Sounded like a warhead — is someone attacking us?!", 3.8, false, 'scared');
+      scheduleAfterSpeech(4500, 2600, () => {
+        if (stage !== 'finale') return;
+        finaleStep = 'arm';
+        objLine.textContent = 'Grab scout rifles & asteroid-buster guns before stepping outside';
+        setPrompt('[F] / Click · Gather Weapons & Asteroid-Buster Guns', 'violet');
+        log('MUQUE', "Grab the scout rifles and the small asteroid-buster guns — fast! We need to check outside!", 5.2, false, 'urgent');
+      });
+    }, 2200));
+  });
 }
 
 function advanceFinale() {
@@ -1400,6 +1421,8 @@ function advanceFinale() {
     audio.cellLoad();
     setTimeout(() => audio.doorOpen(false), 600);
     shipExt.setBlastFX(1); // Outside slowly filled with blast smoke!
+    shipExt.setMuqueUrgent(true, extWalkX, extWalkZ); // Muque sprints out urgently right alongside P1!
+    audio.startTremor(0.45);
     showScene('exterior');
     extWalkX = 4.0; extWalkZ = 34.0; extYaw = 0.14; extYawGoal = 0.14; extPitch = 0.04;
     lookBar.classList.add('hidden');
@@ -1411,34 +1434,44 @@ function advanceFinale() {
   } else if (finaleStep === 'search') {
     finaleStep = 'searching';
     setPrompt('');
-    [0.3, 0.75, 1.2, 1.65].forEach(d => timers.push(setTimeout(() => audio.footstep('stone'), d * 1000)));
-    log('KAEL', "Nothing here… no ships, no tracks… wait—", 3.6, false, 'curious');
-    timers.push(setTimeout(() => {
+    [0.4, 0.95, 1.5, 2.05].forEach(d => timers.push(setTimeout(() => audio.footstep('stone'), d * 1000)));
+    log('KAEL', "Nothing here… no ships, no tracks… wait—", 3.8, false, 'curious');
+    scheduleAfterSpeech(5500, 2200, () => {
+      if (stage !== 'finale') return;
       finaleStep = 'blast2';
-      triggerBlast(1.45, 0.96);
+      triggerBlast(1.5, 0.96);
       shipExt.setBlastFX(2); // BLAST #2 right near MQ-01 — fire & black smoke surround the ship!
+      audio.setFireLevel(0.95); // Fire crackle roars loudly around burning MQ-01!
+      audio.startTremor(0.85);  // Continuous deep seismic ground rumble!
+      audio.startAlarm();       // Ensure klaxon keeps wailing loudly!
       extWalkX = -6.0; extWalkZ = 30.0; extYaw = -0.22; extYawGoal = -0.22; extPitch = 0.06;
+      shipExt.setMuqueUrgent(true, extWalkX, extWalkZ); // Muque sprints straight toward P1 in panic!
       actLabel.textContent = 'ACT V · DIRECT STRIKE NEAR MQ-01';
       objLine.textContent = 'MQ-01 is surrounded by fire & black smoke — run back!';
       setPrompt('[F] / Click · Run Back to MQ-01!', 'violet');
-      log('MUQUE', "NO! Right beside the ship! Run — RUN BACK!", 3.6, false, 'urgent');
-    }, 3400));
+      timers.push(setTimeout(() => {
+        if (stage === 'finale') log('MUQUE', "NO! Right beside the ship! We have to leave RIGHT NOW — run back with me!", 4.4, false, 'urgent');
+      }, 1100));
+    });
   } else if (finaleStep === 'blast2') {
     finaleStep = 'check';
     setPrompt('');
-    [0.18, 0.42, 0.66, 0.9].forEach(d => timers.push(setTimeout(() => audio.footstep('stone'), d * 1000)));
+    [0.2, 0.48, 0.76, 1.04].forEach(d => timers.push(setTimeout(() => audio.footstep('stone'), d * 1000)));
     extWalkX = 2.0; extWalkZ = 22.0; extYaw = 0.08; extYawGoal = 0.08; extPitch = 0.08;
     crackEl.classList.remove('hidden'); crackEl.style.opacity = '0.52';
     actLabel.textContent = 'ACT V · CHECKING MQ-01';
     objLine.textContent = 'Hull held — hairline cracks across the canopy glass!';
     log('KAEL', "Thank god… she's still standing! Just scorched — wait, the canopy glass is cracked!", 4.8, false, 'amazed');
-    log('MUQUE', "This is the time. We need to leave — right now!", 4.0, false, 'urgent');
-    timers.push(setTimeout(() => {
+    log('MUQUE', "This is the time. We need to leave — right now!", 4.2, false, 'urgent');
+    scheduleAfterSpeech(6500, 2400, () => {
+      if (stage !== 'finale') return;
       finaleStep = 'blast3';
-      triggerBlast(1.3, 0.85); // BLAST #3!
+      triggerBlast(1.35, 0.88); // BLAST #3!
       setPrompt('[F] / Click · Take Your Seat & Launch MQ-01!', 'violet');
-      log('KAEL', "Third blast — boarding now!", 2.8, false, 'scared');
-    }, 4400));
+      timers.push(setTimeout(() => {
+        if (stage === 'finale') log('KAEL', "Third blast — boarding now!", 3.0, false, 'scared');
+      }, 1400));
+    });
   } else if (finaleStep === 'blast3') {
     finaleStep = 'launch';
     setPrompt('');
@@ -1454,15 +1487,18 @@ function advanceFinale() {
     actLabel.textContent = 'ACT V · EMERGENCY LAUNCH';
     objLine.textContent = 'Leaving M64 under emergency burn…';
     saveCloudProgress({ ch2Cleared: true }, true);
-    log('MUQUE', "Strap in! Full burn — we're getting off this rock!", 3.8, false, 'urgent');
+    log('MUQUE', "Strap in! Full burn — we're getting off this rock!", 4.0, false, 'urgent');
     timers.push(setTimeout(() => {
       stage = 'end';
       audio.stopAlarm();
+      audio.stopFire();
+      audio.stopTremor();
+      shipExt.setMuqueUrgent(false);
       bridge.setEmergencyAlarm(false);
       ctrlHint.classList.add('hidden');
       endLine.innerHTML = `<i>After passing all five flight trials, thunderous asteroid blasts shook M64 and surrounded <b>MQ-01</b> in fire and black smoke. With weapons stowed and cracked canopy glass rattling, ${getPlayerName()} took the co-pilot seat beside <b>Muque</b> — and launched straight off the burning planet toward the unknown signal.</i><br><br>${chosenLine}`;
       endCard.classList.remove('hidden');
-    }, 4400));
+    }, 7200));
   }
 }
 
@@ -2023,12 +2059,18 @@ function loop(now) {
     updateAct4Trials(dt, t);
   } else if (stage === 'finale') {
     finaleShake = Math.max(0, finaleShake - dt * 1.15);
+    // Keep living seismic ground tremors trembling underfoot throughout Act V blasts & fire!
+    const minTremor = finaleStep === 'blast2' || finaleStep === 'blast3' || finaleStep === 'check'
+      ? 0.44 + (Math.sin(t * 2.3) > 0.86 ? 0.32 : 0)
+      : (finaleStep === 'blast1' || finaleStep === 'arm' || finaleStep === 'search' || finaleStep === 'searching'
+        ? 0.18 + (Math.sin(t * 1.9) > 0.90 ? 0.22 : 0) : 0);
+    const activeShake = Math.max(finaleShake, minTremor);
     trHitFlash = Math.max(0, trHitFlash - dt * 1.4);
     hurtEl.style.opacity = trHitFlash.toFixed(2);
-    const fsx = (Math.random() - 0.5) * finaleShake * 0.22;
-    const fsy = (Math.random() - 0.5) * finaleShake * 0.22;
+    const fsx = (Math.random() - 0.5) * activeShake * 0.24;
+    const fsy = (Math.random() - 0.5) * activeShake * 0.24;
     if (shipExt.grp.visible) {
-      shipExt.update(t);
+      shipExt.update(t, dt, extWalkX, extWalkZ, surf => audio.footstep(surf));
       if (keys.has('q')) extYawGoal += 2.05 * dt;
       if (keys.has('e')) extYawGoal -= 2.05 * dt;
       extYaw += (extYawGoal - extYaw) * Math.min(1, dt * 11.0);

@@ -900,6 +900,7 @@ export function buildBigShipExteriorScene() {
   muque.grp.position.set(2.8, 0, 17.5);
   muque.grp.rotation.y = -0.28;
   grp.add(muque.grp);
+  let mUrgent = false, mTargetX = 2.8, mTargetZ = 17.5, mStepAcc = 0, mArrived = false;
 
   // Act V Impact Finale FX: distant blast smoke + roaring fire & black smoke surrounding MQ-01!
   const blastFx = new THREE.Group();
@@ -963,8 +964,64 @@ export function buildBigShipExteriorScene() {
       key.color.setHex(level >= 2 ? 0xff9b5a : 0xfff0d4);
       key.intensity = level >= 2 ? 1.65 : 2.1;
     },
-    update(t) {
-      muque.torso.position.y = 1.52 + Math.sin(t * 1.8) * 0.02;
+    setMuqueUrgent(active, targetX = 2.8, targetZ = 17.5) {
+      mUrgent = Boolean(active);
+      mTargetX = targetX;
+      mTargetZ = targetZ;
+      if (!mUrgent) {
+        muque.grp.position.set(2.8, 0, 17.5);
+        muque.grp.rotation.y = -0.28;
+        muque.torso.rotation.x = 0;
+        muque.armL.rotation.x = 0;
+        muque.armR.rotation.x = 0;
+        mArrived = false;
+      }
+    },
+    update(t, dt = 0.016, playerX = null, playerZ = null, onStep = null) {
+      if (mUrgent) {
+        const tx = playerX !== null ? playerX : mTargetX;
+        const tz = playerZ !== null ? playerZ : mTargetZ;
+        const dx = tx - muque.grp.position.x;
+        const dz = tz - muque.grp.position.z;
+        const dist = Math.hypot(dx, dz);
+        const stopDist = 3.6;
+        // Turn directly toward P1 urgently!
+        const wantRy = Math.atan2(dx, dz);
+        let diff = wantRy - muque.grp.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        muque.grp.rotation.y += diff * Math.min(1, dt * 8.5);
+
+        if (dist > stopDist) {
+          mArrived = false;
+          const runSpd = 8.4;
+          muque.grp.position.x += (dx / dist) * runSpd * dt;
+          muque.grp.position.z += (dz / dist) * runSpd * dt;
+          // Urgent full sprint animation: bouncing stride, leaning forward, pumping arms!
+          muque.grp.position.y = Math.abs(Math.sin(t * 14.5)) * 0.24;
+          muque.torso.rotation.x = 0.24;
+          muque.torso.position.y = 1.50 + Math.abs(Math.sin(t * 14.5)) * 0.05;
+          muque.armL.rotation.x = Math.sin(t * 14.5) * 0.95;
+          muque.armR.rotation.x = -Math.sin(t * 14.5) * 0.95;
+          muque.head.rotation.y = Math.sin(t * 7.2) * 0.08;
+          mStepAcc += dt;
+          if (mStepAcc > 0.23) { mStepAcc = 0; if (onStep) onStep('stone'); }
+        } else {
+          // Arrived right beside P1 — panting anxiously & urgently gesturing back toward MQ-01!
+          mArrived = true;
+          muque.grp.position.y = 0;
+          muque.torso.rotation.x = 0.08;
+          muque.torso.position.y = 1.52 + Math.sin(t * 6.5) * 0.035;
+          muque.armL.rotation.x = -0.35 + Math.sin(t * 6.5) * 0.12;
+          muque.armR.rotation.x = -1.25 + Math.sin(t * 8.0) * 0.22; // waving urgently!
+          muque.head.rotation.y = Math.sin(t * 5.2) * 0.14;
+        }
+      } else {
+        muque.torso.position.y = 1.52 + Math.sin(t * 1.8) * 0.02;
+        muque.torso.rotation.x = 0;
+        muque.armL.rotation.x = 0;
+        muque.armR.rotation.x = 0;
+      }
       if (wreck.userData.updateWreck) wreck.userData.updateWreck(t);
       if (blastFx.visible) {
         distPlumes.forEach(p => {
