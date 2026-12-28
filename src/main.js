@@ -11,7 +11,7 @@ import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=18';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=22';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=23';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 
 // ---------- DOM ----------
@@ -67,7 +67,7 @@ renderer.toneMappingExposure = 1.05;
 enableSoftShadows(renderer);
 
 const spaceScene = new THREE.Scene();
-spaceScene.background = new THREE.Color(0x02040a);
+spaceScene.background = new THREE.Color(0x000000);
 const ch1Env = buildSciFiEnvMap(renderer, 0.95);
 if (ch1Env) spaceScene.environment = ch1Env;
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 9000);
@@ -82,7 +82,7 @@ ch1Composer.addPass(ch1Bloom);
 let ch1DipY = 0;
 
 const galScene = new THREE.Scene();
-galScene.background = new THREE.Color(0x02040a);
+galScene.background = new THREE.Color(0x000000);
 galScene.rotation.x = 0.42;
 const galCam = new THREE.PerspectiveCamera(48, 1, 0.1, 600);
 
@@ -134,6 +134,10 @@ galScene.add(galHoag.grp);
 const galM64 = buildRealM64(22000);
 galM64.grp.visible = false;
 galScene.add(galM64.grp);
+
+// Pitch-black sky + distant blinking stars (true space void, zero blue wash!)
+const deepStars = buildDeepBlinkingStars(2400);
+spaceScene.add(deepStars.pts);
 
 // Chapter 1 Landmarks (no glowing rings!)
 const orrin4 = buildOrrin4();
@@ -222,6 +226,7 @@ document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.o
 let logTimer = 0;
 const logQueue = [];
 function log(speaker, text, dur = 6.5, priority = false, mood = 'calm') {
+  if (speaker === 'KAEL') return; // P1 stays completely silent in Chapter I!
   const entry = { speaker, text, dur, mood, time: new Date().toTimeString().slice(0, 5) };
   if (priority) { logQueue.length = 0; logTimer = 0; }
   logQueue.push(entry);
@@ -504,7 +509,7 @@ function triggerAct5() {
       `<span>SOS tries: <b>${sosAttempts}</b></span>`;
     const pName = getPlayerName();
     const endTag = ch1End.querySelector('.tagline');
-    if (endTag) endTag.innerHTML = `<i>Muque: "Oh god, is that you? ${pName}? Hold on, hold on, I am coming for you!"</i><br><span style="opacity:.8">${pName} whispers, eyes closing: <i>"H-help… who… who are you…?"</i></span>`;
+    if (endTag) endTag.innerHTML = `<i>Muque: "Oh god, is that you? ${pName}? Hold on, hold on, I am coming for you!"</i>`;
     ch1End.classList.remove('hidden');
   }, 10100));
 }
@@ -918,6 +923,7 @@ function loop(now) {
   if (hoagBackdrop.grp.visible) hoagBackdrop.update(dt, pxScale);
   if (distantNebula.grp.visible) distantNebula.update(t);
   if (m64Backdrop.grp.visible) m64Backdrop.update(dt, pxScale);
+  deepStars.update(t, shipPos);
   orrin4.sphere.rotation.y += dt * 0.02;
   if (orrin4.clouds) orrin4.clouds.rotation.y += dt * 0.032;
   buoy07.update(t); wreck.update(t); probe12.update(t); anomaly.update(t, camera);

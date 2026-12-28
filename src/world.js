@@ -219,6 +219,74 @@ function makeSpikeStarTex(rgbStr = 'rgba(205,225,255,1)') {
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
 }
 
+// Pitch-black deep-space starfield with distant twinkling/blinking circular pinpoint stars (zero blue wash!)
+export function buildDeepBlinkingStars(count = 2400) {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const sz = new Float32Array(count);
+  const base = new Float32Array(count);
+  const phase = new Float32Array(count);
+  const speed = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const r = 4600 + Math.random() * 1800;
+    const u = Math.random() * 2 - 1;
+    const t = Math.random() * Math.PI * 2;
+    const s = Math.sqrt(1 - u * u);
+    pos[3 * i] = r * s * Math.cos(t);
+    pos[3 * i + 1] = r * u;
+    pos[3 * i + 2] = r * s * Math.sin(t);
+    const tint = Math.random();
+    if (tint < 0.16) { col[3 * i] = 1.0; col[3 * i + 1] = 0.88; col[3 * i + 2] = 0.72; }
+    else if (tint < 0.24) { col[3 * i] = 0.84; col[3 * i + 1] = 0.92; col[3 * i + 2] = 1.0; }
+    else { col[3 * i] = 0.96; col[3 * i + 1] = 0.96; col[3 * i + 2] = 0.98; }
+    sz[i] = Math.random() < 0.08 ? 3.2 + Math.random() * 2.4 : 1.1 + Math.random() * 1.9;
+    base[i] = 0.35 + Math.pow(Math.random(), 1.8) * 0.65;
+    phase[i] = Math.random() * Math.PI * 2;
+    // ~42% of stars blink distinctly from afar; the rest stay gently steady
+    speed[i] = Math.random() < 0.42 ? 1.4 + Math.random() * 3.4 : 0.0;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sz, 1));
+  geo.setAttribute('aBase', new THREE.BufferAttribute(base, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+  geo.setAttribute('aSpeed', new THREE.BufferAttribute(speed, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uRatio: { value: Math.min(window.devicePixelRatio || 1, 1.5) } },
+    vertexShader: `
+      attribute vec3 aCol; attribute float aSize; attribute float aBase; attribute float aPhase; attribute float aSpeed;
+      uniform float uTime; uniform float uRatio;
+      varying vec3 vCol; varying float vA;
+      void main() {
+        float blink = aSpeed > 0.0 ? mix(0.22, 1.0, pow(0.5 + 0.5 * sin(uTime * aSpeed + aPhase), 2.2)) : 1.0;
+        vCol = aCol;
+        vA = aBase * blink;
+        gl_PointSize = aSize * uRatio;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vCol; varying float vA;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        if (d > 0.5) discard;
+        float glow = smoothstep(0.5, 0.0, d);
+        float core = smoothstep(0.18, 0.0, d);
+        gl_FragColor = vec4(vCol * (glow * 0.5 + core * 0.85), glow * vA);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  return {
+    pts,
+    update(t, centerPos) {
+      mat.uniforms.uTime.value = t;
+      if (centerPos) pts.position.copy(centerPos);
+    }
+  };
+}
+
 // Far-away looming volumetric nebula visible straight ahead inside Hoag's Object (0 -> 3500 m approach!)
 export function buildDistantStormNebula() {
   const grp = new THREE.Group();
@@ -314,7 +382,7 @@ const NEB_DOME_FRAG = `
     float arc = exp(-arcDist * arcDist * 18.0);
     float ridge = smoothstep(0.46, 0.66, fil) * smoothstep(0.84, 0.62, fil);
 
-    vec3 deepVoid = vec3(0.004, 0.003, 0.010);
+    vec3 deepVoid = vec3(0.0, 0.0, 0.0);
     vec3 violet   = vec3(0.09, 0.035, 0.22);
     vec3 elecBlue = vec3(0.07, 0.16, 0.36);
     vec3 magenta  = vec3(0.24, 0.045, 0.16);
@@ -328,7 +396,7 @@ const NEB_DOME_FRAG = `
 
     // Rich dark opaque billowing dust pillars silhouetted right in front of the glowing clouds!
     float dust = smoothstep(0.44, 0.72, fbm(p * 1.65 + vec3(3.1, -2.4, 5.2) + q * 0.8));
-    col = mix(col, vec3(0.003, 0.002, 0.008), dust * 0.94);
+    col = mix(col, vec3(0.0, 0.0, 0.0), dust * 0.94);
 
     // Stronger highlight compression so space stays deep, realistic & velvety (never bright pastel white!)
     col = col / (1.0 + col * 1.25);
