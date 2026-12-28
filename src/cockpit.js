@@ -2,7 +2,7 @@
 // Proportioned so ALL 6 physical switches, BOTH live CRT MFDs, the animated flight stick,
 // and the sliding throttle lever fit cleanly inside the lower viewport on any aspect ratio!
 
-import { makeHullMaps } from './textures.js?v=18';
+import { makeHullMaps, makeHullPBRMaps, makeDeckGrateMaps, makeBraidedCableMaps } from './textures.js?v=19';
 
 export const SWITCH_DEFS = [
   { id: 'bus',  key: '1', label: 'BUS',  color: 0x62f5c8, tip: 'Main Power Bus' },
@@ -26,23 +26,62 @@ function makeLabelPlate(text, w = 0.082, h = 0.025) {
 
 export function buildCockpit() {
   const root = new THREE.Group();
-  const metalMaps = makeHullMaps([34, 40, 48], 0.55);
-  const dashMat = new THREE.MeshStandardMaterial({ map: metalMaps.map, bumpMap: metalMaps.bumpMap, bumpScale: 0.015, roughness: 0.86, metalness: 0.35 });
-  const strutMat = new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.68, metalness: 0.6 });
-  const gripMat = new THREE.MeshStandardMaterial({ color: 0x111419, roughness: 0.85, metalness: 0.25 });
+  const metalPBR = makeHullPBRMaps([38, 46, 56], 0.52);
+  const deckMaps = makeDeckGrateMaps(3, 2);
+  const cableMaps = makeBraidedCableMaps(8, 1);
+  const dashMat = new THREE.MeshStandardMaterial({
+    map: metalPBR.map, normalMap: metalPBR.normalMap, normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: metalPBR.roughnessMap, roughness: 0.88, metalness: 0.32
+  });
+  const deckMat = new THREE.MeshStandardMaterial({
+    map: deckMaps.map, bumpMap: deckMaps.bumpMap, bumpScale: 0.02, roughness: 0.84, metalness: 0.34
+  });
+  const strutMat = new THREE.MeshStandardMaterial({
+    map: metalPBR.map, normalMap: metalPBR.normalMap, color: 0x202832, roughness: 0.80, metalness: 0.38
+  });
+  const cableMat = new THREE.MeshStandardMaterial({
+    map: cableMaps.map, bumpMap: cableMaps.bumpMap, bumpScale: 0.015, roughness: 0.78, metalness: 0.25
+  });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0x9e7e4e, roughness: 0.56, metalness: 0.58 });
+  const gripMat = new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.84, metalness: 0.20 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x141820, roughness: 0.88, metalness: 0.10 });
+  const gloveTrim = new THREE.MeshStandardMaterial({ color: 0xa8723e, roughness: 0.65, metalness: 0.24 });
 
   // Cabin dome lights (warm calm teal-blue normal, pulsing red emergency, dim amber blackout)
   const cabinLight = new THREE.PointLight(0x7ca6bf, 0.52, 3.8);
   cabinLight.position.set(0, 0.45, -0.15);
-  const panelLight = new THREE.PointLight(0x52829c, 0.28, 2.0);
-  panelLight.position.set(0, -0.10, -0.62);
+  const panelLight = new THREE.PointLight(0x52829c, 0.32, 2.2);
+  panelLight.position.set(0, -0.08, -0.60);
   root.add(cabinLight, panelLight);
 
-  // Main recessed instrument backing panel (cleanly BEHIND switches & CRTs — zero occlusion!)
-  const dashBack = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.30, 0.04), strutMat);
+  // Main recessed instrument backing panel with chamfered bevel frame (zero occlusion!)
+  const dashBack = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.30, 0.042), strutMat);
   dashBack.position.set(0, -0.25, -0.77);
   dashBack.rotation.x = -0.10;
   root.add(dashBack);
+
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.022, 0.068), dashMat);
+  trimTop.position.set(0, -0.095, -0.76);
+  trimTop.rotation.x = -0.10;
+  root.add(trimTop);
+
+  // Side armored cheek plates + exposed braided conduit pipes along both flanks
+  [-1, 1].forEach(side => {
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.36), dashMat);
+    cheek.position.set(side * 0.80, -0.34, -0.74);
+    cheek.rotation.set(0.08, -side * 0.22, 0);
+    root.add(cheek);
+    const pipeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.72, -0.36, -0.45),
+      new THREE.Vector3(side * 0.70, -0.34, -0.66),
+      new THREE.Vector3(side * 0.62, -0.31, -0.75)
+    ]);
+    const pipe = new THREE.Mesh(new THREE.TubeGeometry(pipeCurve, 12, 0.015, 8, false), cableMat);
+    root.add(pipe);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.03, 10), brassMat);
+    collar.rotation.x = Math.PI / 2; collar.position.set(side * 0.70, -0.34, -0.64);
+    root.add(collar);
+  });
 
   // Lower console body sitting strictly BELOW both CRTs and all 6 switches
   const dash = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.24, 0.42), dashMat);
@@ -54,24 +93,28 @@ export function buildCockpit() {
   lip.position.set(0, -0.37, -0.88);
   root.add(lip);
 
-  // Lower deck plate so no open gap ever shows under the controls
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 1.1), dashMat);
+  // Grated metallic lower deck plate
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 1.1), deckMat);
   floor.position.set(0, -0.52, -0.55);
   root.add(floor);
 
-  // Heavy industrial canopy frame struts — SOLIDLY anchored from ceiling down into the side deck plates (even on ultrawide!)
+  // Heavy industrial canopy frame struts — riveted double-beam profile solidly anchored into deck plates
   const strutDefs = [
-    { pos: [-0.88, 0.14, -0.78], rot: [0.16, 0, -0.18], size: [0.068, 1.38, 0.08] },
-    { pos: [ 0.88, 0.14, -0.78], rot: [0.16, 0,  0.18], size: [0.068, 1.38, 0.08] },
-    { pos: [ 0,    0.72, -0.68], rot: [0.22, 0,  0],     size: [1.88,  0.075, 0.10] },
-    { pos: [-0.52, 0.22, -0.84], rot: [0.08, 0, -0.14], size: [0.028, 1.12, 0.04] },
-    { pos: [ 0.52, 0.22, -0.84], rot: [0.08, 0,  0.14], size: [0.028, 1.12, 0.04] }
+    { pos: [-0.88, 0.14, -0.78], rot: [0.16, 0, -0.18], size: [0.072, 1.38, 0.088] },
+    { pos: [ 0.88, 0.14, -0.78], rot: [0.16, 0,  0.18], size: [0.072, 1.38, 0.088] },
+    { pos: [ 0,    0.72, -0.68], rot: [0.22, 0,  0],     size: [1.88,  0.078, 0.105] },
+    { pos: [-0.52, 0.22, -0.84], rot: [0.08, 0, -0.14], size: [0.032, 1.12, 0.044] },
+    { pos: [ 0.52, 0.22, -0.84], rot: [0.08, 0,  0.14], size: [0.032, 1.12, 0.044] }
   ];
   strutDefs.forEach(d => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(...d.size), strutMat);
     m.position.set(...d.pos); m.rotation.set(...d.rot);
     root.add(m);
   });
+  // Overhead conduit runs along inner upper canopy bar
+  const topPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.56, 8), cableMat);
+  topPipe.rotation.z = Math.PI / 2; topPipe.position.set(0, 0.67, -0.66);
+  root.add(topPipe);
 
   // Subtle top warning annunciator strip + CLICKABLE physical 3D SOS DISTRESS BUTTON!
   const warnMat = new THREE.MeshBasicMaterial({ color: 0x203538 });
@@ -100,6 +143,12 @@ export function buildCockpit() {
 
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.086, 0.022), strutMat);
     grp.add(base);
+    // Subtle metallic side switch-guards
+    [-0.036, 0.036].forEach(gx => {
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.056, 0.028), brassMat);
+      guard.position.set(gx, 0.0, 0.020);
+      grp.add(guard);
+    });
 
     const lbl = makeLabelPlate(`${def.key}:${def.label}`, 0.084, 0.023);
     lbl.position.set(0, -0.056, 0.012);
@@ -130,12 +179,37 @@ export function buildCockpit() {
     switches[def.id] = { def, pivot, ledMat, on: false };
   });
 
-  // ---------- Animated 3D Flight Stick (right foreground, clearly visible!) ----------
+  // ---------- Helper: Articulated Gloved Pilot Hand gripping flight controls ----------
+  function buildGlovedHand(side = 1) {
+    const h = new THREE.Group();
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.025, 0.09, 12), gloveMat);
+    cuff.rotation.x = Math.PI * 0.40; cuff.position.set(side * 0.01, -0.028, 0.072);
+    const wristRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 14), gloveTrim);
+    wristRing.position.set(side * 0.01, -0.016, 0.042);
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.032, 0.058), gloveMat);
+    palm.position.set(0, 0.0, 0.012);
+    // Articulated curled fingers wrapping cleanly around the grip
+    for (let i = 0; i < 4; i++) {
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.006, 0.040, 6), gloveMat);
+      f.rotation.x = Math.PI * 0.48;
+      f.position.set(-0.019 + i * 0.0125, -0.010, -0.020);
+      h.add(f);
+    }
+    const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.007, 0.034, 6), gloveMat);
+    thumb.rotation.set(0.3, 0, side * 0.75);
+    thumb.position.set(-side * 0.032, 0.012, -0.005);
+    h.add(cuff, wristRing, palm, thumb);
+    return h;
+  }
+
+  // ---------- Animated 3D Flight Stick + Gloved Right Hand (right foreground!) ----------
   const stickPivot = new THREE.Group();
   stickPivot.position.set(0.28, -0.45, -0.48);
-  const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.072, 0.055, 12), gripMat);
-  stickPivot.add(boot);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.020, 0.21, 10), gripMat);
+  const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.078, 0.062, 16), gripMat);
+  const bootRing = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.007, 6, 16), brassMat);
+  bootRing.rotation.x = Math.PI / 2; bootRing.position.y = -0.024;
+  stickPivot.add(boot, bootRing);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.021, 0.21, 12), gripMat);
   shaft.position.set(0, 0.12, 0);
   stickPivot.add(shaft);
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.078, 0.062), gripMat);
@@ -143,20 +217,28 @@ export function buildCockpit() {
   stickPivot.add(head);
   const triggerBtn = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5c5c }));
   triggerBtn.position.set(0, 0.255, -0.026);
-  stickPivot.add(triggerBtn);
+  const rightHand = buildGlovedHand(1);
+  rightHand.position.set(0.012, 0.215, 0.022);
+  rightHand.rotation.set(0.22, -0.12, -0.15);
+  stickPivot.add(triggerBtn, rightHand);
   root.add(stickPivot);
 
-  // ---------- Animated 3D Throttle Lever (left foreground, clearly visible!) ----------
-  const thrTrack = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.026, 0.24), strutMat);
+  // ---------- Animated 3D Throttle Lever + Gloved Left Hand (left foreground!) ----------
+  const thrTrack = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.028, 0.25), strutMat);
   thrTrack.position.set(-0.34, -0.37, -0.48);
-  root.add(thrTrack);
+  const thrSlot = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.030, 0.20), gripMat);
+  thrSlot.position.set(-0.34, -0.368, -0.48);
+  root.add(thrTrack, thrSlot);
   const thrPivot = new THREE.Group();
   thrPivot.position.set(-0.34, -0.36, -0.48);
-  const thrArm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.13, 0.020), new THREE.MeshStandardMaterial({ color: 0x9aa6b2, metalness: 0.75, roughness: 0.35 }));
+  const thrArm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.13, 0.022), brassMat);
   thrArm.position.y = 0.065;
-  const thrGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.115, 10), gripMat);
+  const thrGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 14), gripMat);
   thrGrip.rotation.z = Math.PI / 2; thrGrip.position.y = 0.13;
-  thrPivot.add(thrArm, thrGrip);
+  const leftHand = buildGlovedHand(-1);
+  leftHand.position.set(-0.008, 0.145, 0.022);
+  leftHand.rotation.set(0.32, 0.10, 0.08);
+  thrPivot.add(thrArm, thrGrip, leftHand);
   root.add(thrPivot);
 
   // ---------- 2 Live Canvas-Rendered CRT MFD Screens (fully inside viewport!) ----------

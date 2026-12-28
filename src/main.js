@@ -10,8 +10,9 @@ import { DeadBandAudio } from './audio.js?v=2';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
-import { buildCockpit, buildExteriorTug } from './cockpit.js?v=18';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=23';
+import { buildCockpit, buildExteriorTug } from './cockpit.js?v=20';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=26';
+import { loadPlanetGLBIfPresent } from './gltf_loader.js?v=1';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 
 // ---------- DOM ----------
@@ -139,10 +140,16 @@ galScene.add(galM64.grp);
 const deepStars = buildDeepBlinkingStars(2400);
 spaceScene.add(deepStars.pts);
 
-// Chapter 1 Landmarks (no glowing rings!)
+// Chapter 1 Landmarks (no glowing rings!) — auto-upgrades Orrin-4 to .glb if configured in assets/models.json!
 const orrin4 = buildOrrin4();
 orrin4.grp.position.set(-220, -45, -360);
 spaceScene.add(orrin4.grp);
+loadPlanetGLBIfPresent(orrin4.grp, 92).then((glbModel) => {
+  if (glbModel) {
+    orrin4.sphere.visible = false;
+    if (orrin4.clouds) orrin4.clouds.visible = false;
+  }
+});
 
 const buoy07 = buildBuoy07();
 buoy07.grp.position.set(0, -6, -70);
@@ -396,7 +403,7 @@ function enterGame() {
   crashScene.grp.visible = false; crashScene.reset();
   eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft', 'death-shake');
   crackOverlay.className = 'hidden'; fireOverlay.classList.add('hidden'); deathEnd.classList.add('hidden'); decModal.classList.add('hidden');
-  logQueue.length = 0; logTimer = 0; logBox.classList.add('hidden');
+  logQueue.length = 0; logTimer = 0; fTask = null; fBanner = null; logBox.classList.add('hidden');
   ['bus', 'cool', 'drv', 'com', 'lgt', 'shnt'].forEach(k => setSwitch(k, false, true));
   setAct(1); updateTrialUI();
   if (!audio.enabled) { audio.toggle(true); syncAudioUi(); }
@@ -416,7 +423,7 @@ function triggerBlackHoleDeath() {
   audio.stopSpeech();
   audio.toggle(false);
   syncAudioUi();
-  logQueue.length = 0; logTimer = 0;
+  logQueue.length = 0; logTimer = 0; fTask = null; fBanner = null;
   logBox.classList.add('hidden');
   ctxPrompt.classList.add('hidden');
   hudTarget.classList.add('hidden');
@@ -486,7 +493,9 @@ function triggerAct5() {
   blinkTimers.push(setTimeout(() => {
     eyelids.className = '';
     canvas.classList.remove('soft');
-    log('P2', `Oh god, is that you? ${getPlayerName()}? Hold on, hold on, I am coming for you!`, 4.8, true, 'shocked');
+    const rawP = getPlayerName();
+    const callsign = (typeof rawP === 'string' && rawP.trim()) ? rawP.trim() : 'Kael';
+    log('P2', `Oh god, is that you? ${callsign}? Hold on, hold on, I am coming for you!`, 4.8, true, 'shocked');
   }, 3200));
   blinkTimers.push(setTimeout(() => {
     log('KAEL', "H-help… who… who are you…?", 4.2, true, 'shaky');
@@ -507,7 +516,8 @@ function triggerAct5() {
       `<span>Hull: <b>${Math.round(hull)}%</b></span>` +
       `<span>Fuel: <b>${Math.round(fuel)}%</b></span>` +
       `<span>SOS tries: <b>${sosAttempts}</b></span>`;
-    const pName = getPlayerName();
+    const rawP = getPlayerName();
+    const pName = (typeof rawP === 'string' && rawP.trim()) ? rawP.trim() : 'Kael';
     const endTag = ch1End.querySelector('.tagline');
     if (endTag) endTag.innerHTML = `<i>Muque: "Oh god, is that you? ${pName}? Hold on, hold on, I am coming for you!"</i>`;
     ch1End.classList.remove('hidden');
@@ -1166,8 +1176,9 @@ function loop(now) {
         stormBoltCd -= dt;
         if (stormBoltCd <= 0) {
           stormBoltCd = 0.85 + Math.random() * 0.95;
-          flashEl.style.background = '#d8c4ff'; flashEl.style.opacity = '0.52';
+          flashEl.style.background = '#d8c4ff'; flashEl.style.opacity = '0.46';
           setTimeout(() => { flashEl.style.opacity = '0'; }, 110);
+          nebulaRun.flashDome(1.25);
           audio.thunderCrack();
           hurtFlash = Math.min(0.85, hurtFlash + 0.45);
           hull = Math.max(24, hull - 6); hitCount++;
@@ -1201,7 +1212,7 @@ function loop(now) {
     }
 
     // Diegetic windshield HUD target bracket (on-screen lock OR off-screen edge chevron!)
-    if (mode === 'play' && sw.bus && sw.com && act !== 5) {
+    if (mode === 'play' && sw.bus && sw.com && act !== 5 && !insideGalaxy) {
       shipRig.updateMatrixWorld(true);
       const p3 = activeObj.pos.clone();
       const inFront = activeNav.rel.z < -0.5;

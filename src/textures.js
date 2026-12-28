@@ -105,6 +105,66 @@ export function makeHullMaps(baseRgb = [205, 222, 238], seamDark = 0.65) {
   return { map: toTex(cCv, true), bumpMap: toTex(bCv, false) };
 }
 
+// Full PBR hull map set (albedo + bump + tangent-space normal + brushed wear roughness) for sculpted meshes!
+export function makeHullPBRMaps(baseRgb = [38, 46, 56], seamDark = 0.56) {
+  const S = 256;
+  const cCv = document.createElement('canvas'); cCv.width = cCv.height = S;
+  const bCv = document.createElement('canvas'); bCv.width = bCv.height = S;
+  const nCv = document.createElement('canvas'); nCv.width = nCv.height = S;
+  const rCv = document.createElement('canvas'); rCv.width = rCv.height = S;
+  const cx = cCv.getContext('2d'), bx = bCv.getContext('2d'), rx = rCv.getContext('2d');
+  cx.fillStyle = `rgb(${baseRgb[0]},${baseRgb[1]},${baseRgb[2]})`; cx.fillRect(0, 0, S, S);
+  bx.fillStyle = 'rgb(144,144,144)'; bx.fillRect(0, 0, S, S);
+  rx.fillStyle = 'rgb(148,148,148)'; rx.fillRect(0, 0, S, S);
+
+  for (let py = 0; py < 4; py++) for (let px = 0; px < 4; px++) {
+    const shade = 0.88 + ((px * 7 + py * 13) % 5) * 0.045;
+    cx.fillStyle = `rgb(${Math.round(baseRgb[0] * shade)},${Math.round(baseRgb[1] * shade)},${Math.round(baseRgb[2] * shade)})`;
+    cx.fillRect(px * 64 + 2, py * 64 + 2, 60, 60);
+    // Subtle chamfer edge highlight
+    cx.strokeStyle = `rgba(255,255,255,0.08)`; cx.lineWidth = 1.5; cx.strokeRect(px * 64 + 3, py * 64 + 3, 58, 58);
+    // Recessed panel seam
+    cx.strokeStyle = `rgb(${Math.round(baseRgb[0] * seamDark)},${Math.round(baseRgb[1] * seamDark)},${Math.round(baseRgb[2] * seamDark)})`;
+    cx.lineWidth = 2; cx.strokeRect(px * 64 + 1, py * 64 + 1, 62, 62);
+    bx.strokeStyle = 'rgb(36,36,36)'; bx.lineWidth = 3; bx.strokeRect(px * 64 + 1, py * 64 + 1, 62, 62);
+    rx.fillStyle = `rgb(${120 + ((px * 11 + py * 5) % 4) * 18},${120 + ((px * 11 + py * 5) % 4) * 18},${120 + ((px * 11 + py * 5) % 4) * 18})`;
+    rx.fillRect(px * 64 + 2, py * 64 + 2, 60, 60);
+    rx.strokeStyle = 'rgb(225,225,225)'; rx.lineWidth = 2; rx.strokeRect(px * 64 + 1, py * 64 + 1, 62, 62);
+    // Corner rivets
+    bx.fillStyle = 'rgb(228,228,228)';
+    for (const [rvx, rvy] of [[6, 6], [58, 6], [6, 58], [58, 58]]) {
+      bx.beginPath(); bx.arc(px * 64 + rvx, py * 64 + rvy, 1.9, 0, Math.PI * 2); bx.fill();
+      rx.fillStyle = 'rgb(88,88,88)';
+      rx.beginPath(); rx.arc(px * 64 + rvx, py * 64 + rvy, 1.8, 0, Math.PI * 2); rx.fill();
+    }
+  }
+  // Brushed metallic micro-scratches
+  for (let i = 0; i < 65; i++) {
+    const x = (i * 53) % S, y = (i * 97) % S, len = 14 + (i % 5) * 8;
+    cx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.07)';
+    cx.lineWidth = 1; cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + len, y); cx.stroke();
+    rx.strokeStyle = 'rgba(72,72,72,0.35)'; rx.beginPath(); rx.moveTo(x, y); rx.lineTo(x + len, y); rx.stroke();
+  }
+  // Sobel tangent-space normal map from height canvas
+  const hData = bx.getImageData(0, 0, S, S).data;
+  const nx = nCv.getContext('2d');
+  const nImg = nx.createImageData(S, S);
+  const nd = nImg.data;
+  const at = (x, y) => hData[((y + S) % S * S + (x + S) % S) * 4] / 255;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = (at(x + 1, y) - at(x - 1, y)) * 2.4;
+    const dy = (at(x, y + 1) - at(x, y - 1)) * 2.4;
+    const len = Math.hypot(dx, dy, 1.0);
+    const idx = (y * S + x) * 4;
+    nd[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+    nd[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
+    nd[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
+    nd[idx + 3] = 255;
+  }
+  nx.putImageData(nImg, 0, 0);
+  return { map: toTex(cCv, true), bumpMap: toTex(bCv, false), normalMap: toTex(nCv, false), roughnessMap: toTex(rCv, false) };
+}
+
 // Detailed alien planet sphere (Orrin-4 in Hoag's Object, M64's ember moon, Storm plasma giant)
 export function buildAlienPlanet(kind = 'orrin', radius = 44) {
   const isOrrin = kind === 'orrin';
