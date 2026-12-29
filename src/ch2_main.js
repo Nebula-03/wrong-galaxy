@@ -10,7 +10,7 @@
 
 import { Chapter2Audio } from './ch2_audio.js?v=14';
 import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=5';
-import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
+import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
 import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=32';
@@ -883,11 +883,9 @@ document.getElementById('p1-unlock-open')?.addEventListener('click', () => {
   p1Inspector.open('tq', true);
 });
 if (new URLSearchParams(location.search).get('customize') === '1') {
-  try {
-    if (localStorage.getItem('wg_ch1_cleared') === '1') {
-      setTimeout(() => p1Inspector.open('tq', true), 120);
-    }
-  } catch (_) {}
+  if (hasCh1Access()) {
+    setTimeout(() => p1Inspector.open('tq', true), 120);
+  }
 }
 const p2Inspector = createP2Inspector({
   getQuality: () => settings.characterQuality || 'high',
@@ -949,7 +947,7 @@ const authUI = mountAuthUI({
       settingsUI.sync();
     }
     syncPlayerNameUi();
-    applyCh2LockState(Boolean(profile?.completed?.ch1 || isCh1Cleared()));
+    applyCh2LockState(Boolean(profile?.completed?.ch1 || hasCh1Access()));
   }
 });
 document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
@@ -1177,7 +1175,7 @@ function updateStepUI() {
 }
 
 function isCh1Cleared() {
-  try { return localStorage.getItem('wg_ch1_cleared') === '1'; } catch (_) { return false; }
+  return hasCh1Access();
 }
 applyCh2LockState(isCh1Cleared());
 syncPlayerNameUi();

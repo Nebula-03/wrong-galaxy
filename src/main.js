@@ -8,7 +8,7 @@
 
 import { DeadBandAudio } from './audio.js?v=2';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
-import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
+import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access, markCh1Cleared } from './auth.js?v=6';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=20';
 import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=29';
@@ -561,8 +561,7 @@ function triggerBlackHoleDeath() {
 function triggerAct5() {
   if (crashedToP2 || dead) return;
   crashedToP2 = true;
-  try { localStorage.setItem('wg_ch1_cleared', '1'); } catch (_) {}
-  saveCloudProgress({ ch1Cleared: true }, true);
+  markCh1Cleared();
   syncCh2UnlockUi();
   act = 5; galaxyTarget = 'm64';
   hoagBackdrop.grp.visible = false; distantNebula.grp.visible = false; m64Backdrop.grp.visible = true;
@@ -990,7 +989,7 @@ document.getElementById('btn-cam').addEventListener('click', () => window.dispat
 const custLockModal = document.getElementById('cust-lock-modal');
 const custLockPlayBtn = document.getElementById('cust-lock-play');
 function isCh1Cleared() {
-  try { return localStorage.getItem('wg_ch1_cleared') === '1'; } catch (_) { return false; }
+  return hasCh1Access();
 }
 function openCustomizeCharacter() {
   if (isCh1Cleared()) {

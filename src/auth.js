@@ -46,13 +46,45 @@ function getLocalCh1() {
   try { return localStorage.getItem('wg_ch1_cleared') === '1'; } catch (_) { return false; }
 }
 function setLocalCh1(val) {
-  try { if (val) localStorage.setItem('wg_ch1_cleared', '1'); } catch (_) {}
+  try {
+    if (val) localStorage.setItem('wg_ch1_cleared', '1');
+    else localStorage.removeItem('wg_ch1_cleared');
+  } catch (_) {}
 }
 function getLocalCh2() {
   try { return localStorage.getItem('wg_ch2_cleared') === '1'; } catch (_) { return false; }
 }
 function setLocalCh2(val) {
-  try { if (val) localStorage.setItem('wg_ch2_cleared', '1'); } catch (_) {}
+  try {
+    if (val) localStorage.setItem('wg_ch2_cleared', '1');
+    else localStorage.removeItem('wg_ch2_cleared');
+  } catch (_) {}
+}
+function getGuestCh1() {
+  try { return sessionStorage.getItem('wg_guest_ch1_cleared') === '1'; } catch (_) { return false; }
+}
+function getGuestCh2() {
+  try { return sessionStorage.getItem('wg_guest_ch2_cleared') === '1'; } catch (_) { return false; }
+}
+function clearLocalProgress() {
+  setLocalName('');
+  setLocalCh1(false);
+  setLocalCh2(false);
+  try {
+    sessionStorage.removeItem('wg_guest_ch1_cleared');
+    sessionStorage.removeItem('wg_guest_ch2_cleared');
+  } catch (_) {}
+}
+export function hasCh1Access() {
+  if (currentUser) return Boolean(cloudProfile?.completed?.ch1 || getLocalCh1() || getGuestCh1());
+  return getGuestCh1();
+}
+export function markCh1Cleared() {
+  try { sessionStorage.setItem('wg_guest_ch1_cleared', '1'); } catch (_) {}
+  if (currentUser) {
+    setLocalCh1(true);
+    saveCloudProgress({ ch1Cleared: true }, true);
+  }
 }
 
 function friendlyErr(err) {
@@ -82,16 +114,20 @@ async function syncUserDoc(user, extraUsername = '') {
     return null;
   }
 
-  const localCh1 = getLocalCh1();
-  const localCh2 = getLocalCh2();
-  const ch1 = Boolean(data?.completed?.ch1 || data?.maxChapter >= 2 || localCh1);
-  const ch2 = Boolean(data?.completed?.ch2 || data?.maxChapter >= 3 || localCh2);
+  const guestCh1 = getGuestCh1();
+  const guestCh2 = getGuestCh2();
+  const ch1 = Boolean(data?.completed?.ch1 || data?.maxChapter >= 2 || guestCh1);
+  const ch2 = Boolean(data?.completed?.ch2 || data?.maxChapter >= 3 || guestCh2);
   const maxChapter = ch2 ? 3 : (ch1 ? 2 : 1);
   const username = data?.username || extraUsername || user.displayName || (user.email ? user.email.split('@')[0] : 'Kael');
   setLocalName(username);
 
-  if (ch1) setLocalCh1(true);
-  if (ch2) setLocalCh2(true);
+  setLocalCh1(ch1);
+  setLocalCh2(ch2);
+  try {
+    sessionStorage.removeItem('wg_guest_ch1_cleared');
+    sessionStorage.removeItem('wg_guest_ch2_cleared');
+  } catch (_) {}
 
   const merged = {
     username,
@@ -113,8 +149,14 @@ async function syncUserDoc(user, extraUsername = '') {
 }
 
 export async function saveCloudProgress(patch = {}, immediate = false) {
-  if (patch.ch1Cleared) setLocalCh1(true);
-  if (patch.ch2Cleared) setLocalCh2(true);
+  if (patch.ch1Cleared) {
+    try { sessionStorage.setItem('wg_guest_ch1_cleared', '1'); } catch (_) {}
+    if (currentUser) setLocalCh1(true);
+  }
+  if (patch.ch2Cleared) {
+    try { sessionStorage.setItem('wg_guest_ch2_cleared', '1'); } catch (_) {}
+    if (currentUser) setLocalCh2(true);
+  }
   if (!fb || !currentUser) return;
 
   const commit = async () => {
@@ -337,8 +379,8 @@ export function mountAuthUI({ onProgress } = {}) {
       loggedOut.classList.add('hidden');
       loggedIn.classList.remove('hidden');
       title.textContent = 'YOUR ACCOUNT';
-      const ch1 = cloudProfile?.completed?.ch1 || getLocalCh1();
-      const ch2 = cloudProfile?.completed?.ch2 || getLocalCh2();
+      const ch1 = currentUser ? Boolean(cloudProfile?.completed?.ch1 || getLocalCh1()) : getGuestCh1();
+      const ch2 = currentUser ? Boolean(cloudProfile?.completed?.ch2 || getLocalCh2()) : getGuestCh2();
       modal.querySelector('#wg-auth-prof').innerHTML =
         `Pilot: <b>${cloudProfile?.username || currentUser.displayName || 'Pilot'}</b><br>` +
         `Email: ${currentUser.email || '—'}<br>` +
@@ -434,7 +476,7 @@ export function mountAuthUI({ onProgress } = {}) {
       const f = await ensureFirebase();
       await f.authMod.signOut(f.auth);
       currentUser = null; cloudProfile = null;
-      setLocalName('');
+      clearLocalProgress();
       if (onProgressCb) onProgressCb({ user: null, profile: null });
       renderPill(); renderModal();
     } catch (err) {
@@ -451,7 +493,7 @@ export function mountAuthUI({ onProgress } = {}) {
       try { await f.fsMod.deleteDoc(f.fsMod.doc(f.db, 'users', uid)); } catch (_) {}
       await f.authMod.deleteUser(currentUser);
       currentUser = null; cloudProfile = null;
-      setLocalName('');
+      clearLocalProgress();
       if (onProgressCb) onProgressCb({ user: null, profile: null });
       renderPill(); renderModal();
     } catch (err) {
@@ -469,6 +511,8 @@ export function mountAuthUI({ onProgress } = {}) {
       } else {
         cloudProfile = null;
         setLocalName('');
+        setLocalCh1(false);
+        setLocalCh2(false);
         if (onProgressCb) onProgressCb({ user: null, profile: null });
       }
       renderPill();
