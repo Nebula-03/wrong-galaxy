@@ -17,8 +17,8 @@ import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buil
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
-import { buildP1Character } from './p1_character.js?v=7';
-import { createP1Inspector } from './p1_inspector.js?v=7';
+import { buildP1Character, SUIT_LOADOUTS } from './p1_character.js?v=12';
+import { createP1Inspector } from './p1_inspector.js?v=12';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -747,6 +747,65 @@ function rebuildP1(q) {
   scene.add(p1.root);
 }
 
+// ---------- Suit Special Power FX & Cooldown ([R] outside Trials!) ----------
+let suitPwrCD = 0, fieldPatchBonus = 0, pwrRingT = 0;
+const pwrRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.45, 0.72, 48),
+  new THREE.MeshBasicMaterial({ color: 0x52f2d8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+);
+pwrRing.rotation.x = -Math.PI / 2; pwrRing.visible = false;
+scene.add(pwrRing);
+
+const invPowerEl = document.getElementById('inv-power');
+function syncPowerPill() {
+  if (!invPowerEl) return;
+  const st = settings.p1Custom?.suitStyle || 'mechanic';
+  const lo = SUIT_LOADOUTS[st] || SUIT_LOADOUTS.mechanic;
+  invPowerEl.textContent = suitPwrCD > 0 ? `[R] ${Math.ceil(suitPwrCD)}s` : `[R] ${lo.power}`;
+  invPowerEl.style.borderColor = suitPwrCD > 0 ? 'rgba(145,185,210,0.2)' : lo.color;
+  invPowerEl.style.color = suitPwrCD > 0 ? 'rgba(195,210,224,0.45)' : lo.color;
+  invPowerEl.title = `${lo.weapon} · ${lo.powerDesc}`;
+}
+function triggerSuitPower() {
+  if (stage === 'trials' || stage === 'mission' || isRestingOnBunk || suitPwrCD > 0) return;
+  const st = settings.p1Custom?.suitStyle || 'mechanic';
+  const lo = SUIT_LOADOUTS[st] || SUIT_LOADOUTS.mechanic;
+  suitPwrCD = lo.cooldown;
+  pwrRingT = 0.85;
+  pwrRing.material.color.set(lo.color);
+  pwrRing.position.set(p1.root.position.x, 0.08, p1.root.position.z);
+  pwrRing.scale.setScalar(1);
+  pwrRing.visible = true;
+  p1.triggerPowerFX?.();
+  if (st === 'mechanic') {
+    fieldPatchBonus = Math.min(25, fieldPatchBonus + 25);
+    audio.consoleClick(980);
+    log('KAEL', `Field Patch surge active — +${fieldPatchBonus}% shield integrity queued for MQ-01.`, 3.8, false, 'calm');
+  } else if (st === 'scout') {
+    audio.flashlightClick(true);
+    const isExt = stage === 'exterior' || (stage === 'finale' && (finaleStep === 'search' || finaleStep === 'searching' || finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3'));
+    const yaw = isExt ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);
+    if (isExt) { extVX -= Math.sin(yaw) * 16; extVZ -= Math.cos(yaw) * 16; }
+    else { walkVX -= Math.sin(yaw) * 8.5; walkVZ -= Math.cos(yaw) * 8.5; }
+    camDipY = -0.04;
+    log('KAEL', 'Phase Dash engaged — area scanned!', 2.6, false, 'curious');
+  } else {
+    audio.boulderShatter();
+    camDipY = -0.14;
+    let broke = 0;
+    if (shipExt.grp.visible && shipExt.hazardRocks) {
+      shipExt.hazardRocks.forEach(rk => {
+        if (rk.visible && Math.hypot(rk.position.x - p1.root.position.x, rk.position.z - p1.root.position.z) < 16) {
+          shipExt.shatterRock(rk); broke++;
+        }
+      });
+    }
+    log('KAEL', broke > 0 ? `Shockwave Slam — shattered ${broke} boulder${broke > 1 ? 's' : ''}!` : 'Shockwave Slam deployed!', 3.2, false, 'urgent');
+  }
+  syncPowerPill();
+}
+invPowerEl?.addEventListener('click', triggerSuitPower);
+
 const btnCamMode = document.getElementById('btn-cam-mode');
 function toggleCameraMode(force = null) {
   camMode = force ? (force === 'tp' ? 'tp' : 'fp') : (camMode === 'fp' ? 'tp' : 'fp');
@@ -806,12 +865,14 @@ const p1Inspector = createP1Inspector({
     settings.p1Custom = { ...DEFAULT_P1_CUSTOM, ...next };
     saveSettings(settings);
     rebuildP1(curCharQ);
+    syncPowerPill();
     saveCloudProgress({ settings });
   },
   onResetCustom: () => {
     settings.p1Custom = { ...DEFAULT_P1_CUSTOM };
     saveSettings(settings);
     rebuildP1(curCharQ);
+    syncPowerPill();
     saveCloudProgress({ settings });
   }
 });
@@ -1883,7 +1944,7 @@ function updateAct4Trials(dt, t) {
           repHint.textContent = 'Hull sealed! Click Process 2 to rebuild shields.';
           log('MUQUE', "Hull's sealed tight.", 2.6, true, 'calm');
         } else if (done === 2) {
-          trShield = 100;
+          trShield = Math.min(100, 100 + fieldPatchBonus);
           document.getElementById('rep-3').disabled = false;
           repHint.textContent = 'Shields back at 100%! Click Process 3 to align thrusters.';
           log('MUQUE', "Shields back at full strength.", 2.8, true, 'calm');
@@ -2250,6 +2311,7 @@ window.addEventListener('keydown', e => {
     else handlePrimaryInteract();
   }
   if (k === K.vent && stage === 'trials') { trCooling = 1.6; audio.ventCool(); }
+  else if (k === 'r' && stage !== 'trials' && stage !== 'mission') { triggerSuitPower(); return; }
   if (stage === 'bridge' || stage === 'explore') {
     if (k === '1') activateStation('reactor');
     if (k === '2') activateStation('shields');
@@ -2434,6 +2496,15 @@ function loop(now) {
   if (rifleCooldown > 0) rifleCooldown = Math.max(0, rifleCooldown - dt);
   if (muzzleT > 0) { muzzleT -= dt; if (muzzleT <= 0) muzzleFlashEl?.classList.add('hidden'); }
   if (vmDrinkT > 0) vmDrinkT = Math.max(0, vmDrinkT - dt);
+  if (suitPwrCD > 0) { suitPwrCD = Math.max(0, suitPwrCD - dt); syncPowerPill(); }
+  if (pwrRingT > 0) {
+    pwrRingT = Math.max(0, pwrRingT - dt);
+    const p = 1 - pwrRingT / 0.85;
+    const isExoR = (settings.p1Custom?.suitStyle || 'mechanic') === 'exo';
+    pwrRing.scale.setScalar(1 + p * (isExoR ? 18 : 11));
+    pwrRing.material.opacity = (1 - p) * 0.78;
+    if (pwrRingT <= 0) pwrRing.visible = false;
+  }
   crouchY += ((isCrouching ? -0.52 : 0) - crouchY) * Math.min(1, dt * 10);
   camDipY *= Math.pow(0.012, dt);
 

@@ -433,6 +433,73 @@
   pointer-events: none; white-space: nowrap;
 }
 
+/* Chapter II New Feature Unlock Pop-Up */
+#p1-unlock-popup {
+  position: fixed; top: 64px; right: 16px; z-index: 28;
+  width: min(318px, calc(100vw - 32px));
+  padding: 12px 14px; border-radius: 10px;
+  background: rgba(8, 14, 24, 0.92);
+  border: 1px solid rgba(98, 245, 200, 0.56);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58), 0 0 22px rgba(98, 245, 200, 0.14);
+  backdrop-filter: blur(10px);
+  animation: p1PopIn 0.35s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+@keyframes p1PopIn { from { opacity: 0; transform: translateY(-10px) scale(0.97); } to { opacity: 1; transform: none; } }
+.unlock-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.unlock-eb { font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; color: #62f5c8; }
+#p1-unlock-x { background: transparent; border: none; color: rgba(215, 230, 245, 0.7); font-size: 16px; cursor: pointer; padding: 0 2px; line-height: 1; }
+.unlock-title { font-size: 14px; font-weight: 700; color: #f0f6fc; margin-bottom: 4px; }
+.unlock-sub { font-size: 11px; line-height: 1.42; color: rgba(212, 226, 240, 0.78); margin-bottom: 10px; }
+.unlock-actions { display: flex; justify-content: flex-end; }
+#p1-unlock-open { padding: 7px 14px; font-size: 11.5px; }
+
+/* Live Customize Drawer inside P1 View Studio */
+#p1-cust-toggle {
+  padding: 7px 12px; font-size: 11px; border-radius: 7px;
+  background: rgba(16, 26, 40, 0.88); border: 1px solid rgba(98, 245, 200, 0.45);
+  color: #dbe8f4; cursor: pointer;
+}
+#p1-cust-toggle.active { background: rgba(14, 48, 46, 0.94); border-color: #62f5c8; color: #62f5c8; }
+#p1-cust-panel {
+  position: fixed; top: 58px; right: 16px; width: 238px;
+  max-height: calc(100vh - 138px); overflow-y: auto;
+  padding: 10px 12px; border-radius: 10px;
+  background: rgba(7, 13, 22, 0.88); border: 1px solid rgba(110, 180, 215, 0.34);
+  backdrop-filter: blur(10px);
+}
+.p1-cust-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #62f5c8;
+  border-bottom: 1px solid rgba(145, 185, 210, 0.2); padding-bottom: 6px; margin-bottom: 8px;
+}
+#p1-cust-reset {
+  padding: 2px 7px; font-size: 9.5px; border-radius: 4px; cursor: pointer;
+  background: rgba(24, 34, 48, 0.9); border: 1px solid rgba(145, 185, 210, 0.3); color: #cbd8e6;
+}
+.p1-cust-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.p1-cust-lbl { font-size: 9.5px; letter-spacing: 0.08em; color: rgba(210, 224, 238, 0.72); text-transform: uppercase; }
+.p1-cust-opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.p1-swatch {
+  width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+  border: 2px solid rgba(255, 255, 255, 0.22); transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.p1-swatch.active { border-color: #62f5c8; transform: scale(1.12); box-shadow: 0 0 8px rgba(98, 245, 200, 0.65); }
+.p1-style-btn {
+  padding: 4px 8px; font-size: 10px; border-radius: 5px; cursor: pointer;
+  background: rgba(16, 26, 40, 0.9); border: 1px solid rgba(130, 165, 198, 0.32); color: #dbe8f4;
+}
+.p1-style-btn.active { border-color: #62f5c8; color: #62f5c8; background: rgba(14, 48, 46, 0.92); }
+.p1-loadout-card {
+  margin-top: 8px; padding: 8px 9px; border-radius: 7px;
+  background: rgba(12, 20, 32, 0.9); border: 1px solid rgba(98, 245, 200, 0.45);
+  font-size: 10px; line-height: 1.38; color: #d6e4f2;
+}
+.p1-lo-h { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 3px; }
+.p1-lo-row b { color: #eef5fc; }
+.p1-lo-row span { color: rgba(200, 218, 236, 0.65); }
+.p1-lo-d { font-size: 9.5px; color: rgba(200, 218, 236, 0.72); }
+#inv-power { cursor: pointer; font-weight: 700; }
+
 @media (max-width: 720px) {
   .rx-layout { grid-template-columns: 1fr; }
   .rep-list { grid-template-columns: 1fr; }

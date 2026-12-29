@@ -4,8 +4,20 @@
 
 const STORE_KEY = 'wg_settings_v1';
 
+export const DEFAULT_P1_CUSTOM = {
+  suitStyle: 'mechanic', // 'mechanic' | 'scout'
+  visor: false,
+  hairStyle: 'swept',
+  hairColor: '#38424d',
+  suitColor: '#d6d8d4',
+  panelColor: '#2c4b66',
+  accentColor: '#a82d25',
+  skinColor: '#c99f85'
+};
+
 export const DEFAULT_SETTINGS = {
   characterQuality: 'high',
+  p1Custom: { ...DEFAULT_P1_CUSTOM },
   volumes: {
     master: 1.0,
     music: 0.85,
@@ -67,6 +79,7 @@ export function loadSettings() {
     const parsed = JSON.parse(raw);
     return {
       characterQuality: ['high', 'medium', 'low'].includes(parsed.characterQuality) ? parsed.characterQuality : 'high',
+      p1Custom: { ...DEFAULT_P1_CUSTOM, ...(parsed.p1Custom || {}) },
       volumes: { ...DEFAULT_SETTINGS.volumes, ...(parsed.volumes || {}) },
       keys: { ...DEFAULT_SETTINGS.keys, ...(parsed.keys || {}) }
     };
