@@ -500,6 +500,90 @@ export class Chapter2Audio {
     src.start(now + 0.06); src.stop(now + 1.2);
   }
 
+  // Realistic Heavy Interlocking Blast Gate OPENING (bolt release -> pneumatic vent -> dual-leaf rail servo -> stop thud)
+  gateOpen() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // 1. Heavy deadbolt release clang
+    const bolt = this.ctx.createOscillator(), bg = this.ctx.createGain();
+    bolt.type = 'triangle'; bolt.frequency.setValueAtTime(160, now); bolt.frequency.exponentialRampToValueAtTime(46, now + 0.18);
+    bg.gain.setValueAtTime(0.0001, now); bg.gain.linearRampToValueAtTime(0.32, now + 0.01); bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    bolt.connect(bg); bg.connect(this.sfxGain || this.master); bolt.start(now); bolt.stop(now + 0.24);
+    // 2. Deep pneumatic pressure hiss
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(1750, now + 0.10); bp.frequency.exponentialRampToValueAtTime(280, now + 1.35);
+    const hg = this.ctx.createGain();
+    hg.gain.setValueAtTime(0.0001, now + 0.10); hg.gain.linearRampToValueAtTime(0.20, now + 0.20); hg.gain.exponentialRampToValueAtTime(0.0001, now + 1.42);
+    src.connect(bp); bp.connect(hg); hg.connect(this.sfxGain || this.master); src.start(now + 0.10); src.stop(now + 1.48);
+    // 3. Electric dual-leaf hydraulic rail hum
+    const srv = this.ctx.createOscillator(), sg = this.ctx.createGain();
+    srv.type = 'sawtooth';
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 380;
+    srv.frequency.setValueAtTime(72, now + 0.16); srv.frequency.linearRampToValueAtTime(124, now + 0.55); srv.frequency.linearRampToValueAtTime(84, now + 1.22);
+    sg.gain.setValueAtTime(0.0001, now + 0.16); sg.gain.linearRampToValueAtTime(0.11, now + 0.30); sg.gain.exponentialRampToValueAtTime(0.0001, now + 1.28);
+    srv.connect(lp); lp.connect(sg); sg.connect(this.sfxGain || this.master); srv.start(now + 0.16); srv.stop(now + 1.32);
+    // 4. Heavy leaf-stop thud
+    const stop = this.ctx.createOscillator(), stg = this.ctx.createGain();
+    stop.type = 'sine'; stop.frequency.setValueAtTime(92, now + 1.26); stop.frequency.exponentialRampToValueAtTime(28, now + 1.52);
+    stg.gain.setValueAtTime(0.0001, now + 1.26); stg.gain.linearRampToValueAtTime(0.26, now + 1.28); stg.gain.exponentialRampToValueAtTime(0.0001, now + 1.56);
+    stop.connect(stg); stg.connect(this.sfxGain || this.master); stop.start(now + 1.26); stop.stop(now + 1.60);
+  }
+
+  // Realistic Heavy Interlocking Blast Gate CLOSING (warning double-beep -> servo close -> seal hiss -> deadbolt lock!)
+  gateClose() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.14].forEach(d => {
+      const b = this.ctx.createOscillator(), bg = this.ctx.createGain();
+      b.type = 'sine'; b.frequency.value = 620;
+      bg.gain.setValueAtTime(0.0001, now + d); bg.gain.linearRampToValueAtTime(0.09, now + d + 0.01); bg.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.10);
+      b.connect(bg); bg.connect(this.sfxGain || this.master); b.start(now + d); b.stop(now + d + 0.11);
+    });
+    const srv = this.ctx.createOscillator(), sg = this.ctx.createGain();
+    srv.type = 'sawtooth';
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 340;
+    srv.frequency.setValueAtTime(118, now + 0.24); srv.frequency.linearRampToValueAtTime(64, now + 1.18);
+    sg.gain.setValueAtTime(0.0001, now + 0.24); sg.gain.linearRampToValueAtTime(0.11, now + 0.36); sg.gain.exponentialRampToValueAtTime(0.0001, now + 1.24);
+    srv.connect(lp); lp.connect(sg); sg.connect(this.sfxGain || this.master); srv.start(now + 0.24); srv.stop(now + 1.28);
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(380, now + 1.05); bp.frequency.exponentialRampToValueAtTime(1400, now + 1.48);
+    const hg = this.ctx.createGain();
+    hg.gain.setValueAtTime(0.0001, now + 1.05); hg.gain.linearRampToValueAtTime(0.16, now + 1.14); hg.gain.exponentialRampToValueAtTime(0.0001, now + 1.54);
+    src.connect(bp); bp.connect(hg); hg.connect(this.sfxGain || this.master); src.start(now + 1.05); src.stop(now + 1.58);
+    const lock = this.ctx.createOscillator(), lg = this.ctx.createGain();
+    lock.type = 'triangle'; lock.frequency.setValueAtTime(140, now + 1.20); lock.frequency.exponentialRampToValueAtTime(34, now + 1.42);
+    lg.gain.setValueAtTime(0.0001, now + 1.20); lg.gain.linearRampToValueAtTime(0.34, now + 1.21); lg.gain.exponentialRampToValueAtTime(0.0001, now + 1.46);
+    lock.connect(lg); lg.connect(this.sfxGain || this.master); lock.start(now + 1.20); lock.stop(now + 1.50);
+  }
+
+  keypadBeep(freq = 860) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(0.075, now + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    o.connect(g); g.connect(this.sfxGain || this.master); o.start(now); o.stop(now + 0.08);
+  }
+
+  passkeyAccepted() {
+    if (!this.enabled || !this.ctx) return;
+    [660, 880, 1174].forEach((f, i) => setTimeout(() => this.keypadBeep(f), i * 85));
+  }
+
+  passkeyDenied() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.16].forEach(d => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = 185;
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
+      g.gain.setValueAtTime(0.0001, now + d); g.gain.linearRampToValueAtTime(0.11, now + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, now + d + 0.12);
+      o.connect(lp); lp.connect(g); g.connect(this.sfxGain || this.master); o.start(now + d); o.stop(now + d + 0.13);
+    });
+  }
+
   // Crisp tactile switch/button click for every console & UI action
   consoleClick(freq = 720) {
     if (!this.enabled || !this.ctx) return;

@@ -8,12 +8,12 @@
 //             prime-number signal comparison, and deciding together to go find who's calling!
 // Continuous procedural suspense music plays all over Chapter II.
 
-import { Chapter2Audio } from './ch2_audio.js?v=14';
+import { Chapter2Audio } from './ch2_audio.js?v=15';
 import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=5';
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=32';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=35';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
@@ -747,6 +747,92 @@ function rebuildP1(q) {
   scene.add(p1.root);
 }
 
+// ---------- Exterior Blast Gate Passkey System (code given by Muque after training!) ----------
+const GATE_PASSKEY = '7409';
+let gatePasskeyGiven = false, gateUnlocked = false, passkeyOpen = false, passkeyInput = '';
+const pkModal = document.getElementById('passkey-modal');
+const pkSheet = pkModal?.querySelector('.pk-sheet');
+const pkLcd = document.getElementById('pk-lcd');
+const pkDigits = document.getElementById('pk-digits');
+const pkStatus = document.getElementById('pk-status');
+const pkHintBadge = document.getElementById('pk-hint-badge');
+
+function renderPasskeyUI() {
+  if (!pkDigits) return;
+  const shown = [0, 1, 2, 3].map(i => passkeyInput[i] || '_').join(' ');
+  pkDigits.textContent = shown;
+  pkHintBadge?.classList.toggle('hidden', !gatePasskeyGiven);
+}
+function openPasskeyModal() {
+  if (!pkModal) return;
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  passkeyOpen = true;
+  passkeyInput = '';
+  pkLcd?.classList.remove('err', 'ok');
+  if (pkStatus) {
+    pkStatus.textContent = gatePasskeyGiven
+      ? 'LOCKED — ENTER P2 PASSKEY'
+      : 'LOCKED — COMPLETE TRAINING TO RECEIVE PASSKEY';
+  }
+  renderPasskeyUI();
+  pkModal.classList.remove('hidden');
+}
+function closePasskeyModal() {
+  passkeyOpen = false;
+  pkModal?.classList.add('hidden');
+}
+function submitPasskey() {
+  if (passkeyInput === GATE_PASSKEY) {
+    gateUnlocked = true;
+    pkLcd?.classList.remove('err'); pkLcd?.classList.add('ok');
+    if (pkStatus) pkStatus.textContent = 'ACCESS GRANTED · OPENING BLAST GATE';
+    audio.passkeyAccepted();
+    bridge.setAirlockUnlocked(true);
+    setTimeout(() => {
+      closePasskeyModal();
+      bridge.setAirlockOpen(true);
+      audio.gateOpen();
+      if (stage === 'finale' && (finaleStep === 'arm' || finaleStep === 'blast1')) {
+        objLine.textContent = 'Blast gate OPEN — walk through to check outside!';
+      }
+    }, 620);
+  } else {
+    audio.passkeyDenied();
+    pkLcd?.classList.add('err');
+    pkSheet?.classList.remove('shake'); void pkSheet?.offsetWidth; pkSheet?.classList.add('shake');
+    if (pkStatus) pkStatus.textContent = gatePasskeyGiven ? 'ACCESS DENIED — CHECK CODE 7409' : 'ACCESS DENIED — NEED P2 PASSKEY';
+    passkeyInput = '';
+    setTimeout(() => { pkLcd?.classList.remove('err'); renderPasskeyUI(); }, 480);
+  }
+}
+function handlePasskeyKey(k) {
+  if (k === 'clr') { passkeyInput = ''; audio.keypadBeep(520); renderPasskeyUI(); return; }
+  if (k === 'ok') { submitPasskey(); return; }
+  if (passkeyInput.length < 4 && /^[0-9]$/.test(k)) {
+    passkeyInput += k;
+    audio.keypadBeep(740 + passkeyInput.length * 70);
+    renderPasskeyUI();
+    if (passkeyInput.length === 4) setTimeout(submitPasskey, 120);
+  }
+}
+document.getElementById('pk-close')?.addEventListener('click', closePasskeyModal);
+pkModal?.querySelectorAll('[data-pk]').forEach(btn => {
+  btn.addEventListener('click', () => handlePasskeyKey(btn.dataset.pk));
+});
+
+function interactBlastGate() {
+  if (!gateUnlocked) {
+    openPasskeyModal();
+    return;
+  }
+  const open = bridge.toggleAirlock();
+  if (open) audio.gateOpen();
+  else audio.gateClose();
+  if (open && stage === 'finale' && (finaleStep === 'arm' || finaleStep === 'blast1')) {
+    objLine.textContent = 'Gate OPEN — walk through to go outside!';
+  }
+}
+
 // ---------- Suit Special Power FX & Cooldown ([R] outside Trials!) ----------
 let suitPwrCD = 0, fieldPatchBonus = 0, pwrRingT = 0;
 const pwrRing = new THREE.Mesh(
@@ -1346,8 +1432,7 @@ function activateStation(id) {
     const ex = EXTRA_OBJECTS[id];
     bridge.setMuqueTarget(ex.pos.x, ex.pos.z, ex.pos.ry);
     if (id === 'airlock') {
-      const open = bridge.toggleAirlock();
-      audio.doorOpen(!open);
+      interactBlastGate();
     } else if (id === 'locker') {
       openArmoryPanel();
     } else if (id === 'chair') {
@@ -1764,38 +1849,58 @@ function startAct5Finale() {
   setPrompt('');
   bridge.setFlightMode(false);
   bridge.setPowerLevel(true);
+  bridge.setMuqueSpeedBoost(false);
+  bridge.setMuqueArmed(false);
   bridge.setMuqueTarget(0.2, 5.2, 0.2); // Muque steps into Bay 02
+  gatePasskeyGiven = true;
+  gateUnlocked = false;
+  bridge.setAirlockUnlocked(false);
+  bridge.setAirlockOpen(false);
   audio.setTension(0.45);
-  log('MUQUE', "Well done, man — you've handled her pretty good. Take a breather and walk around, I'll check the cells.", 5.8, false, 'warm');
+  log('MUQUE', "Well done, man — you handled her great! Oh, here's the exterior blast gate passkey: 7-4-0-9. Take a breather, I'll check the cells.", 6.0, false, 'warm');
 
-  // Give the player real quiet time to walk around, explore & rest (at least 18 s + speech done + 4 s quiet!)
-  scheduleAfterSpeech(18000, 4000, () => {
+  // Crisp realistic pacing after training: brief quiet window -> BLAST #1 + alarm -> P2 SPRINTS to P1 immediately!
+  scheduleAfterSpeech(11000, 2000, () => {
     if (stage !== 'finale' || finaleStep !== 'rest') return;
     finaleStep = 'blast1';
     if (isRestingOnBunk) toggleBunkRest(true); // Blast #1 jolts Kael awake off the bunk!
-    triggerBlast(1.18, 0.78);
+    triggerBlast(1.25, 0.85);
     audio.setTension(0.95);
     bridge.setEmergencyAlarm(true); // Strobing crimson emergency & fire lights!
-    actLabel.textContent = 'ACT V · FIRE & IMPACT ALERT';
-    objLine.textContent = 'Something huge just hit outside!';
-    // Let the huge blast boom ring cleanly for 1.8 s before the fire crackling, seismic rumble & fire alarm kick in!
+    actLabel.textContent = 'ACT V · BLAST & FIRE ALERT';
+    objLine.textContent = 'Massive blast outside — talk to Muque!';
+    // Immediate fire crackling, rumble & klaxon right after the boom!
     timers.push(setTimeout(() => {
-      if (stage === 'finale') { audio.startFire(0.56); audio.startTremor(0.35); audio.startAlarm(); }
-    }, 1800));
-    bridge.setMuqueTarget(1.2, -1.6, -0.45); // Muque comes running back frightened!
-    [0.9, 1.25, 1.6, 1.95].forEach(d => timers.push(setTimeout(() => audio.footstep('metal'), d * 1000)));
+      if (stage === 'finale') { audio.startFire(0.58); audio.startTremor(0.38); audio.startAlarm(); }
+    }, 680));
+    // P2 reacts INSTANTLY — sprints right up toward P1 in panic!
+    bridge.setMuqueSpeedBoost(true);
+    bridge.setMuqueTarget(walkX + 0.85, walkZ - 1.35, Math.atan2(-(0.85), 1.35));
+    [0.2, 0.44, 0.68, 0.92, 1.16].forEach(d => timers.push(setTimeout(() => audio.footstep('metal'), d * 1000)));
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
-      log('MUQUE', "WHAT WAS THAT?! Did you feel that shake?!", 3.6, false, 'urgent');
-      log('KAEL', "Sounded like a warhead — is someone attacking us?!", 3.8, false, 'scared');
-      scheduleAfterSpeech(4500, 2600, () => {
+      log('MUQUE', "Did you hear that too?! WHAT was that?!", 3.1, true, 'urgent');
+      timers.push(setTimeout(() => {
+        if (stage !== 'finale') return;
+        log('KAEL', "That shook the whole hull… is somebody attacking us?!", 3.3, true, 'scared');
+      }, 2400));
+      // Immediately sprint to Gear Locker, grab her weapon, and tell P1 to grab his & unlock the gate (7409)!
+      timers.push(setTimeout(() => {
         if (stage !== 'finale') return;
         finaleStep = 'arm';
-        objLine.textContent = 'Grab scout rifles & asteroid-buster guns before stepping outside';
-        setPrompt('[F] / Click · Gather Weapons & Asteroid-Buster Guns', 'violet');
-        log('MUQUE', "Grab the scout rifles and the small asteroid-buster guns — fast! We need to check outside!", 5.2, false, 'urgent');
-      });
-    }, 2200));
+        bridge.setMuqueTarget(2.15, 2.35, 0.45);
+        timers.push(setTimeout(() => {
+          if (stage !== 'finale') return;
+          bridge.setLockerOpen(true);
+          audio.lockerOpen(true);
+          audio.cellLoad();
+          bridge.setMuqueArmed(true); // Muque visibly grabs her plasma rifle!
+          bridge.setMuqueTarget(0.85, 2.25, -0.35);
+          log('MUQUE', "Grab your weapon too — FAST! Unlock the blast gate with 7-4-0-9 and let's check outside!", 5.2, true, 'urgent');
+          objLine.textContent = 'Grab your rifle at Locker, then unlock Blast Gate [7409] to go outside!';
+        }, 1150));
+      }, 4800));
+    }, 900));
   });
 }
 
@@ -1820,6 +1925,38 @@ function advanceFinale() {
     objLine.textContent = 'Run out into the smoke — shoot glowing boulders with [2] Rifle';
     log('KAEL', "Smoke everywhere… weapons ready. Let's check what hit.", 4.6, false, 'scared');
     log('MUQUE', "Stay close. Push out past the rocks and look around.", 4.2, false, 'urgent');
+    // After 15 seconds on the ground checking smoke & hearing distant blasts -> P2 looks up & spots more fiery asteroids!
+    timers.push(setTimeout(() => {
+      if (stage !== 'finale' || finaleStep !== 'search') return;
+      finaleStep = 'defend';
+      triggerBlast(1.22, 0.72);
+      // P2 looks straight up into the sky & immediately pulls out her asteroid blaster right beside P1!
+      shipExt.setMuqueSkyDefense(true);
+      // P1 also immediately draws his asteroid blaster (player can aim up & fire freely too!)
+      if (!inventory.has('rifle')) inventory.add('rifle');
+      rifleEquipped = true;
+      fpsReticle?.classList.add('rifle');
+      syncInvUI();
+      actLabel.textContent = 'ACT V · INCOMING ASTEROID SHOWER';
+      objLine.textContent = 'Aim UP & shoot incoming asteroids with your blaster! (8s)';
+      log('MUQUE', "LOOK UP! More fiery asteroids coming straight down! Blasters out — shoot them before they hit!", 4.4, true, 'urgent');
+      log('KAEL', "Got my blaster — lighting up the sky!", 2.8, false, 'urgent');
+      // After 8 seconds of firing at the sky -> meteor shower intensifies -> P2 calls immediate retreat to MQ-01!
+      timers.push(setTimeout(() => {
+        if (stage !== 'finale' || finaleStep !== 'defend') return;
+        finaleStep = 'blast2';
+        triggerBlast(1.5, 0.96);
+        shipExt.setMuqueSkyDefense(false);
+        shipExt.setBlastFX(2); // Heavy fire & black smoke erupt right around MQ-01!
+        audio.setFireLevel(0.95);
+        audio.startTremor(0.85);
+        audio.startAlarm();
+        shipExt.setMuqueUrgent(true, extWalkX, extWalkZ);
+        actLabel.textContent = 'ACT V · SHOWER INTENSIFYING — RETREAT!';
+        objLine.textContent = 'Too many asteroids! RUN back up MQ-01 ramp right now!';
+        log('MUQUE', "There are too many — it's getting worse! HURRY back to the ship RIGHT NOW!", 4.8, true, 'urgent');
+      }, 8000));
+    }, 15000));
   } else if (finaleStep === 'search') {
     finaleStep = 'searching';
     setPrompt('');
@@ -1879,25 +2016,42 @@ function advanceFinale() {
     actLabel.textContent = 'ACT V · BOARDING MQ-01';
     objLine.textContent = 'Muque hurries to her pilot seat…';
     saveCloudProgress({ ch2Cleared: true }, true);
-    log('MUQUE', "Get in — straight to your seat beside me!", 3.2, false, 'urgent');
+    log('MUQUE', "Get in — straight to your seat beside me!", 3.4, false, 'urgent');
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
       audio.seatSwivel();
       actLabel.textContent = 'ACT V · TAKING SEATS';
       objLine.textContent = 'Muque sits at the helm — taking the seat beside her…';
-      log('KAEL', "I'm right beside you — strapped in! Go!", 2.8, false, 'warm');
-    }, 3400));
+      log('KAEL', "I'm right beside you — strapped in! Go!", 3.0, false, 'warm');
+    }, 3800));
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
       launchIgnited = true;
       bridge.setMuqueSeated(true, true);
       audio.consoleClick(820);
-      setTimeout(() => audio.stationLock(3), 180);
+      setTimeout(() => audio.stationLock(3), 220);
       audio.thrusterRoar();
-      actLabel.textContent = 'ACT V · EMERGENCY LAUNCH';
-      objLine.textContent = 'Muque fires the engines — lifting off M64!';
-      log('MUQUE', "Engines hot — full burn! We're getting off this rock!", 3.6, false, 'urgent');
-    }, 6400));
+      actLabel.textContent = 'ACT V · ENGINE IGNITION';
+      objLine.textContent = 'Muque fires the main engines — spooling up for liftoff…';
+      log('MUQUE', "Engines hot — full burn! Holding her steady…", 4.0, false, 'urgent');
+    }, 7400));
+    timers.push(setTimeout(() => {
+      if (stage !== 'finale') return;
+      actLabel.textContent = 'ACT V · LIFTOFF & CLIMB';
+      objLine.textContent = 'MQ-01 lifts off — pitching back past the impact zone!';
+      audio.thrusterRoar();
+      log('KAEL', "We're off the ground! Climbing right out of the smoke!", 4.2, false, 'amazed');
+    }, 12200));
+    timers.push(setTimeout(() => {
+      if (stage !== 'finale') return;
+      audio.stopAlarm();
+      audio.stopFire();
+      audio.stopTremor();
+      bridge.setEmergencyAlarm(false);
+      actLabel.textContent = 'ACT V · BREAKING ORBIT';
+      objLine.textContent = 'Escaping M64 gravity — setting course toward the unknown signal…';
+      log('MUQUE', "We made it… look at that sky. Setting vector for the signal.", 4.6, false, 'warm');
+    }, 17600));
     timers.push(setTimeout(() => {
       stage = 'end';
       audio.stopAlarm();
@@ -1906,9 +2060,9 @@ function advanceFinale() {
       shipExt.setMuqueUrgent(false);
       bridge.setEmergencyAlarm(false);
       ctrlHint.classList.add('hidden');
-      endLine.innerHTML = `<i>After passing all five flight trials, thunderous asteroid blasts shook M64 and surrounded <b>MQ-01</b> in fire and black smoke. ${getPlayerName()} boarded behind <b>Muque</b>, watched her drop into the pilot chair, took the co-pilot seat right beside her — and launched off the burning planet as she fired the engines toward the unknown signal.</i><br><br>${chosenLine}`;
+      endLine.innerHTML = `<i>After passing all five flight trials, thunderous asteroid blasts shook M64 and surrounded <b>MQ-01</b> in fire and black smoke. ${getPlayerName()} boarded behind <b>Muque</b>, watched her drop into the pilot chair, took the co-pilot seat right beside her — and launched all the way off the burning planet into deep space toward the unknown signal.</i><br><br>${chosenLine}`;
       endCard.classList.remove('hidden');
-    }, 10600));
+    }, 22400));
   }
 }
 
@@ -2185,7 +2339,12 @@ function handlePrimaryInteract() {
   else if (stage === 'exterior') enterBridge();
   else if (stage === 'bridge' && doneStations.size === STATION_ORDER.length) openComparator();
   else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4Trials(); }
-  else if (stage === 'finale' && ['arm', 'search', 'blast2', 'blast3'].includes(finaleStep)) advanceFinale();
+  else if (stage === 'finale' && finaleStep === 'arm') {
+    if (!gateUnlocked) openPasskeyModal();
+    else if (!bridge.isAirlockOpen()) { bridge.setAirlockOpen(true); audio.gateOpen(); }
+    else advanceFinale();
+  }
+  else if (stage === 'finale' && ['search', 'blast2', 'blast3'].includes(finaleStep)) advanceFinale();
 }
 
 ctxPrompt.addEventListener('click', handlePrimaryInteract);
@@ -2223,14 +2382,19 @@ function triggerHoveredItem() {
   }
   if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
     if (stage === 'finale' && !shipExt.grp.visible && id === 'airlock') {
-    const open = bridge.toggleAirlock();
-    audio.doorOpen(!open);
-    if (finaleStep === 'arm' || finaleStep === 'blast1') {
-      finaleStep = 'arm';
-      advanceFinale();
+      if (!gateUnlocked) { openPasskeyModal(); return true; }
+      if (!bridge.isAirlockOpen()) {
+        bridge.setAirlockOpen(true); audio.gateOpen();
+        objLine.textContent = 'Gate OPEN — click again or walk through to check outside!';
+        return true;
+      }
+      audio.gateClose();
+      if (finaleStep === 'arm' || finaleStep === 'blast1') {
+        finaleStep = 'arm';
+        advanceFinale();
+      }
+      return true;
     }
-    return;
-  }
   if (stage === 'finale' && !shipExt.grp.visible && id === 'locker') {
     if (!inventory.has('rifle')) {
       inventory.add('rifle'); rifleEquipped = true; arm.unlocked = true; arm.loaded = true; arm.ammo = 8;
@@ -2250,6 +2414,14 @@ function triggerHoveredItem() {
 window.addEventListener('keydown', e => {
   if (aiChatOpen) {
     if (e.key === 'Escape') toggleAiChat(false);
+    return;
+  }
+  if (passkeyOpen) {
+    const pk = e.key.toLowerCase();
+    if (pk === 'escape') { closePasskeyModal(); return; }
+    if (pk === 'backspace') { passkeyInput = passkeyInput.slice(0, -1); audio.keypadBeep(520); renderPasskeyUI(); return; }
+    if (pk === 'enter') { submitPasskey(); return; }
+    if (/^[0-9]$/.test(pk)) handlePasskeyKey(pk);
     return;
   }
   if (settingsUI.isOpen() || authUI.isOpen()) return;
@@ -2706,7 +2878,10 @@ function loop(now) {
     const fsx = (Math.sin(t * 27.3) * 0.6 + Math.sin(t * 14.1) * 0.4) * activeShake * 0.085;
     const fsy = (Math.cos(t * 23.7) * 0.6 + Math.sin(t * 17.3) * 0.4) * activeShake * 0.075;
     if (shipExt.grp.visible) {
-      shipExt.update(t, dt, extWalkX, extWalkZ, surf => audio.footstep(surf), dist => {
+      shipExt.update(t, dt, extWalkX, extWalkZ, surf => {
+        if (surf === 'laser') audio.plasmaShot();
+        else audio.footstep(surf);
+      }, dist => {
         if (dist < 14) {
           finaleShake = Math.max(finaleShake, 0.55);
           camDipY = Math.min(camDipY, -0.07);
@@ -2765,36 +2940,46 @@ function loop(now) {
       if (finaleStep === 'launch') {
         finaleLaunchT += dt;
         const ss = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
-        // Real 4-beat in-engine launch act:
-        //  0.0-3.4s: Walk down aisle watching Muque hurry into her quilted pilot seat
-        //  3.4-6.4s: Walk up & sit smoothly into the co-pilot seat beside Muque (glancing at her)
-        //  6.4-10.6s: Muque reaches forward to fire ignition -> Helm CRT ramps speed -> smooth backward tilt lift-off!
-        const p1 = ss(0.0, 3.2, finaleLaunchT);
-        const p2 = ss(3.4, 5.8, finaleLaunchT);
-        const p3 = ss(6.4, 10.2, finaleLaunchT);
+        // Full 5-beat 22.4 s in-engine takeoff & orbit-break act:
+        //   0.0 -  3.8s: Board through rear airlock, watch Muque hurry to pilot seat
+        //   3.8 -  7.4s: Sit down beside Muque at the co-pilot helm
+        //   7.4 - 12.2s: Ignition & spool-up — ship rocks slightly back as thrusters roar
+        //  12.2 - 17.6s: Full backward-tilt liftoff & climb out of the smoke
+        //  17.6 - 22.4s: Breaking orbit into open M64 starfield before end card!
+        const p1 = ss(0.0, 3.6, finaleLaunchT);
+        const p2 = ss(3.8, 7.0, finaleLaunchT);
+        const p3 = ss(7.4, 12.2, finaleLaunchT);
+        const p4 = ss(12.2, 17.6, finaleLaunchT);
+        const p5 = ss(17.6, 22.2, finaleLaunchT);
         const cx = -0.18 + p1 * 0.12 + p2 * 0.26;
-        const cy = 1.72 - p2 * 0.38 - p3 * 0.04;
-        const cz = 2.65 - p1 * 2.25 - p2 * 1.85 + p3 * 0.16;
+        const cy = 1.72 - p2 * 0.38 - p3 * 0.03 - p4 * 0.03 + p5 * 0.02;
+        const cz = 2.65 - p1 * 2.25 - p2 * 1.85 + p3 * 0.10 + p4 * 0.14 - p5 * 0.06;
         const walkBob = p1 < 0.95 ? Math.abs(Math.sin(t * 7.8)) * 0.035 : 0;
-        // Turn head toward Muque as she sits, then smoothly forward as engines fire!
-        const yawTarget = -0.22 - p1 * 0.24 + p2 * 0.08 + ss(5.6, 7.0, finaleLaunchT) * 0.38;
-        const pitchTarget = -0.02 - p2 * 0.02 + p3 * 0.11;
-        m64Sky.grp.position.y -= p3 * dt * 28;
-        const launchSpd = Math.round(p3 * 92);
+        // Glance toward Muque while seating, then swing smoothly forward through liftoff & climb!
+        const yawTarget = -0.22 - p1 * 0.24 + p2 * 0.08 + ss(6.6, 8.2, finaleLaunchT) * 0.38;
+        const pitchTarget = -0.02 - p2 * 0.02 + p3 * 0.08 + p4 * 0.14 - p5 * 0.08;
+        const climbRate = p3 * 16 + p4 * 46 + p5 * 22;
+        m64Sky.grp.position.y -= dt * climbRate;
+        const launchSpd = Math.round(p3 * 52 + p4 * 118 + p5 * 95);
         camera.position.set(cx + fsx, cy + walkBob + fsy, cz);
         camera.rotation.set(pitchTarget, yawTarget, 0);
         bridge.update(dt, t, null, {
-          yIn: 0, pIn: p3 * 0.35, speed: launchSpd,
-          heat: 28 + Math.round(p3 * 46), shield: 94,
-          pitch: p3 * 0.18, roll: 0, level: 5
+          yIn: 0, pIn: Math.min(0.65, p3 * 0.25 + p4 * 0.40), speed: launchSpd,
+          heat: 28 + Math.round(p3 * 24 + p4 * 34 - p5 * 14), shield: 94,
+          pitch: p3 * 0.10 + p4 * 0.16 - p5 * 0.12, roll: Math.sin(t * 0.8) * 0.03 * p4, level: 5
         }, surf => audio.footstep(surf));
       } else {
         let bob = 0;
-        if (finaleStep === 'rest' || finaleStep === 'arm') bob = moveInsideBridge(dt, t, 3.6);
+        if (finaleStep === 'rest' || finaleStep === 'blast1' || finaleStep === 'arm') bob = moveInsideBridge(dt, t, 3.6);
         bridgeYaw += (bridgeYawGoal - bridgeYaw) * Math.min(1, dt * 11.0);
         camera.position.set(walkX + fsx, 1.85 + bob + crouchY + fsy, walkZ);
         camera.rotation.set(bridgePitch, bridgeYaw, 0);
         bridge.update(dt, t, null, null, surf => audio.footstep(surf));
+        // Physically walk straight through the unlocked open blast gate to go outside!
+        if (finaleStep === 'arm' && bridge.isAirlockOpen() && walkZ > 4.2 && Math.abs(walkX) < 1.15) {
+          audio.gateClose();
+          advanceFinale();
+        }
       }
     }
   } else if (stage === 'bridge' || stage === 'explore' || stage === 'compare' || stage === 'decision' || stage === 'end') {

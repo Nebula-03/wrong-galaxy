@@ -25,6 +25,147 @@ function makeGlowSprite(rgba, size = 4) {
   return s;
 }
 
+// ---------- Realistic Vesta/Bennu-style Cratered Stony Asteroid PBR & Geometry ----------
+function _astRnd(seed) {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeCrateredAsteroidPBR(S = 512, seed = 404) {
+  const rnd = _astRnd(seed);
+  const cCv = document.createElement('canvas'); cCv.width = cCv.height = S;
+  const cx = cCv.getContext('2d');
+  const hCv = document.createElement('canvas'); hCv.width = hCv.height = S;
+  const hx = hCv.getContext('2d');
+
+  // Dusty grey-taupe chondrite regolith base (matches attached asteroid photo!)
+  cx.fillStyle = '#8b8278'; cx.fillRect(0, 0, S, S);
+  hx.fillStyle = '#808080'; hx.fillRect(0, 0, S, S);
+
+  // Coarse mottled rocky albedo + elevation patches
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * S, y = rnd() * S, r = S * (0.015 + rnd() * 0.085);
+    const bright = rnd() > 0.48;
+    const g = cx.createRadialGradient(x, y, 1, x, y, r);
+    g.addColorStop(0, bright ? 'rgba(175,164,150,0.16)' : 'rgba(54,48,42,0.18)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    cx.fillStyle = g; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
+    const hg = hx.createRadialGradient(x, y, 1, x, y, r);
+    hg.addColorStop(0, bright ? 'rgba(185,185,185,0.22)' : 'rgba(65,65,65,0.22)');
+    hg.addColorStop(1, 'rgba(128,128,128,0)');
+    hx.fillStyle = hg; hx.beginPath(); hx.arc(x, y, r, 0, Math.PI * 2); hx.fill();
+  }
+
+  // Nested circular impact craters with raised rims & deep dark cavities
+  for (let i = 0; i < 48; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const r = i < 8 ? S * (0.055 + rnd() * 0.065) : S * (0.010 + rnd() * 0.032);
+    // Raised dusty outer rim
+    const rim = hx.createRadialGradient(x, y, r * 0.72, x, y, r * 1.18);
+    rim.addColorStop(0, 'rgba(218,218,218,0)');
+    rim.addColorStop(0.55, 'rgba(224,224,224,0.52)');
+    rim.addColorStop(1, 'rgba(128,128,128,0)');
+    hx.fillStyle = rim; hx.beginPath(); hx.arc(x, y, r * 1.18, 0, Math.PI * 2); hx.fill();
+    // Deep crater bowl
+    const pit = hx.createRadialGradient(x, y, 0, x, y, r * 0.92);
+    pit.addColorStop(0, 'rgba(14,14,14,0.88)');
+    pit.addColorStop(0.75, 'rgba(32,32,32,0.58)');
+    pit.addColorStop(1, 'rgba(128,128,128,0)');
+    hx.fillStyle = pit; hx.beginPath(); hx.arc(x, y, r * 0.92, 0, Math.PI * 2); hx.fill();
+    // Matching dusty crater interior shading
+    const cp = cx.createRadialGradient(x, y, 0, x, y, r);
+    cp.addColorStop(0, 'rgba(30,26,22,0.55)');
+    cp.addColorStop(0.75, 'rgba(66,60,54,0.28)');
+    cp.addColorStop(0.95, 'rgba(182,172,158,0.22)');
+    cp.addColorStop(1, 'rgba(0,0,0,0)');
+    cx.fillStyle = cp; cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fill();
+  }
+
+  // Fine rocky pitting / micro-regolith grit
+  for (let i = 0; i < 1800; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    cx.fillStyle = rnd() > 0.45 ? 'rgba(38,34,30,0.34)' : 'rgba(196,188,176,0.22)';
+    cx.fillRect(x, y, 2, 2);
+    hx.fillStyle = rnd() > 0.45 ? 'rgba(42,42,42,0.35)' : 'rgba(210,210,210,0.25)';
+    hx.fillRect(x, y, 2, 2);
+  }
+
+  // Sobel height -> tangent-space normalMap for razor-sharp terminator shadows!
+  const src = hx.getImageData(0, 0, S, S).data;
+  const nCv = document.createElement('canvas'); nCv.width = nCv.height = S;
+  const nx = nCv.getContext('2d');
+  const img = nx.createImageData(S, S), nd = img.data;
+  const samp = (x, y) => src[(((y + S) % S) * S + ((x + S) % S)) * 4] / 255;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const dx = (samp(x + 1, y) - samp(x - 1, y)) * 3.8;
+      const dy = (samp(x, y + 1) - samp(x, y - 1)) * 3.8;
+      const l = Math.hypot(dx, dy, 1.0);
+      const k = (y * S + x) * 4;
+      nd[k] = Math.round(((-dx / l) * 0.5 + 0.5) * 255);
+      nd[k + 1] = Math.round(((-dy / l) * 0.5 + 0.5) * 255);
+      nd[k + 2] = Math.round(((1.0 / l) * 0.5 + 0.5) * 255);
+      nd[k + 3] = 255;
+    }
+  }
+  nx.putImageData(img, 0, 0);
+
+  const map = new THREE.CanvasTexture(cCv); map.encoding = THREE.sRGBEncoding;
+  const normalMap = new THREE.CanvasTexture(nCv);
+  map.wrapS = map.wrapT = normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
+  return { map, normalMap };
+}
+
+function createCrateredAsteroidGeo(radius = 1.0, detail = 3, seed = 707) {
+  const rnd = _astRnd(seed);
+  const geo = new THREE.IcosahedronGeometry(radius, detail);
+  const p = geo.attributes.position;
+  // Deterministic 3D crater basins distributed around the asteroid sphere
+  const craters = [];
+  for (let c = 0; c < 14; c++) {
+    const th = rnd() * Math.PI * 2;
+    const ph = Math.acos(2 * rnd() - 1);
+    craters.push({
+      nx: Math.sin(ph) * Math.cos(th),
+      ny: Math.cos(ph),
+      nz: Math.sin(ph) * Math.sin(th),
+      r: 0.22 + rnd() * 0.34,
+      d: 0.08 + rnd() * 0.14
+    });
+  }
+  const ox = rnd() * 10, oy = rnd() * 10, oz = rnd() * 10;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const len = Math.hypot(x, y, z) || 1;
+    const nx = x / len, ny = y / len, nz = z / len;
+    // Organic lumpy potato shape (irregular stony asteroid)
+    let h = 1.0
+      + Math.sin(nx * 2.6 + ox) * Math.cos(ny * 2.2 + oy) * 0.11
+      + Math.sin(nz * 5.2 + ox) * Math.sin(nx * 4.8 + oz) * 0.055
+      + Math.cos(ny * 9.5 + oy) * Math.sin(nz * 8.4 + ox) * 0.025;
+    // Carve real concave impact basins with subtle raised rims
+    for (let c = 0; c < craters.length; c++) {
+      const cr = craters[c];
+      const dist = Math.hypot(nx - cr.nx, ny - cr.ny, nz - cr.nz) / cr.r;
+      if (dist < 1.0) {
+        h -= (1.0 - dist * dist) * cr.d;
+      } else if (dist < 1.32) {
+        const u = (dist - 1.0) / 0.32;
+        h += Math.sin(u * Math.PI) * cr.d * 0.28;
+      }
+    }
+    const rFinal = radius * Math.max(0.62, h);
+    p.setXYZ(i, nx * rFinal, ny * rFinal, nz * rFinal);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function makeSmokeTex(rgb = [115, 108, 120]) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 128;
   const ctx = cv.getContext('2d'), g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -1016,34 +1157,99 @@ export function buildBigShipExteriorScene(quality = 'high') {
   ventHit.userData = { stationId: 'discovery_vent', tip: 'SEISMIC VENT FISSURE · Inspect' };
   grp.add(ventHit);
 
-  // Act V Shatterable Glowing Asteroid Boulders (shoot with equipped Scout Rifle!)
+  // Hyper-detailed Vesta/Bennu-style cratered stony asteroid PBR material (matches attached photo!)
+  const astPBR = makeCrateredAsteroidPBR(512, 20261230);
+  const astMat = new THREE.MeshStandardMaterial({
+    map: astPBR.map, normalMap: astPBR.normalMap, normalScale: new THREE.Vector2(1.35, 1.35),
+    color: 0xa69d92, roughness: 0.94, metalness: 0.04
+  });
+  const hazardAstGeo = createCrateredAsteroidGeo(1.0, 3, 511);
+
+  // Act V Shatterable Real Cratered Fallen Asteroids (shoot with Scout Rifle or Exo Shockwave!)
   const hazardRocks = [];
-  const hazMat = new THREE.MeshStandardMaterial({ map: rMaps.map, bumpMap: rMaps.bumpMap, color: 0x624438, emissive: 0xff5a18, emissiveIntensity: 0.65, roughness: 0.82 });
+  const hazMat = new THREE.MeshStandardMaterial({
+    map: astPBR.map, normalMap: astPBR.normalMap, normalScale: new THREE.Vector2(1.4, 1.4),
+    color: 0x9b8f82, emissive: 0x3b1206, emissiveIntensity: 0.45, roughness: 0.93, metalness: 0.05
+  });
   [[4.5, 25.5], [-3.8, 27.0], [9.5, 22.0]].forEach(([hx, hz], idx) => {
-    const m = new THREE.Mesh(rGeo, hazMat);
-    const sc = 1.65 + idx * 0.2;
-    m.scale.set(sc * 1.15, sc * 0.95, sc);
-    m.position.set(hx, sc * 0.68, hz);
+    const m = new THREE.Mesh(hazardAstGeo, hazMat);
+    const sc = 1.55 + idx * 0.22;
+    m.scale.set(sc * 1.12, sc * 0.88, sc);
+    m.position.set(hx, sc * 0.56, hz);
+    m.rotation.set(idx * 0.7, idx * 1.4, 0.3);
     m.visible = false;
-    m.userData = { stationId: `hazard_${idx}`, tip: 'GLOWING BOULDER · Fire Scout Rifle to Shatter', isHazard: true, hp: 1 };
-    const hGlow = makeGlowSprite('rgba(255,112,38,0.55)', sc * 3.4);
-    m.add(hGlow);
+    m.userData = { stationId: `hazard_${idx}`, tip: 'FALLEN ASTEROID · Fire Rifle / [R] Shockwave', isHazard: true, hp: 1 };
+    // Subtle scorched crater rim around the fallen rock (NO childish bright orange balloon glow!)
+    const rimRing = new THREE.Mesh(
+      new THREE.RingGeometry(sc * 0.9, sc * 1.65, 20),
+      new THREE.MeshBasicMaterial({ color: 0x221a16, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+    );
+    rimRing.rotation.x = -Math.PI / 2; rimRing.position.y = -sc * 0.45;
+    const wisp = new THREE.Sprite(new THREE.SpriteMaterial({ map: darkSmokeTex, transparent: true, depthWrite: false, opacity: 0.38 }));
+    wisp.position.set(0, sc * 0.85, 0); wisp.scale.set(sc * 2.1, sc * 2.4, 1);
+    m.add(rimRing, wisp);
     grp.add(m);
     hazardRocks.push(m);
   });
 
-  // Act V Real 3D Falling Meteors streaking out of M64's sky!
+  // Realistic 3D Atmospheric Falling Asteroid Shower (12 stony cratered rocks across near perimeter + 10km horizon ring!)
+  // Visible to the naked eye across the planet skyline: tumbling rock + white-hot bow shock + tapered plasma/dust trail + impact dust ring!
   const meteors = [];
   const metGrp = new THREE.Group();
   metGrp.visible = false;
-  for (let i = 0; i < 4; i++) {
-    const head = makeGlowSprite('rgba(255,176,72,0.98)', 4.8);
-    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.8, 9.5, 8), new THREE.MeshBasicMaterial({ color: 0xff7828, transparent: true, opacity: 0.62 }));
-    tail.rotation.z = 0.55;
-    head.add(tail);
-    metGrp.add(head);
-    meteors.push({ obj: head, t: i * 1.9, period: 5.4 + i * 0.8, sx: (i - 1.5) * 18, tx: (i - 1.5) * 11, tz: 8 + (i % 2) * 18 });
-  }
+  const meteorGeo = createCrateredAsteroidGeo(1.0, 2, 819);
+  const trailMatBase = new THREE.MeshBasicMaterial({
+    color: 0xffc88a, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const smokeTrailTex = makeSmokeTex([138, 128, 122]);
+  const impactRingMatBase = new THREE.MeshBasicMaterial({
+    color: 0xcab9a4, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false
+  });
+
+  const showerSpecs = [
+    // 4 dramatic closer incoming asteroids (20-55m out — crystal-clear cratered rock detail!)
+    { sx: -48, tx: -18, tz:  6, sy: 68, r: 1.4, period: 7.2, phase: 0.0 },
+    { sx:  54, tx:  22, tz: 14, sy: 74, r: 1.6, period: 8.6, phase: 2.3 },
+    { sx: -28, tx:   4, tz: -28, sy: 72, r: 1.8, period: 9.8, phase: 4.5 },
+    { sx:  38, tx: -10, tz: -18, sy: 64, r: 1.2, period: 6.9, phase: 5.8 },
+    // 8 distant horizon-ring asteroids (~10 km visual spacing across the planet skyline!)
+    { sx: -195, tx: -145, tz: -95,  sy: 115, r: 3.4, period: 11.4, phase: 1.1 },
+    { sx:  210, tx:  155, tz: -88,  sy: 122, r: 3.8, period: 12.6, phase: 3.4 },
+    { sx: -120, tx:  -82, tz: -165, sy: 128, r: 4.1, period: 10.8, phase: 5.1 },
+    { sx:  115, tx:   78, tz: -178, sy: 132, r: 3.9, period: 13.2, phase: 0.8 },
+    { sx: -245, tx: -198, tz:  30,  sy: 110, r: 3.2, period: 14.0, phase: 6.7 },
+    { sx:  235, tx:  188, tz:  45,  sy: 118, r: 3.6, period: 12.0, phase: 4.2 },
+    { sx:  -42, tx:    8, tz: -210, sy: 138, r: 4.5, period: 11.8, phase: 2.9 },
+    { sx:   62, tx:  -12, tz: -195, sy: 126, r: 4.0, period: 13.8, phase: 8.1 }
+  ];
+  showerSpecs.forEach(sp => {
+    const holder = new THREE.Group();
+    const rock = new THREE.Mesh(meteorGeo, astMat);
+    rock.scale.setScalar(sp.r);
+    // Subtle white-hot atmospheric compression bow-shock ONLY on leading entry nose
+    const bowShock = makeGlowSprite('rgba(255,228,185,0.88)', sp.r * 3.8);
+    bowShock.position.set(0, -sp.r * 0.4, 0);
+    // Long tapered ionized plasma + vaporized dust trail oriented along trajectory
+    const trail = new THREE.Mesh(new THREE.ConeGeometry(sp.r * 0.85, sp.r * 16.0, 10, 1, true), trailMatBase.clone());
+    trail.position.set(0, sp.r * 8.0, 0);
+    const smokeWake = new THREE.Mesh(new THREE.ConeGeometry(sp.r * 1.45, sp.r * 24.0, 8, 1, true), new THREE.MeshBasicMaterial({
+      color: 0x6f655c, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide
+    }));
+    smokeWake.position.set(0, sp.r * 12.0, 0);
+    holder.add(rock, bowShock, trail, smokeWake);
+    metGrp.add(holder);
+
+    // Real ground impact FX (expanding dusty ejecta ring + brief amber strike flash + lingering dust plume!)
+    const impRing = new THREE.Mesh(new THREE.RingGeometry(sp.r * 0.8, sp.r * 2.1, 28), impactRingMatBase.clone());
+    impRing.rotation.x = -Math.PI / 2; impRing.position.set(sp.tx, 0.14, sp.tz); impRing.visible = false;
+    const impPlume = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTrailTex, transparent: true, depthWrite: false, opacity: 0 }));
+    impPlume.position.set(sp.tx, sp.r * 1.2, sp.tz); impPlume.visible = false;
+    const impFlash = new THREE.PointLight(0xffbe76, 0, sp.r * 28);
+    impFlash.position.set(sp.tx, sp.r * 1.5, sp.tz);
+    metGrp.add(impRing, impPlume, impFlash);
+
+    meteors.push({ obj: holder, rock, impRing, impPlume, impFlash, impT: 0, t: sp.phase, period: sp.period, sx: sp.sx, tx: sp.tx, tz: sp.tz, sy: sp.sy, r: sp.r });
+  });
   grp.add(metGrp);
 
   // Clickable hitbox on crashed RV-04 so player can inspect the secret cockpit survival shield!
@@ -1058,15 +1264,46 @@ export function buildBigShipExteriorScene(quality = 'high') {
   rampHit.userData = { stationId: 'ship_ramp', tip: 'MQ-01 BOARDING RAMP · Enter Ship' };
   grp.add(rampHit);
 
+  // Exterior P2 asteroid blaster + sky-ward glowing plasma bolt pool for the Act V 8-sec defense stand!
+  let mSkyDefend = false, mBoltCD = 0;
+  const mExtBlaster = new THREE.Group();
+  const ebBody = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.62), new THREE.MeshStandardMaterial({ color: 0x1e252e, roughness: 0.45, metalness: 0.72 }));
+  ebBody.position.set(0, -0.52, 0.20);
+  const ebBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.030, 0.38, 8), new THREE.MeshStandardMaterial({ color: 0x7d8a98, roughness: 0.3, metalness: 0.85 }));
+  ebBar.rotation.x = Math.PI / 2; ebBar.position.set(0, -0.50, 0.62);
+  const ebCell = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0x48f0d4 }));
+  ebCell.position.set(0, -0.58, 0.16);
+  const ebMuzzle = makeGlowSprite('rgba(98,245,220,0.92)', 0.9);
+  ebMuzzle.position.set(0, -0.50, 0.86); ebMuzzle.visible = false;
+  mExtBlaster.add(ebBody, ebBar, ebCell, ebMuzzle);
+  mExtBlaster.visible = false;
+  muque.armR.add(mExtBlaster);
+
+  const boltGeo = new THREE.CylinderGeometry(0.07, 0.12, 2.2, 6);
+  const boltMat = new THREE.MeshBasicMaterial({ color: 0x72ffe8, transparent: true, opacity: 0.92 });
+  const skyBolts = [];
+  for (let i = 0; i < 8; i++) {
+    const bm = new THREE.Mesh(boltGeo, boltMat);
+    bm.visible = false;
+    grp.add(bm);
+    skyBolts.push({ mesh: bm, vx: 0, vy: 0, vz: 0, life: 0 });
+  }
+
   return {
     grp,
     hazardRocks,
     clickables: [wreckHit, beaconHit, ventHit, rampHit, ...hazardRocks],
+    setMuqueSkyDefense(active) {
+      mSkyDefend = Boolean(active);
+      mExtBlaster.visible = mSkyDefend;
+      ebMuzzle.visible = false;
+      mBoltCD = 0.08;
+    },
     setBlastFX(level = 0) {
       // 0 = clean | 1 = distant blast smoke | 2 = MQ-01 surrounded by fire, falling meteors & shatterable boulders!
       blastFx.visible = level >= 1;
       shipFireGrp.visible = level >= 2;
-      metGrp.visible = level >= 2;
+      metGrp.visible = level >= 1; // Real asteroid shower visible across the planet skyline immediately on exit!
       hazardRocks.forEach(r => { if (level === 0) r.userData.hp = 1; r.visible = level >= 1 && r.userData.hp > 0; });
       key.color.setHex(level >= 2 ? 0xff9b5a : 0xfff0d4);
       key.intensity = level >= 2 ? 1.65 : 2.1;
@@ -1083,6 +1320,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
       muque = buildP2Character(q);
       muque.root.scale.setScalar(1.22);
       muque.root.position.copy(pos); muque.root.rotation.y = ry;
+      muque.armR.add(mExtBlaster);
       grp.add(muque.root);
     },
     setMuqueUrgent(active, targetX = 2.8, targetZ = 17.5) {
@@ -1104,17 +1342,27 @@ export function buildBigShipExteriorScene(quality = 'high') {
         vs.sp.position.y += vs.spd * dt;
         if (vs.sp.position.y > 6.5) vs.sp.position.y = 0.5;
       });
-      // Animate real fiery falling meteors during Act V!
+      // Animate realistic tumbling cratered asteroid shower + dust ejecta impact rings!
       if (metGrp.visible) {
         meteors.forEach(mt => {
           mt.t += dt;
           if (mt.t > mt.period) mt.t -= mt.period;
-          const p = mt.t / 1.45;
+          const fallDur = mt.r > 2.5 ? 2.8 : 1.9;
+          const p = mt.t / fallDur;
           if (p <= 1.0) {
             mt.obj.visible = true;
-            mt.obj.position.set(mt.sx + (mt.tx - mt.sx) * p, 42 * (1 - p), mt.tz);
+            const px = mt.sx + (mt.tx - mt.sx) * p;
+            const py = mt.sy * (1 - p);
+            const pz = mt.tz;
+            mt.obj.position.set(px, py, pz);
+            // Align plasma/smoke trail cleanly backwards along incoming trajectory!
+            const dx = mt.sx - mt.tx, dy = mt.sy;
+            mt.obj.rotation.z = -Math.atan2(dx, dy);
+            mt.rock.rotation.x += dt * 1.4;
+            mt.rock.rotation.y += dt * 1.9;
             if (p > 0.96 && !mt.hit) {
               mt.hit = true;
+              mt.impT = 3.2;
               if (onMeteor && playerX !== null && playerZ !== null) {
                 onMeteor(Math.hypot(playerX - mt.tx, playerZ - mt.tz));
               }
@@ -1123,9 +1371,63 @@ export function buildBigShipExteriorScene(quality = 'high') {
             mt.obj.visible = false;
             mt.hit = false;
           }
+          // Expanding dusty ejecta ring + rising grey impact plume + brief strike flash
+          if (mt.impT > 0) {
+            mt.impT = Math.max(0, mt.impT - dt);
+            const q = 1 - mt.impT / 3.2;
+            mt.impRing.visible = true;
+            mt.impRing.scale.setScalar(1 + q * (mt.r > 2.5 ? 8.5 : 5.5));
+            mt.impRing.material.opacity = Math.max(0, (1 - q) * 0.65);
+            mt.impPlume.visible = true;
+            mt.impPlume.position.y = mt.r * (1.0 + q * 9.5);
+            const ps = mt.r * (2.5 + q * 7.0);
+            mt.impPlume.scale.set(ps, ps * 1.15, 1);
+            mt.impPlume.material.opacity = Math.max(0, (1 - q) * 0.52);
+            mt.impFlash.intensity = q < 0.14 ? (1 - q / 0.14) * 5.2 : 0;
+          } else {
+            mt.impRing.visible = false;
+            mt.impPlume.visible = false;
+            mt.impFlash.intensity = 0;
+          }
         });
       }
-      if (mUrgent) {
+      // Animate P2 sky-ward asteroid blaster defense bolts!
+      skyBolts.forEach(b => {
+        if (b.life > 0) {
+          b.life -= dt;
+          b.mesh.position.x += b.vx * dt;
+          b.mesh.position.y += b.vy * dt;
+          b.mesh.position.z += b.vz * dt;
+          if (b.life <= 0) b.mesh.visible = false;
+        }
+      });
+      if (mSkyDefend) {
+        muque.root.position.y = 0;
+        muque.update(dt, t, { sprinting: false, speaking: true, showTorch: false });
+        // P2 looks straight up into the sky aiming her asteroid blaster at incoming fiery rocks!
+        muque.head.rotation.x = -0.58 + Math.sin(t * 2.4) * 0.06;
+        muque.head.rotation.y = Math.sin(t * 1.9) * 0.28;
+        muque.armR.rotation.x = -2.35 + Math.sin(t * 5.2) * 0.08;
+        muque.armR.rotation.y = Math.sin(t * 1.9) * 0.24;
+        muque.armL.rotation.x = -0.65;
+        mBoltCD -= dt;
+        ebMuzzle.visible = mBoltCD > 0.34;
+        if (mBoltCD <= 0) {
+          mBoltCD = 0.42;
+          const free = skyBolts.find(b => b.life <= 0);
+          if (free) {
+            const ang = Math.sin(t * 2.1) * 0.45;
+            free.mesh.position.set(muque.root.position.x + 0.35, 2.35, muque.root.position.z + 0.2);
+            free.vx = Math.sin(ang) * 28;
+            free.vy = 56;
+            free.vz = -Math.cos(ang) * 28;
+            free.mesh.rotation.set(-0.46, ang, 0);
+            free.life = 1.25;
+            free.mesh.visible = true;
+            if (onStep) onStep('laser');
+          }
+        }
+      } else if (mUrgent) {
         const tx = playerX !== null ? playerX : mTargetX;
         const tz = playerZ !== null ? playerZ : mTargetZ;
         const dx = tx - muque.root.position.x;
@@ -1352,16 +1654,53 @@ export function buildBigBridgeScene(quality = 'high') {
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.20, 0.42), trimMat); lintel.position.set(0, 2.96, 3.74);
   grp.add(jambL, jambR, lintel);
 
+  // Heavy Ultra-Realistic Double-Leaf Interlocking Blast Gate + Hydraulic Rails + Hazard Threshold + Wall Passkey Keypad!
   const doorPanel = new THREE.Group();
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.82, 2.86, 0.26), roofMat);
-  door.position.set(0, 1.43, 3.60);
-  const doorWinFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.80, 0.08), trimMat);
-  doorWinFrame.position.set(0, 2.16, 3.45);
-  const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.62), new THREE.MeshBasicMaterial({ color: 0x0b1622, transparent: true, opacity: 0.48 }));
-  doorWin.position.set(0, 2.16, 3.40); doorWin.rotation.y = Math.PI;
-  const doorBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 14), cyanStripMat);
-  doorBtn.rotation.x = Math.PI / 2; doorBtn.position.set(0.64, 1.38, 3.43);
-  doorPanel.add(door, doorWinFrame, doorWin, doorBtn);
+  const gateSteelMat = new THREE.MeshStandardMaterial({ color: 0x3b4450, roughness: 0.44, metalness: 0.72 });
+  const gateDarkMat = new THREE.MeshStandardMaterial({ color: 0x181e26, roughness: 0.62, metalness: 0.56 });
+  const gateLockMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f }); // crimson = LOCKED, emerald = UNLOCKED!
+  const hazMat = new THREE.MeshStandardMaterial({ color: 0xd49d2a, roughness: 0.72, metalness: 0.15 });
+
+  // Top & bottom hydraulic guide rails + hazard threshold strip
+  const railTop = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 0.48), gateDarkMat); railTop.position.set(0, 2.86, 3.60);
+  const railBot = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.06, 0.52), gateDarkMat); railBot.position.set(0, 0.03, 3.60);
+  const hazStrip = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.04, 0.14), hazMat); hazStrip.position.set(0, 0.04, 3.36);
+  const statusBar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 0.08), gateLockMat); statusBar.position.set(0, 2.96, 3.50);
+  grp.add(railTop, railBot, hazStrip, statusBar);
+
+  // Wall-mounted 3D passkey keypad beside right jamb (glowing LED screen + tactile buttons)
+  const padBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.10), gateDarkMat);
+  padBox.position.set(1.18, 1.42, 3.58);
+  const padLed = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.10), gateLockMat);
+  padLed.position.set(1.18, 1.54, 3.52); padLed.rotation.y = Math.PI;
+  const padKeys = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.22), new THREE.MeshBasicMaterial({ map: padTex }));
+  padKeys.position.set(1.18, 1.36, 3.52); padKeys.rotation.y = Math.PI;
+  const padLight = new THREE.PointLight(0xff3b2f, 0.65, 2.8);
+  padLight.position.set(1.18, 1.46, 3.25);
+  grp.add(padBox, padLed, padKeys, padLight);
+
+  // Dual interlocking blast-gate leaves splitting outward cleanly!
+  const doorLeafL = new THREE.Group();
+  const doorLeafR = new THREE.Group();
+  [-1, 1].forEach(side => {
+    const lf = side < 0 ? doorLeafL : doorLeafR;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.94, 2.82, 0.28), gateSteelMat);
+    slab.position.set(side * 0.47, 1.41, 3.60);
+    const ribA = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.16, 0.34), gateDarkMat); ribA.position.set(side * 0.47, 0.62, 3.60);
+    const ribB = ribA.clone(); ribB.position.y = 1.42;
+    const ribC = ribA.clone(); ribC.position.y = 2.52;
+    // Armored glass slit viewport showing Bay 02 behind
+    const winF = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.34), gateDarkMat); winF.position.set(side * 0.42, 2.02, 3.60);
+    const winG = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.50), new THREE.MeshBasicMaterial({ color: 0x0d1b28, transparent: true, opacity: 0.48, side: THREE.DoubleSide }));
+    winG.position.set(side * 0.42, 2.02, 3.43);
+    // Interlocking center chevron teeth + hydraulic piston strut
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.32, 0.30), hazMat);
+    tooth.position.set(side * 0.04, side < 0 ? 1.15 : 1.65, 3.60);
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 8), chromeMat);
+    piston.rotation.z = Math.PI / 2; piston.position.set(side * 0.52, 0.26, 3.46);
+    lf.add(slab, ribA, ribB, ribC, winF, winG, tooth, piston);
+    doorPanel.add(lf);
+  });
 
   // ---------- REAL 3D CREW QUARTERS & REACTOR CORRIDOR (behind the airlock door, z = 3.8 -> 9.6!) ----------
   const bay = new THREE.Group();
@@ -1481,7 +1820,8 @@ export function buildBigBridgeScene(quality = 'high') {
   muqueSeat.position.set(1.62, 0, -1.65); muqueSeat.rotation.y = Math.PI - 0.22;
   grp.add(muqueSeat);
 
-  let airlockOpen = false, airlockSlide = 0, lockerOpen = false, muqueStepAccum = 0;
+  let airlockOpen = false, airlockUnlocked = false, airlockSlide = 0, lockerOpen = false, muqueStepAccum = 0;
+  let muqueBoost = false, muqueArmed = false;
   let seatSwivel = false, stealthMode = false, airflowOn = true, reactorPowered = false;
   let shieldTestT = 0, yokeTestT = 0, arrayBoostT = 0, conduitPulseT = 0, rackPull = 0;
   let reactorTubeMat = null;
@@ -1494,6 +1834,18 @@ export function buildBigBridgeScene(quality = 'high') {
   muque.setTorchVisible(false);
   grp.add(muque.root);
   const muqueGoal = { x: 2.55, z: -1.95, ry: -0.82 };
+
+  // Compact plasma scout rifle attached to Muque's right hand when she grabs weapons in Act V!
+  const muqueRifle = new THREE.Group();
+  const mrBody = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.11, 0.56), gateDarkMat);
+  mrBody.position.set(0, -0.52, 0.16);
+  const mrBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.34, 8), chromeMat);
+  mrBar.rotation.x = Math.PI / 2; mrBar.position.set(0, -0.50, 0.54);
+  const mrCell = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.075, 0.14), new THREE.MeshBasicMaterial({ color: 0x48f0d4 }));
+  mrCell.position.set(0, -0.58, 0.12);
+  muqueRifle.add(mrBody, mrBar, mrCell);
+  muqueRifle.visible = false;
+  muque.armR.add(muqueRifle);
 
   // Live 3D repair welding sparks + flickering arc light (visible across front glass during Step 1!)
   const weldLight = new THREE.PointLight(0xffb85c, 0, 12);
@@ -1556,7 +1908,7 @@ export function buildBigBridgeScene(quality = 'high') {
     m.userData = { stationId: id, tip };
     grp.add(m); clickables.push(m);
   };
-  makeHit(2.0, 3.0, 0.6, 0, 1.5, 3.5, 0, 'airlock', 'AIRLOCK DOOR · Click to Open / Seal');
+  makeHit(2.3, 3.0, 0.85, 0.12, 1.5, 3.5, 0, 'airlock', 'BLAST GATE · Passkey Keypad Required');
   makeHit(1.5, 2.8, 0.8, 2.42, 1.45, 3.25, 0, 'locker', 'GEAR LOCKER · Click to Unlock / Rack');
   makeHit(0.95, 1.65, 0.9, 1.62, 0.85, -1.65, 0, 'chair', 'CO-PILOT CHAIR · Click to Swivel');
   // Left & Right white-rimmed side consoles (stealth lighting toggle & RCS purge!)
@@ -1742,6 +2094,13 @@ export function buildBigBridgeScene(quality = 'high') {
     setMuqueTarget(x, z, ry) {
       muqueGoal.x = x; muqueGoal.z = z; muqueGoal.ry = ry;
     },
+    setMuqueSpeedBoost(boost) {
+      muqueBoost = Boolean(boost);
+    },
+    setMuqueArmed(armed) {
+      muqueArmed = Boolean(armed);
+      muqueRifle.visible = muqueArmed;
+    },
     setMuqueSeated(seated, ignite = false) {
       muqueSeated = Boolean(seated);
       muqueIgnite = Boolean(ignite);
@@ -1770,12 +2129,27 @@ export function buildBigBridgeScene(quality = 'high') {
       if (step !== 1) weldLight.intensity = 0;
       if (step !== 2) shieldPulse.material.opacity = 0;
     },
+    setAirlockUnlocked(u) {
+      airlockUnlocked = Boolean(u);
+      const col = airlockUnlocked ? 0x42f5c0 : 0xff3b2f;
+      gateLockMat.color.setHex(col);
+      padLight.color.setHex(col);
+    },
+    isAirlockUnlocked() {
+      return airlockUnlocked;
+    },
+    setAirlockOpen(open) {
+      if (open && !airlockUnlocked) return false;
+      airlockOpen = Boolean(open);
+      return airlockOpen;
+    },
     toggleAirlock() {
+      if (!airlockUnlocked) return false;
       airlockOpen = !airlockOpen;
       return airlockOpen;
     },
     isAirlockOpen() {
-      return airlockOpen && airlockSlide > 0.65;
+      return airlockUnlocked && airlockOpen && airlockSlide > 0.65;
     },
     toggleLocker() {
       lockerOpen = !lockerOpen;
@@ -1788,9 +2162,10 @@ export function buildBigBridgeScene(quality = 'high') {
       return lockerOpen;
     },
     update(dt, t, activeId, flight = null, onStep = null) {
-      // Smooth sliding rear airlock door!
-      airlockSlide += ((airlockOpen ? 1 : 0) - airlockSlide) * Math.min(1, dt * 3.0);
-      doorPanel.position.x = -airlockSlide * 1.55;
+      // Dual interlocking blast gate leaves slide cleanly apart into the bulkhead walls!
+      airlockSlide += ((airlockOpen && airlockUnlocked ? 1 : 0) - airlockSlide) * Math.min(1, dt * 2.2);
+      doorLeafL.position.x = -airlockSlide * 0.96;
+      doorLeafR.position.x =  airlockSlide * 0.96;
       // Strobing crimson emergency & fire alarm lighting inside MQ-01 during Act V blasts!
       if (alarmOn) {
         const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 5.8), 2.0);
@@ -1836,25 +2211,29 @@ export function buildBigBridgeScene(quality = 'high') {
       const dzm = muqueGoal.z - muque.root.position.z;
       const distM = Math.hypot(dxm, dzm);
       const moving = distM > 0.08 && muqueSeatProg < 0.3;
-      const moveRate = muqueSeated ? 2.6 : 1.9;
+      const moveRate = muqueBoost ? 5.2 : (muqueSeated ? 2.6 : 1.9);
       muque.root.position.x += dxm * Math.min(1, dt * moveRate);
       muque.root.position.z += dzm * Math.min(1, dt * moveRate);
       let ryDiff = muqueGoal.ry - muque.root.rotation.y;
       while (ryDiff > Math.PI) ryDiff -= Math.PI * 2;
       while (ryDiff < -Math.PI) ryDiff += Math.PI * 2;
-      muque.root.rotation.y += ryDiff * Math.min(1, dt * (muqueSeated ? 4.2 : 2.4));
+      muque.root.rotation.y += ryDiff * Math.min(1, dt * (muqueBoost ? 9.0 : (muqueSeated ? 4.2 : 2.4)));
 
       // Smoothly lower Muque into her quilted leather pilot seat when launching!
       const wantSeat = (muqueSeated && distM < 0.45) ? 1 : 0;
       muqueSeatProg += (wantSeat - muqueSeatProg) * Math.min(1, dt * 3.0);
       const seatY = -0.32 * muqueSeatProg;
 
-      muque.root.position.y = seatY + (moving ? Math.abs(Math.sin(t * 8.5)) * 0.05 : 0);
+      muque.root.position.y = seatY + (moving ? Math.abs(Math.sin(t * (muqueBoost ? 14.5 : 8.5))) * (muqueBoost ? 0.09 : 0.05) : 0);
       if (moving) {
         muqueStepAccum += dt;
-        if (muqueStepAccum > (muqueSeated ? 0.30 : 0.44)) { muqueStepAccum = 0; if (onStep) onStep('metal'); }
+        if (muqueStepAccum > (muqueBoost ? 0.22 : (muqueSeated ? 0.30 : 0.44))) { muqueStepAccum = 0; if (onStep) onStep('metal'); }
       } else { muqueStepAccum = 0; }
-      muque.update(dt, t, { sprinting: moving && muqueSeated, speaking: activeRepair > 0, showTorch: false });
+      muque.update(dt, t, { sprinting: moving && (muqueBoost || muqueSeated), speaking: activeRepair > 0 || muqueBoost, showTorch: false });
+      if (muqueArmed && muqueSeatProg < 0.25) {
+        muque.armR.rotation.x = -0.95;
+        muque.armR.rotation.z = 0.08;
+      }
       if (muqueSeatProg > 0.25) {
         muque.legL.rotation.x = -1.35 * muqueSeatProg;
         muque.legR.rotation.x = -1.35 * muqueSeatProg;

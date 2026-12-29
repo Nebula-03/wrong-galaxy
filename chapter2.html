@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=15">
+<link rel="stylesheet" href="ch2.css?v=16">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -186,6 +186,31 @@
     </div>
   </div>
   <div id="p1-hint">Drag to orbit · Scroll to zoom · Test Reach/Grab/Sip/Release · [O] or [Esc] to return</div>
+</div>
+
+<!-- Heavy Blast Gate Passkey Keypad Modal (code given by Muque after training!) -->
+<div id="passkey-modal" class="hidden">
+  <div class="pk-sheet">
+    <div class="pk-head">
+      <div>
+        <div class="pk-eb">MQ-01 · EXTERIOR BLAST GATE</div>
+        <div class="pk-title">SECURITY PASSKEY</div>
+      </div>
+      <button id="pk-close" title="Close (Esc)">×</button>
+    </div>
+    <div class="pk-lcd" id="pk-lcd">
+      <div id="pk-led"></div>
+      <span id="pk-digits">_ _ _ _</span>
+    </div>
+    <div id="pk-status">LOCKED — ENTER 4-DIGIT PASSKEY</div>
+    <div id="pk-hint-badge" class="hidden">P2 PASSKEY: 7409</div>
+    <div class="pk-grid">
+      <button data-pk="1">1</button><button data-pk="2">2</button><button data-pk="3">3</button>
+      <button data-pk="4">4</button><button data-pk="5">5</button><button data-pk="6">6</button>
+      <button data-pk="7">7</button><button data-pk="8">8</button><button data-pk="9">9</button>
+      <button data-pk="clr" class="pk-fn">CLR</button><button data-pk="0">0</button><button data-pk="ok" class="pk-ok">ENTER</button>
+    </div>
+  </div>
 </div>
 
 <!-- Act III: Side-by-Side Signal Comparison Console -->
@@ -461,6 +486,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=74"></script>
+<script type="module" src="src/ch2_main.js?v=78"></script>
 </body>
 </html>
