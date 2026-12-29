@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=13">
+<link rel="stylesheet" href="ch2.css?v=14">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -131,12 +131,35 @@
   <div id="p2-hint">Drag to orbit · Scroll to zoom · [P] or [Esc] to return</div>
 </div>
 
+<!-- New Feature Unlocked Pop-Up (shown after P1 drinks the violet vial in Chapter II!) -->
+<div id="p1-unlock-popup" class="hidden">
+  <div class="unlock-head">
+    <span class="unlock-eb">NEW FEATURE UNLOCKED · CHAPTER II</span>
+    <button id="p1-unlock-x" title="Dismiss">×</button>
+  </div>
+  <div class="unlock-title">See &amp; Customize Your Character</div>
+  <div class="unlock-sub">View P1 up close in 3D, switch hair style, suit, panels, safety trim &amp; skin tone live across 1P and 3P.</div>
+  <div class="unlock-actions">
+    <button id="p1-unlock-open" class="primary">Open Crew Customizer</button>
+  </div>
+</div>
+
 <!-- Close-Up 3D P1 Mechanic & Hand-Grab Inspection Studio (opens with [O] or P1 View button) -->
 <div id="p1-inspect-modal" class="hidden">
   <canvas id="p1-canvas"></canvas>
   <div id="p1-top-hud">
     <div id="p1-spec-badge">P1_MECH_V1 · Seed 20261230 · HIGH</div>
-    <button id="p1-close" class="primary" title="Close (Esc)">Close [Esc]</button>
+    <div style="display:flex;gap:8px;pointer-events:auto">
+      <button id="p1-cust-toggle">Customize</button>
+      <button id="p1-close" class="primary" title="Close (Esc)">Close [Esc]</button>
+    </div>
+  </div>
+  <div id="p1-cust-panel" class="hidden">
+    <div class="p1-cust-head">
+      <span>CREW LOCKER · P1</span>
+      <button id="p1-cust-reset">Reset</button>
+    </div>
+    <div id="p1-cust-body"></div>
   </div>
   <div id="p1-controls">
     <div class="p2-ctrl-grp">
@@ -437,6 +460,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=64"></script>
+<script type="module" src="src/ch2_main.js?v=67"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter I: The Dead Band</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -29,6 +29,7 @@
       <button id="enter-btn" class="primary">PRE-FLIGHT GUIDE &amp; LAUNCH</button>
       <button id="preview-gal-btn">Explore Hoag's Object</button>
       <button id="title-p2-btn">Inspect P2 [P]</button>
+      <button id="title-cust-btn" class="locked-btn" title="Clear Chapter I to unlock">🔒 Customize Character</button>
       <button id="goto-ch2-btn" disabled title="Clear Chapter I to unlock Chapter II">🔒 Chapter II (Clear Ch I)</button>
       <button id="title-snd-btn">Audio: Off</button>
     </div>
@@ -55,6 +56,7 @@
     <button id="btn-snd" title="Mute / Unmute Audio (M)">Audio</button>
     <button id="btn-voice" class="on" title="Toggle Spoken Logs">Voice</button>
     <button id="btn-set" title="Audio Mixer &amp; Key Controls">Settings</button>
+    <button id="btn-cust" class="locked-btn" title="Clear Chapter I to unlock">🔒 Customize</button>
     <button id="btn-menu" title="Title Screen">Menu</button>
   </div>
 </div>
@@ -147,6 +149,7 @@
     <div class="title-meta" id="end-stats"></div>
     <div class="title-btns" style="margin-top:10px;margin-bottom:6px">
       <button id="end-ch2" class="primary" onclick="location.href='chapter2.html'">Continue to Chapter II →</button>
+      <button id="end-cust">Customize Character</button>
       <button id="end-p2">Inspect P2</button>
       <button id="end-replay">Replay Chapter I</button>
       <button id="end-gal">Inspect M64 Sky [G]</button>
@@ -275,7 +278,20 @@
   </div>
 </div>
 
+<!-- Customize Character Lock Notice (shown until Chapter I is cleared) -->
+<div id="cust-lock-modal" class="hidden">
+  <div class="title-wrap cust-lock-card">
+    <div class="eyebrow">Crew Locker · Locked</div>
+    <h1 style="font-size:clamp(20px,3.4vw,30px);margin-bottom:8px">🔒 CUSTOMIZE CHARACTER</h1>
+    <p class="tagline" style="margin-bottom:16px">Clear <b>Chapter I</b> to unlock this feature.<br>Finish <i>The Dead Band</i> to open the 3D Crew Locker and customize your character.</p>
+    <div class="title-btns" style="margin-bottom:2px">
+      <button id="cust-lock-play" class="primary">Start Chapter I</button>
+      <button id="cust-lock-close">Got It</button>
+    </div>
+  </div>
+</div>
+
 <script src="three.min.js"></script>
-<script type="module" src="src/main.js?v=31"></script>
+<script type="module" src="src/main.js?v=32"></script>
 </body>
 </html>

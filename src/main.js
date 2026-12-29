@@ -691,6 +691,10 @@ window.addEventListener('keydown', e => {
   if (k === '4') toggleSwitch('com');
   if (k === '5') toggleSwitch('lgt');
   if (k === '6') toggleSwitch('shnt');
+  if (k === 'escape' && custLockModal && !custLockModal.classList.contains('hidden')) {
+    custLockModal.classList.add('hidden');
+    return;
+  }
   if (k === 'escape' && mode === 'p2inspect') { closeP2Inspector(); return; }
   if (k === 'p' && (mode === 'title' || mode === 'ending' || mode === 'p2inspect')) {
     if (mode === 'p2inspect') closeP2Inspector(); else openP2Inspector();
@@ -983,19 +987,53 @@ document.getElementById('btn-voice').addEventListener('click', e => {
 document.getElementById('btn-gal').addEventListener('click', () => toggleGalaxyChart(true));
 document.getElementById('gal-close').addEventListener('click', () => toggleGalaxyChart(false));
 document.getElementById('btn-cam').addEventListener('click', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' })));
+const custLockModal = document.getElementById('cust-lock-modal');
+const custLockPlayBtn = document.getElementById('cust-lock-play');
 function isCh1Cleared() {
   try { return localStorage.getItem('wg_ch1_cleared') === '1'; } catch (_) { return false; }
 }
+function openCustomizeCharacter() {
+  if (isCh1Cleared()) {
+    location.href = 'chapter2.html?customize=1';
+    return;
+  }
+  if (custLockPlayBtn) custLockPlayBtn.textContent = mode === 'play' ? 'Resume Flight' : 'Start Chapter I';
+  custLockModal?.classList.remove('hidden');
+}
 function syncCh2UnlockUi() {
-  const btn = document.getElementById('goto-ch2-btn');
-  if (!btn) return;
   const unlocked = isCh1Cleared();
-  btn.disabled = !unlocked;
-  btn.textContent = unlocked ? 'Chapter II: Two Skies' : '🔒 Chapter II (Clear Ch I)';
-  btn.title = unlocked ? 'Play Chapter II: Two Skies' : 'Clear Chapter I to unlock Chapter II';
+  const btn = document.getElementById('goto-ch2-btn');
+  if (btn) {
+    btn.disabled = !unlocked;
+    btn.textContent = unlocked ? 'Chapter II: Two Skies' : '🔒 Chapter II (Clear Ch I)';
+    btn.title = unlocked ? 'Play Chapter II: Two Skies' : 'Clear Chapter I to unlock Chapter II';
+  }
+  const tCust = document.getElementById('title-cust-btn');
+  if (tCust) {
+    tCust.classList.toggle('locked-btn', !unlocked);
+    tCust.textContent = unlocked ? 'Customize Character' : '🔒 Customize Character';
+    tCust.title = unlocked ? 'Open the 3D Crew Locker & customize your character' : 'Clear Chapter I to unlock';
+  }
+  const bCust = document.getElementById('btn-cust');
+  if (bCust) {
+    bCust.classList.toggle('locked-btn', !unlocked);
+    bCust.textContent = unlocked ? 'Customize' : '🔒 Customize';
+    bCust.title = unlocked ? 'Open the 3D Crew Locker & customize your character' : 'Clear Chapter I to unlock';
+  }
 }
 document.getElementById('goto-ch2-btn')?.addEventListener('click', () => {
   if (isCh1Cleared()) location.href = 'chapter2.html';
+});
+document.getElementById('title-cust-btn')?.addEventListener('click', openCustomizeCharacter);
+document.getElementById('btn-cust')?.addEventListener('click', openCustomizeCharacter);
+document.getElementById('end-cust')?.addEventListener('click', openCustomizeCharacter);
+document.getElementById('cust-lock-close')?.addEventListener('click', () => custLockModal?.classList.add('hidden'));
+custLockModal?.addEventListener('click', e => {
+  if (e.target === custLockModal) custLockModal.classList.add('hidden');
+});
+custLockPlayBtn?.addEventListener('click', () => {
+  custLockModal?.classList.add('hidden');
+  if (mode === 'title') openGuide(false);
 });
 syncCh2UnlockUi();
 

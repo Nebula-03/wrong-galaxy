@@ -9,7 +9,7 @@
 // Continuous procedural suspense music plays all over Chapter II.
 
 import { Chapter2Audio } from './ch2_audio.js?v=14';
-import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=3';
+import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=5';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
@@ -17,8 +17,8 @@ import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buil
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
-import { buildP1Character } from './p1_character.js?v=4';
-import { createP1Inspector } from './p1_inspector.js?v=4';
+import { buildP1Character } from './p1_character.js?v=7';
+import { createP1Inspector } from './p1_inspector.js?v=7';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -712,7 +712,8 @@ function applyCharQuality(q) {
 }
 
 // ---------- Shared P1 Mechanic Rig (1P & 3P Single Rig!) ----------
-let p1 = buildP1Character(curCharQ);
+if (!settings.p1Custom) settings.p1Custom = { ...DEFAULT_P1_CUSTOM };
+let p1 = buildP1Character(curCharQ, settings.p1Custom);
 scene.add(p1.root);
 let camMode = 'fp';       // 'fp' | 'tp'
 let camBlend = 0;         // 0 = pure 1P, 1 = pure 3P (smooth transition!)
@@ -739,7 +740,7 @@ function rebuildP1(q) {
   p1.releaseDrink();
   scene.remove(p1.root);
   p1.dispose();
-  p1 = buildP1Character(q);
+  p1 = buildP1Character(q, settings.p1Custom);
   p1.setCameraMode(camMode);
   p1.root.position.copy(pos); p1.root.rotation.y = ry; p1.root.visible = vis;
   if (p1DrinkAttached) p1.attachDrink(p1HeldVial);
@@ -794,13 +795,39 @@ const audio = new Chapter2Audio();
 audio.applyVolumes(settings.volumes);
 const p1Inspector = createP1Inspector({
   getQuality: () => settings.characterQuality || 'high',
+  getCustom: () => settings.p1Custom || { ...DEFAULT_P1_CUSTOM },
   onQualityChange: q => {
     applyCharQuality(q);
     saveSettings(settings);
     settingsUI.sync();
     saveCloudProgress({ settings });
+  },
+  onCustomChange: next => {
+    settings.p1Custom = { ...DEFAULT_P1_CUSTOM, ...next };
+    saveSettings(settings);
+    rebuildP1(curCharQ);
+    saveCloudProgress({ settings });
+  },
+  onResetCustom: () => {
+    settings.p1Custom = { ...DEFAULT_P1_CUSTOM };
+    saveSettings(settings);
+    rebuildP1(curCharQ);
+    saveCloudProgress({ settings });
   }
 });
+const p1UnlockPopup = document.getElementById('p1-unlock-popup');
+document.getElementById('p1-unlock-x')?.addEventListener('click', () => p1UnlockPopup?.classList.add('hidden'));
+document.getElementById('p1-unlock-open')?.addEventListener('click', () => {
+  p1UnlockPopup?.classList.add('hidden');
+  p1Inspector.open('tq', true);
+});
+if (new URLSearchParams(location.search).get('customize') === '1') {
+  try {
+    if (localStorage.getItem('wg_ch1_cleared') === '1') {
+      setTimeout(() => p1Inspector.open('tq', true), 120);
+    }
+  } catch (_) {}
+}
 const p2Inspector = createP2Inspector({
   getQuality: () => settings.characterQuality || 'high',
   onQualityChange: q => {
@@ -851,6 +878,10 @@ const authUI = mountAuthUI({
     if (profile?.settings) {
       settings.volumes = { ...settings.volumes, ...(profile.settings.volumes || {}) };
       settings.keys = { ...settings.keys, ...(profile.settings.keys || {}) };
+      if (profile.settings.p1Custom) {
+        settings.p1Custom = { ...DEFAULT_P1_CUSTOM, ...profile.settings.p1Custom };
+        rebuildP1(curCharQ);
+      }
       if (profile.settings.characterQuality) applyCharQuality(profile.settings.characterQuality);
       saveSettings(settings);
       audio.applyVolumes(settings.volumes);
@@ -1098,6 +1129,7 @@ function startChapter2() {
   logQueue.length = 0; logTimer = 0; breathPause = 0; audio.stopSpeech();
   walkX = 0; walkZ = 0.65; walkStepAccum = 0; outYaw = 0; outYawGoal = 0;
   p1DrinkSeqT = -1; if (p1DrinkAttached) { p1.releaseDrink(); p1DrinkAttached = false; }
+  p1UnlockPopup?.classList.add('hidden');
   doneStations.clear();
   cmpPlayed = { buoy: false, m64: false, both: false };
   inventory.clear(); discoveries.clear(); cellSlotted = false; rifleEquipped = false;
@@ -1183,6 +1215,8 @@ function drinkVioletVial() {
   log('KAEL', "Whoa… tastes like cold lightning. Everything's sharpening up.", 4.6, true, 'amazed');
   timers.push(setTimeout(() => {
     canvas.className = '';
+    p1UnlockPopup?.classList.remove('hidden'); // New Chapter II unlock pop-up!
+    audio.consoleClick(820);
     log('MUQUE', "Good. We're on a basalt rock inside M64 — nowhere near Hoag's Object. My array caught a strange signal from far beyond, and my ship's right outside. Walk around freely whenever you're ready.", 8.2, true, 'warm');
     // Muque walks out to the sliding outpost door with footsteps + hydraulic hiss!
     outpost.startMuqueExit();
