@@ -13,7 +13,7 @@ import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from '
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=35';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=37';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
@@ -825,11 +825,11 @@ function interactBlastGate() {
     openPasskeyModal();
     return;
   }
-  const open = bridge.toggleAirlock();
+  const open = bridge.toggleExitGate();
   if (open) audio.gateOpen();
   else audio.gateClose();
   if (open && stage === 'finale' && (finaleStep === 'arm' || finaleStep === 'blast1')) {
-    objLine.textContent = 'Gate OPEN — walk through to go outside!';
+    objLine.textContent = 'Exterior Blast Gate OPEN — walk through Bay 02 to go outside!';
   }
 }
 
@@ -1432,6 +1432,9 @@ function activateStation(id) {
     const ex = EXTRA_OBJECTS[id];
     bridge.setMuqueTarget(ex.pos.x, ex.pos.z, ex.pos.ry);
     if (id === 'airlock') {
+      const open = bridge.toggleAirlock();
+      audio.doorOpen(!open);
+    } else if (id === 'exit_gate') {
       interactBlastGate();
     } else if (id === 'locker') {
       openArmoryPanel();
@@ -2341,7 +2344,7 @@ function handlePrimaryInteract() {
   else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4Trials(); }
   else if (stage === 'finale' && finaleStep === 'arm') {
     if (!gateUnlocked) openPasskeyModal();
-    else if (!bridge.isAirlockOpen()) { bridge.setAirlockOpen(true); audio.gateOpen(); }
+    else if (!bridge.isExitGateOpen()) { bridge.setAirlockOpen(true); audio.gateOpen(); }
     else advanceFinale();
   }
   else if (stage === 'finale' && ['search', 'blast2', 'blast3'].includes(finaleStep)) advanceFinale();
@@ -2382,10 +2385,15 @@ function triggerHoveredItem() {
   }
   if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
     if (stage === 'finale' && !shipExt.grp.visible && id === 'airlock') {
+      const open = bridge.toggleAirlock();
+      audio.doorOpen(!open);
+      return true;
+    }
+    if (stage === 'finale' && !shipExt.grp.visible && id === 'exit_gate') {
       if (!gateUnlocked) { openPasskeyModal(); return true; }
-      if (!bridge.isAirlockOpen()) {
+      if (!bridge.isExitGateOpen()) {
         bridge.setAirlockOpen(true); audio.gateOpen();
-        objLine.textContent = 'Gate OPEN — click again or walk through to check outside!';
+        objLine.textContent = 'Blast Gate OPEN — click again or walk through to check outside!';
         return true;
       }
       audio.gateClose();
@@ -2975,8 +2983,8 @@ function loop(now) {
         camera.position.set(walkX + fsx, 1.85 + bob + crouchY + fsy, walkZ);
         camera.rotation.set(bridgePitch, bridgeYaw, 0);
         bridge.update(dt, t, null, null, surf => audio.footstep(surf));
-        // Physically walk straight through the unlocked open blast gate to go outside!
-        if (finaleStep === 'arm' && bridge.isAirlockOpen() && walkZ > 4.2 && Math.abs(walkX) < 1.15) {
+        // Physically walk straight through the unlocked open EXTERIOR BLAST GATE inside Bay 02!
+        if (finaleStep === 'arm' && bridge.isExitGateOpen() && walkZ > 7.95 && Math.abs(walkX) < 1.15) {
           audio.gateClose();
           advanceFinale();
         }

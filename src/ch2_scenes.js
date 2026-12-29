@@ -1654,53 +1654,21 @@ export function buildBigBridgeScene(quality = 'high') {
   const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.20, 0.42), trimMat); lintel.position.set(0, 2.96, 3.74);
   grp.add(jambL, jambR, lintel);
 
-  // Heavy Ultra-Realistic Double-Leaf Interlocking Blast Gate + Hydraulic Rails + Hazard Threshold + Wall Passkey Keypad!
+  // Restored FREE sliding interior door leading into the Bay 02 / Crew Quarters room (NO passkey required!)
   const doorPanel = new THREE.Group();
-  const gateSteelMat = new THREE.MeshStandardMaterial({ color: 0x3b4450, roughness: 0.44, metalness: 0.72 });
-  const gateDarkMat = new THREE.MeshStandardMaterial({ color: 0x181e26, roughness: 0.62, metalness: 0.56 });
-  const gateLockMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f }); // crimson = LOCKED, emerald = UNLOCKED!
-  const hazMat = new THREE.MeshStandardMaterial({ color: 0xd49d2a, roughness: 0.72, metalness: 0.15 });
-
-  // Top & bottom hydraulic guide rails + hazard threshold strip
-  const railTop = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 0.48), gateDarkMat); railTop.position.set(0, 2.86, 3.60);
-  const railBot = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.06, 0.52), gateDarkMat); railBot.position.set(0, 0.03, 3.60);
-  const hazStrip = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.04, 0.14), hazMat); hazStrip.position.set(0, 0.04, 3.36);
-  const statusBar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.09, 0.08), gateLockMat); statusBar.position.set(0, 2.96, 3.50);
-  grp.add(railTop, railBot, hazStrip, statusBar);
-
-  // Wall-mounted 3D passkey keypad beside right jamb (glowing LED screen + tactile buttons)
-  const padBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.42, 0.10), gateDarkMat);
-  padBox.position.set(1.18, 1.42, 3.58);
-  const padLed = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.10), gateLockMat);
-  padLed.position.set(1.18, 1.54, 3.52); padLed.rotation.y = Math.PI;
-  const padKeys = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.22), new THREE.MeshBasicMaterial({ map: padTex }));
-  padKeys.position.set(1.18, 1.36, 3.52); padKeys.rotation.y = Math.PI;
-  const padLight = new THREE.PointLight(0xff3b2f, 0.65, 2.8);
-  padLight.position.set(1.18, 1.46, 3.25);
-  grp.add(padBox, padLed, padKeys, padLight);
-
-  // Dual interlocking blast-gate leaves splitting outward cleanly!
-  const doorLeafL = new THREE.Group();
-  const doorLeafR = new THREE.Group();
-  [-1, 1].forEach(side => {
-    const lf = side < 0 ? doorLeafL : doorLeafR;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.94, 2.82, 0.28), gateSteelMat);
-    slab.position.set(side * 0.47, 1.41, 3.60);
-    const ribA = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.16, 0.34), gateDarkMat); ribA.position.set(side * 0.47, 0.62, 3.60);
-    const ribB = ribA.clone(); ribB.position.y = 1.42;
-    const ribC = ribA.clone(); ribC.position.y = 2.52;
-    // Armored glass slit viewport showing Bay 02 behind
-    const winF = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.34), gateDarkMat); winF.position.set(side * 0.42, 2.02, 3.60);
-    const winG = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.50), new THREE.MeshBasicMaterial({ color: 0x0d1b28, transparent: true, opacity: 0.48, side: THREE.DoubleSide }));
-    winG.position.set(side * 0.42, 2.02, 3.43);
-    // Interlocking center chevron teeth + hydraulic piston strut
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.32, 0.30), hazMat);
-    tooth.position.set(side * 0.04, side < 0 ? 1.15 : 1.65, 3.60);
-    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 8), chromeMat);
-    piston.rotation.z = Math.PI / 2; piston.position.set(side * 0.52, 0.26, 3.46);
-    lf.add(slab, ribA, ribB, ribC, winF, winG, tooth, piston);
-    doorPanel.add(lf);
+  const bayDoorMat = new THREE.MeshStandardMaterial({
+    map: aeroWallMaps.map, bumpMap: aeroWallMaps.bumpMap, bumpScale: 0.035,
+    color: new THREE.Color('#2c3542').convertSRGBToLinear(), roughness: 0.54, metalness: 0.52
   });
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.82, 2.86, 0.24), bayDoorMat);
+  door.position.set(0, 1.43, 3.60);
+  const doorWinFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.80, 0.08), trimMat);
+  doorWinFrame.position.set(0, 2.16, 3.45);
+  const doorWin = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.62), new THREE.MeshBasicMaterial({ color: 0x0b1622, transparent: true, opacity: 0.42 }));
+  doorWin.position.set(0, 2.16, 3.40); doorWin.rotation.y = Math.PI;
+  const doorBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 14), cyanStripMat);
+  doorBtn.rotation.x = Math.PI / 2; doorBtn.position.set(0.64, 1.38, 3.43);
+  doorPanel.add(door, doorWinFrame, doorWin, doorBtn);
 
   // ---------- REAL 3D CREW QUARTERS & REACTOR CORRIDOR (behind the airlock door, z = 3.8 -> 9.6!) ----------
   const bay = new THREE.Group();
@@ -1744,14 +1712,72 @@ export function buildBigBridgeScene(quality = 'high') {
   });
   const crate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.54, 0.92), armorMat); crate.position.set(1.52, 0.27, 8.35);
   bay.add(crate);
-  // Back bulkhead circular Reactor Core Observation Hatch + glowing amber core + sign
-  const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(0.76, 0.11, 12, 28), chromeMat);
-  hatchRing.position.set(0, 1.56, 9.38);
-  const hatchCore = new THREE.Mesh(new THREE.CircleGeometry(0.70, 28), new THREE.MeshBasicMaterial({ color: 0xffa852, side: THREE.DoubleSide }));
-  hatchCore.position.set(0, 1.56, 9.39); hatchCore.rotation.y = Math.PI;
-  const baySign = makePlateLabel('QUARTERS · BAY 02', '#ffb469');
-  baySign.position.set(0, 2.66, 9.35); baySign.rotation.y = Math.PI;
-  bay.add(hatchRing, hatchCore, baySign);
+  // Glowing circular Reactor Core Observation Hatch preserved cleanly on Bay 02 upper-left wall!
+  const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.08, 12, 24), chromeMat);
+  hatchRing.position.set(-1.98, 2.15, 8.55); hatchRing.rotation.y = Math.PI / 2;
+  const hatchCore = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ color: 0xffa852, side: THREE.DoubleSide }));
+  hatchCore.position.set(-1.96, 2.15, 8.55); hatchCore.rotation.y = Math.PI / 2;
+
+  // DEDICATED DARK ULTRA-REALISTIC EXTERIOR PASSKEY BLAST GATE on Bay 02's back bulkhead (z = 9.26)!
+  const gateSteelMat = new THREE.MeshStandardMaterial({
+    map: aeroWallMaps.map, bumpMap: aeroWallMaps.bumpMap, bumpScale: 0.045,
+    color: new THREE.Color('#27303c').convertSRGBToLinear(), roughness: 0.42, metalness: 0.78
+  });
+  const gateDarkMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#11151b').convertSRGBToLinear(), roughness: 0.64, metalness: 0.58
+  });
+  const hazMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#b88418').convertSRGBToLinear(), roughness: 0.68, metalness: 0.16
+  });
+  const gateLockMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f }); // red = LOCKED, emerald = UNLOCKED
+
+  const exitFrame = new THREE.Group();
+  const railTop = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.16, 0.36), gateDarkMat); railTop.position.set(0, 2.74, 9.24);
+  const railBot = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.07, 0.42), gateDarkMat); railBot.position.set(0, 0.035, 9.24);
+  const sideJL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.74, 0.36), gateDarkMat); sideJL.position.set(-1.08, 1.37, 9.24);
+  const sideJR = sideJL.clone(); sideJR.position.x = 1.08;
+  const hazStrip = new THREE.Mesh(new THREE.BoxGeometry(2.00, 0.04, 0.18), hazMat); hazStrip.position.set(0, 0.03, 8.98);
+  const statusBar = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.08, 0.08), gateLockMat); statusBar.position.set(0, 2.66, 9.04);
+  const baySign = makePlateLabel('EXTERIOR EXIT · PASSKEY', '#ffb469');
+  baySign.position.set(0, 2.94, 9.18); baySign.rotation.y = Math.PI;
+  // Wall-mounted 3D passkey keypad right beside the gate jamb inside Bay 02
+  const padBox = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.40, 0.10), gateDarkMat); padBox.position.set(1.30, 1.38, 9.22);
+  const padLed = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.09), gateLockMat); padLed.position.set(1.30, 1.49, 9.16); padLed.rotation.y = Math.PI;
+  const padKeys = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.20), new THREE.MeshBasicMaterial({ map: padTex })); padKeys.position.set(1.30, 1.33, 9.16); padKeys.rotation.y = Math.PI;
+  const padLight = new THREE.PointLight(0xff3b2f, 0.55, 3.0); padLight.position.set(1.30, 1.44, 8.90);
+  // Real glimpse of the dusty M64 planet horizon & amber blast sky right behind the opening exterior blast gate!
+  const extCv = document.createElement('canvas'); extCv.width = 256; extCv.height = 256;
+  const ex = extCv.getContext('2d');
+  const eg = ex.createLinearGradient(0, 0, 0, 256);
+  eg.addColorStop(0.0, '#070a14'); eg.addColorStop(0.45, '#1d1620');
+  eg.addColorStop(0.62, '#62422c'); eg.addColorStop(0.68, '#2b1e16'); eg.addColorStop(1.0, '#140f0c');
+  ex.fillStyle = eg; ex.fillRect(0, 0, 256, 256);
+  const gCore = ex.createRadialGradient(128, 86, 4, 128, 86, 64);
+  gCore.addColorStop(0, 'rgba(255,222,168,0.92)'); gCore.addColorStop(0.4, 'rgba(218,142,72,0.34)'); gCore.addColorStop(1, 'rgba(0,0,0,0)');
+  ex.fillStyle = gCore; ex.fillRect(0, 0, 256, 256);
+  const extTex = new THREE.CanvasTexture(extCv); extTex.encoding = THREE.sRGBEncoding;
+  const extBack = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.75), new THREE.MeshBasicMaterial({ map: extTex, side: THREE.DoubleSide }));
+  extBack.position.set(0, 1.35, 9.48);
+
+  const gateLeafL = new THREE.Group();
+  const gateLeafR = new THREE.Group();
+  [-1, 1].forEach(side => {
+    const lf = side < 0 ? gateLeafL : gateLeafR;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.66, 0.22), gateSteelMat); slab.position.set(side * 0.49, 1.33, 9.24);
+    const ribA = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 0.28), gateDarkMat); ribA.position.set(side * 0.49, 0.58, 9.24);
+    const ribB = ribA.clone(); ribB.position.y = 1.34;
+    const ribC = ribA.clone(); ribC.position.y = 2.38;
+    const winF = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.58, 0.28), gateDarkMat); winF.position.set(side * 0.44, 1.92, 9.24);
+    const winG = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.46), new THREE.MeshBasicMaterial({ color: 0x0a1420, transparent: true, opacity: 0.52, side: THREE.DoubleSide }));
+    winG.position.set(side * 0.44, 1.92, 9.09);
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.28, 0.26), hazMat); tooth.position.set(side * 0.04, side < 0 ? 1.08 : 1.56, 9.24);
+    const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.82, 8), chromeMat);
+    piston.rotation.z = Math.PI / 2; piston.position.set(side * 0.52, 0.26, 9.10);
+    lf.add(slab, ribA, ribB, ribC, winF, winG, tooth, piston);
+    exitFrame.add(lf);
+  });
+  exitFrame.add(railTop, railBot, sideJL, sideJR, hazStrip, statusBar, padBox, padLed, padKeys, padLight, extBack);
+  bay.add(hatchRing, hatchCore, baySign, exitFrame);
   grp.add(bay);
 
   // Vertical open gear / rifle locker with recessed shelf & twin dark rifle silhouettes (frame_16!)
@@ -1820,7 +1846,7 @@ export function buildBigBridgeScene(quality = 'high') {
   muqueSeat.position.set(1.62, 0, -1.65); muqueSeat.rotation.y = Math.PI - 0.22;
   grp.add(muqueSeat);
 
-  let airlockOpen = false, airlockUnlocked = false, airlockSlide = 0, lockerOpen = false, muqueStepAccum = 0;
+  let airlockOpen = false, airlockSlide = 0, exitGateOpen = false, exitGateUnlocked = false, exitGateSlide = 0, lockerOpen = false, muqueStepAccum = 0;
   let muqueBoost = false, muqueArmed = false;
   let seatSwivel = false, stealthMode = false, airflowOn = true, reactorPowered = false;
   let shieldTestT = 0, yokeTestT = 0, arrayBoostT = 0, conduitPulseT = 0, rackPull = 0;
@@ -1908,7 +1934,8 @@ export function buildBigBridgeScene(quality = 'high') {
     m.userData = { stationId: id, tip };
     grp.add(m); clickables.push(m);
   };
-  makeHit(2.3, 3.0, 0.85, 0.12, 1.5, 3.5, 0, 'airlock', 'BLAST GATE · Passkey Keypad Required');
+  makeHit(2.0, 3.0, 0.6, 0, 1.5, 3.5, 0, 'airlock', 'BAY 02 ROOM DOOR · Open / Close');
+  makeHit(2.5, 2.8, 0.9, 0.12, 1.4, 9.0, 0, 'exit_gate', 'EXTERIOR BLAST GATE · Passkey Keypad');
   makeHit(1.5, 2.8, 0.8, 2.42, 1.45, 3.25, 0, 'locker', 'GEAR LOCKER · Click to Unlock / Rack');
   makeHit(0.95, 1.65, 0.9, 1.62, 0.85, -1.65, 0, 'chair', 'CO-PILOT CHAIR · Click to Swivel');
   // Left & Right white-rimmed side consoles (stealth lighting toggle & RCS purge!)
@@ -2129,27 +2156,34 @@ export function buildBigBridgeScene(quality = 'high') {
       if (step !== 1) weldLight.intensity = 0;
       if (step !== 2) shieldPulse.material.opacity = 0;
     },
-    setAirlockUnlocked(u) {
-      airlockUnlocked = Boolean(u);
-      const col = airlockUnlocked ? 0x42f5c0 : 0xff3b2f;
-      gateLockMat.color.setHex(col);
-      padLight.color.setHex(col);
-    },
-    isAirlockUnlocked() {
-      return airlockUnlocked;
-    },
-    setAirlockOpen(open) {
-      if (open && !airlockUnlocked) return false;
-      airlockOpen = Boolean(open);
-      return airlockOpen;
-    },
     toggleAirlock() {
-      if (!airlockUnlocked) return false;
       airlockOpen = !airlockOpen;
       return airlockOpen;
     },
     isAirlockOpen() {
-      return airlockUnlocked && airlockOpen && airlockSlide > 0.65;
+      return airlockOpen && airlockSlide > 0.65;
+    },
+    setAirlockUnlocked(u) {
+      exitGateUnlocked = Boolean(u);
+      const col = exitGateUnlocked ? 0x42f5c0 : 0xff3b2f;
+      gateLockMat.color.setHex(col);
+      padLight.color.setHex(col);
+    },
+    isAirlockUnlocked() {
+      return exitGateUnlocked;
+    },
+    setAirlockOpen(open) {
+      if (open && !exitGateUnlocked) return false;
+      exitGateOpen = Boolean(open);
+      return exitGateOpen;
+    },
+    toggleExitGate() {
+      if (!exitGateUnlocked) return false;
+      exitGateOpen = !exitGateOpen;
+      return exitGateOpen;
+    },
+    isExitGateOpen() {
+      return exitGateUnlocked && exitGateOpen && exitGateSlide > 0.65;
     },
     toggleLocker() {
       lockerOpen = !lockerOpen;
@@ -2162,10 +2196,13 @@ export function buildBigBridgeScene(quality = 'high') {
       return lockerOpen;
     },
     update(dt, t, activeId, flight = null, onStep = null) {
-      // Dual interlocking blast gate leaves slide cleanly apart into the bulkhead walls!
-      airlockSlide += ((airlockOpen && airlockUnlocked ? 1 : 0) - airlockSlide) * Math.min(1, dt * 2.2);
-      doorLeafL.position.x = -airlockSlide * 0.96;
-      doorLeafR.position.x =  airlockSlide * 0.96;
+      // Smooth FREE sliding Bay 02 room door!
+      airlockSlide += ((airlockOpen ? 1 : 0) - airlockSlide) * Math.min(1, dt * 3.0);
+      doorPanel.position.x = -airlockSlide * 1.55;
+      // Dual interlocking exterior blast-gate leaves inside Bay 02 (unlocked with passkey 7409!)
+      exitGateSlide += ((exitGateOpen && exitGateUnlocked ? 1 : 0) - exitGateSlide) * Math.min(1, dt * 2.2);
+      gateLeafL.position.x = -exitGateSlide * 0.96;
+      gateLeafR.position.x =  exitGateSlide * 0.96;
       // Strobing crimson emergency & fire alarm lighting inside MQ-01 during Act V blasts!
       if (alarmOn) {
         const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 5.8), 2.0);
