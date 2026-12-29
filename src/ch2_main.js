@@ -9,13 +9,14 @@
 // Continuous procedural suspense music plays all over Chapter II.
 
 import { Chapter2Audio } from './ch2_audio.js?v=14';
-import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
+import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=3';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=29';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=31';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=2';
+import { createP2Inspector } from './p2_inspector.js?v=2';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -678,9 +679,11 @@ m64Sky.grp.position.set(0, 210, -980);
 m64Sky.grp.rotation.set(0.62, -0.18, 0.08);
 scene.add(m64Sky.grp);
 
-const outpost = buildOutpostScene();
-const shipExt = buildBigShipExteriorScene();
-const bridge = buildBigBridgeScene();
+const settings = loadSettings();
+let curCharQ = settings.characterQuality || 'high';
+const outpost = buildOutpostScene(curCharQ);
+const shipExt = buildBigShipExteriorScene(curCharQ);
+const bridge = buildBigBridgeScene(curCharQ);
 const trialCourse = buildFlightTrialCourse();
 shipExt.grp.visible = false;
 bridge.grp.visible = false;
@@ -690,14 +693,37 @@ applySoftShadowsToGroup(shipExt.grp);
 applySoftShadowsToGroup(bridge.grp);
 scene.add(outpost.grp, shipExt.grp, bridge.grp, trialCourse.grp);
 
+function applyCharQuality(q) {
+  const next = ['high', 'medium', 'low'].includes(q) ? q : 'high';
+  if (next === curCharQ) return;
+  curCharQ = next;
+  settings.characterQuality = next;
+  outpost.setCharQuality?.(next);
+  shipExt.setCharQuality?.(next);
+  bridge.setCharQuality?.(next);
+  applySoftShadowsToGroup(outpost.grp);
+  applySoftShadowsToGroup(shipExt.grp);
+  applySoftShadowsToGroup(bridge.grp);
+  p2Inspector.syncQuality(next);
+}
+
 // ---------- Audio, Shared Settings & Narrative Logs ----------
 const audio = new Chapter2Audio();
-const settings = loadSettings();
 audio.applyVolumes(settings.volumes);
+const p2Inspector = createP2Inspector({
+  getQuality: () => settings.characterQuality || 'high',
+  onQualityChange: q => {
+    applyCharQuality(q);
+    saveSettings(settings);
+    settingsUI.sync();
+    saveCloudProgress({ settings });
+  }
+});
 const settingsUI = mountSettingsUI(settings, {
   hasMusic: true,
   onChange: s => {
     audio.applyVolumes(s.volumes);
+    applyCharQuality(s.characterQuality);
     saveCloudProgress({ settings: s });
   }
 });
@@ -734,6 +760,7 @@ const authUI = mountAuthUI({
     if (profile?.settings) {
       settings.volumes = { ...settings.volumes, ...(profile.settings.volumes || {}) };
       settings.keys = { ...settings.keys, ...(profile.settings.keys || {}) };
+      if (profile.settings.characterQuality) applyCharQuality(profile.settings.characterQuality);
       saveSettings(settings);
       audio.applyVolumes(settings.volumes);
       settingsUI.sync();
@@ -743,6 +770,7 @@ const authUI = mountAuthUI({
   }
 });
 document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
+document.getElementById('btn-p2-inspect')?.addEventListener('click', () => p2Inspector.open('tq'));
 const logQueue = [];
 let logTimer = 0;
 let breathPause = 0;
@@ -2043,6 +2071,13 @@ window.addEventListener('keydown', e => {
   if (k === 'escape' && armOpen) { closeArmoryPanel(); return; }
   if (k === 'escape' && rxOpen) { closeReactorPanel(); return; }
   if (k === 'escape' && smOpen) { closeStarMap(); return; }
+  if (k === 'escape' && p2Inspector.isOpen()) { p2Inspector.close(); return; }
+  if (k === 'p' && !e.repeat && stage !== 'trials') {
+    if (p2Inspector.isOpen()) p2Inspector.close();
+    else p2Inspector.open('tq');
+    return;
+  }
+  if (p2Inspector.isOpen()) return;
   if (smOpen || rxOpen || armOpen) return;
   const K = settings.keys;
   keys.add(k);

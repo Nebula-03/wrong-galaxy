@@ -10,6 +10,8 @@ import {
   makeServerRackTex, makeOutpostTerminalTex, makeControllerPadTex, makeMatteAeroMaps
 } from './textures.js?v=3';
 
+import { buildP2Character } from './p2_character.js?v=7';
+
 function makeGlowSprite(rgba, size = 4) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const ctx = cv.getContext('2d'), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -365,7 +367,7 @@ function buildPlanetGround(width = 260, y = -1.6, z = -70) {
 }
 
 // ---------- SCENE 1: Muque's Outpost Interior (Act I — Darker Stealth Steel + Sliding Airlock Exit) ----------
-export function buildOutpostScene() {
+export function buildOutpostScene(quality = 'high') {
   const grp = new THREE.Group();
   const wallMaps = makeHullMaps([24, 27, 32], 0.42);
   const grateMaps = makeDeckGrateMaps(4, 3);
@@ -483,12 +485,13 @@ export function buildOutpostScene() {
     smokes.push({ sp, spd: 0.9 + Math.random() * 0.7 });
   }
 
-  // Muque standing inside near the viewport
-  const muque = buildMuqueFigure();
-  muque.grp.position.set(1.05, 0, -2.9);
-  muque.grp.rotation.y = -0.32;
-  muque.armL.rotation.x = -0.68; muque.armL.rotation.z = 0.14;
-  grp.add(muque.grp);
+  // High-detail deterministic P2 (Muque) standing inside near the viewport
+  let muque = buildP2Character(quality);
+  muque.root.scale.setScalar(1.18);
+  muque.root.position.set(1.05, 0, -2.9);
+  muque.root.rotation.y = -0.32;
+  muque.setTorchVisible(false);
+  grp.add(muque.root);
 
   // Glowing Violet Vial ("potion") offered right in front of Kael's hand!
   const vial = new THREE.Group();
@@ -513,9 +516,17 @@ export function buildOutpostScene() {
     grp, vial, clickables: outClickables,
     showVial(show) { vial.visible = show && !drunk; },
     startDrink() { if (!drunk && !drinking) { drinking = true; drinkProg = 0; } },
+    setCharQuality(q) {
+      const pos = muque.root.position.clone(), ry = muque.root.rotation.y, vis = muque.root.visible;
+      grp.remove(muque.root);
+      muque = buildP2Character(q);
+      muque.root.scale.setScalar(1.18);
+      muque.root.position.copy(pos); muque.root.rotation.y = ry; muque.root.visible = vis;
+      muque.setTorchVisible(false);
+      grp.add(muque.root);
+    },
     startMuqueExit() {
       muqueState = 'leaving';
-      muque.armL.rotation.set(0, 0, 0);
       doorOpenGoal = 1;
       stepAccum = 0;
     },
@@ -523,10 +534,10 @@ export function buildOutpostScene() {
     reset() {
       drinking = false; drunk = false; drinkProg = 0;
       muqueState = 'stay'; doorOpenGoal = 0; doorSlide = 0; stepAccum = 0;
-      muque.grp.visible = true;
-      muque.grp.position.set(1.05, 0, -2.9);
-      muque.grp.rotation.y = -0.32;
-      muque.armL.rotation.set(-0.68, 0, 0.14);
+      muque.root.visible = true;
+      muque.root.position.set(1.05, 0, -2.9);
+      muque.root.rotation.y = -0.32;
+      muque.setTorchVisible(false);
       outDoor.position.z = -2.15;
       vial.visible = false; vial.position.set(0.32, 1.38, -0.82); vial.rotation.set(0, 0, 0);
       liquid.scale.set(1, 1, 1); vialLight.intensity = 1.85;
@@ -543,24 +554,29 @@ export function buildOutpostScene() {
       outDoor.position.z = -2.15 - doorSlide * 1.48;
 
       if (muqueState === 'leaving') {
-        const dx = 4.25 - muque.grp.position.x, dz = -2.15 - muque.grp.position.z;
+        const dx = 4.25 - muque.root.position.x, dz = -2.15 - muque.root.position.z;
         const dist = Math.hypot(dx, dz);
-        muque.grp.rotation.y += (Math.atan2(dx, dz) - muque.grp.rotation.y) * Math.min(1, dt * 4.5);
+        muque.root.rotation.y += (Math.atan2(dx, dz) - muque.root.rotation.y) * Math.min(1, dt * 4.5);
         if (dist > 0.18) {
           const sp = Math.min(dist, dt * 1.55);
-          muque.grp.position.x += (dx / dist) * sp;
-          muque.grp.position.z += (dz / dist) * sp;
-          muque.grp.position.y = Math.abs(Math.sin(t * 7.2)) * 0.07;
+          muque.root.position.x += (dx / dist) * sp;
+          muque.root.position.z += (dz / dist) * sp;
+          muque.root.position.y = Math.abs(Math.sin(t * 7.2)) * 0.04;
+          muque.update(dt, t, { sprinting: true, speaking: false, showTorch: false });
           stepAccum += dt;
           if (stepAccum > 0.48) { stepAccum = 0; if (onStep) onStep('metal'); }
         } else {
-          muque.grp.visible = false;
+          muque.root.visible = false;
           muqueState = 'gone';
           doorOpenGoal = 0;
         }
       } else if (muqueState === 'stay') {
-        muque.torso.position.y = 1.52 + Math.sin(t * 1.6) * 0.015;
-        muque.head.rotation.y = Math.sin(t * 0.7) * 0.08;
+        muque.root.position.y = 0;
+        muque.update(dt, t, { sprinting: false, speaking: true, showTorch: false });
+        if (vial.visible && !drinking) {
+          muque.armL.rotation.x = -0.58 + Math.sin(t * 1.4) * 0.03;
+          muque.armL.rotation.z = -0.06;
+        }
       }
 
       if (vial.visible && !drinking) {
@@ -863,7 +879,7 @@ function buildMQ01Exterior() {
 }
 
 // ---------- SCENE 2: Muque's Upgraded MQ-01 Hex-Armored Interceptor Exterior (Act II Reveal) ----------
-export function buildBigShipExteriorScene() {
+export function buildBigShipExteriorScene(quality = 'high') {
   const grp = new THREE.Group();
   const amb = new THREE.AmbientLight(0x6c829e, 0.62);
   const key = new THREE.DirectionalLight(0xfff0d4, 2.1); key.position.set(24, 34, 28);
@@ -896,11 +912,12 @@ export function buildBigShipExteriorScene() {
   const ship = buildMQ01Exterior();
   grp.add(ship);
 
-  // Muque standing right at the foot of the ramp waving Kael forward!
-  const muque = buildMuqueFigure();
-  muque.grp.position.set(2.8, 0, 17.5);
-  muque.grp.rotation.y = -0.28;
-  grp.add(muque.grp);
+  // High-detail deterministic P2 (Muque) standing at the foot of the ramp
+  let muque = buildP2Character(quality);
+  muque.root.scale.setScalar(1.22);
+  muque.root.position.set(2.8, 0, 17.5);
+  muque.root.rotation.y = -0.28;
+  grp.add(muque.root);
   let mUrgent = false, mTargetX = 2.8, mTargetZ = 17.5, mStepAcc = 0, mArrived = false;
 
   // Act V Impact Finale FX: distant blast smoke + roaring fire & black smoke surrounding MQ-01!
@@ -1051,16 +1068,21 @@ export function buildBigShipExteriorScene() {
       mesh.visible = false;
       return true;
     },
+    setCharQuality(q) {
+      const pos = muque.root.position.clone(), ry = muque.root.rotation.y;
+      grp.remove(muque.root);
+      muque = buildP2Character(q);
+      muque.root.scale.setScalar(1.22);
+      muque.root.position.copy(pos); muque.root.rotation.y = ry;
+      grp.add(muque.root);
+    },
     setMuqueUrgent(active, targetX = 2.8, targetZ = 17.5) {
       mUrgent = Boolean(active);
       mTargetX = targetX;
       mTargetZ = targetZ;
       if (!mUrgent) {
-        muque.grp.position.set(2.8, 0, 17.5);
-        muque.grp.rotation.y = -0.28;
-        muque.torso.rotation.x = 0;
-        muque.armL.rotation.x = 0;
-        muque.armR.rotation.x = 0;
+        muque.root.position.set(2.8, 0, 17.5);
+        muque.root.rotation.y = -0.28;
         mArrived = false;
       }
     },
@@ -1097,46 +1119,37 @@ export function buildBigShipExteriorScene() {
       if (mUrgent) {
         const tx = playerX !== null ? playerX : mTargetX;
         const tz = playerZ !== null ? playerZ : mTargetZ;
-        const dx = tx - muque.grp.position.x;
-        const dz = tz - muque.grp.position.z;
+        const dx = tx - muque.root.position.x;
+        const dz = tz - muque.root.position.z;
         const dist = Math.hypot(dx, dz);
         const stopDist = 3.6;
         // Turn directly toward P1 urgently!
         const wantRy = Math.atan2(dx, dz);
-        let diff = wantRy - muque.grp.rotation.y;
+        let diff = wantRy - muque.root.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        muque.grp.rotation.y += diff * Math.min(1, dt * 8.5);
+        muque.root.rotation.y += diff * Math.min(1, dt * 8.5);
 
         if (dist > stopDist) {
           mArrived = false;
           const runSpd = 8.4;
-          muque.grp.position.x += (dx / dist) * runSpd * dt;
-          muque.grp.position.z += (dz / dist) * runSpd * dt;
-          // Urgent full sprint animation: bouncing stride, leaning forward, pumping arms!
-          muque.grp.position.y = Math.abs(Math.sin(t * 14.5)) * 0.24;
-          muque.torso.rotation.x = 0.24;
-          muque.torso.position.y = 1.50 + Math.abs(Math.sin(t * 14.5)) * 0.05;
-          muque.armL.rotation.x = Math.sin(t * 14.5) * 0.95;
-          muque.armR.rotation.x = -Math.sin(t * 14.5) * 0.95;
-          muque.head.rotation.y = Math.sin(t * 7.2) * 0.08;
+          muque.root.position.x += (dx / dist) * runSpd * dt;
+          muque.root.position.z += (dz / dist) * runSpd * dt;
+          muque.root.position.y = Math.abs(Math.sin(t * 14.5)) * 0.14;
+          muque.update(dt, t, { sprinting: true, speaking: false, showTorch: true });
           mStepAcc += dt;
           if (mStepAcc > 0.23) { mStepAcc = 0; if (onStep) onStep('stone'); }
         } else {
           // Arrived right beside P1 — panting anxiously & urgently gesturing back toward MQ-01!
           mArrived = true;
-          muque.grp.position.y = 0;
-          muque.torso.rotation.x = 0.08;
-          muque.torso.position.y = 1.52 + Math.sin(t * 6.5) * 0.035;
-          muque.armL.rotation.x = -0.35 + Math.sin(t * 6.5) * 0.12;
+          muque.root.position.y = 0;
+          muque.update(dt, t, { sprinting: false, speaking: true, showTorch: true });
           muque.armR.rotation.x = -1.25 + Math.sin(t * 8.0) * 0.22; // waving urgently!
-          muque.head.rotation.y = Math.sin(t * 5.2) * 0.14;
+          muque.armL.rotation.x = -0.35 + Math.sin(t * 6.5) * 0.12;
         }
       } else {
-        muque.torso.position.y = 1.52 + Math.sin(t * 1.8) * 0.02;
-        muque.torso.rotation.x = 0;
-        muque.armL.rotation.x = 0;
-        muque.armR.rotation.x = 0;
+        muque.root.position.y = 0;
+        muque.update(dt, t, { sprinting: false, speaking: false, showTorch: true });
       }
       if (wreck.userData.updateWreck) wreck.userData.updateWreck(t);
       if (blastFx.visible) {
@@ -1157,7 +1170,7 @@ export function buildBigShipExteriorScene() {
 }
 
 // ---------- SCENE 3: High-Definition 180° MQ-01 Cockpit & Interior (ref frames 09/11/13/16/18!) ----------
-export function buildBigBridgeScene() {
+export function buildBigBridgeScene(quality = 'high') {
   const grp = new THREE.Group();
   const hexMaps = makeHexArmorMaps(2.5, 1.5);
   const greebMaps = makeHullGreebleMaps(2.2, 1.4);
@@ -1464,11 +1477,13 @@ export function buildBigBridgeScene() {
   let shieldTestT = 0, yokeTestT = 0, arrayBoostT = 0, conduitPulseT = 0, rackPull = 0;
   let reactorTubeMat = null;
 
-  // Muque standing/leaning right beside Kael — clear of [4] STAR MAP from Center Helm view!
-  const muque = buildMuqueFigure();
-  muque.grp.position.set(2.55, 0, -1.95);
-  muque.grp.rotation.y = -0.82;
-  grp.add(muque.grp);
+  // High-detail deterministic P2 (Muque) standing/leaning beside Kael — clear of [4] STAR MAP
+  let muque = buildP2Character(quality);
+  muque.root.scale.setScalar(1.14);
+  muque.root.position.set(2.55, 0, -1.95);
+  muque.root.rotation.y = -0.82;
+  muque.setTorchVisible(false);
+  grp.add(muque.root);
   const muqueGoal = { x: 2.55, z: -1.95, ry: -0.82 };
 
   // Live 3D repair welding sparks + flickering arc light (visible across front glass during Step 1!)
@@ -1725,9 +1740,18 @@ export function buildBigBridgeScene() {
         muqueGoal.x = 1.60; muqueGoal.z = -1.78; muqueGoal.ry = Math.PI - 0.22; // facing forward (-Z) seated against backrest!
       }
     },
+    setCharQuality(q) {
+      const pos = muque.root.position.clone(), ry = muque.root.rotation.y;
+      grp.remove(muque.root);
+      muque = buildP2Character(q);
+      muque.root.scale.setScalar(1.14);
+      muque.root.position.copy(pos); muque.root.rotation.y = ry;
+      muque.setTorchVisible(false);
+      grp.add(muque.root);
+    },
     snapMuque(x, z, ry) {
-      muque.grp.position.set(x, 0, z);
-      muque.grp.rotation.y = ry;
+      muque.root.position.set(x, 0, z);
+      muque.root.rotation.y = ry;
       muqueGoal.x = x; muqueGoal.z = z; muqueGoal.ry = ry;
       muqueSeated = false; muqueSeatProg = 0; muqueIgnite = false;
     },
@@ -1799,41 +1823,43 @@ export function buildBigBridgeScene() {
       if (yokeTestT > 0) yokeTestT = Math.max(0, yokeTestT - dt);
 
       // Smooth Muque walking / seated-pilot motion across the bridge + subtle metallic footstep triggers!
-      const dxm = muqueGoal.x - muque.grp.position.x;
-      const dzm = muqueGoal.z - muque.grp.position.z;
+      const dxm = muqueGoal.x - muque.root.position.x;
+      const dzm = muqueGoal.z - muque.root.position.z;
       const distM = Math.hypot(dxm, dzm);
       const moving = distM > 0.08 && muqueSeatProg < 0.3;
       const moveRate = muqueSeated ? 2.6 : 1.9;
-      muque.grp.position.x += dxm * Math.min(1, dt * moveRate);
-      muque.grp.position.z += dzm * Math.min(1, dt * moveRate);
-      let ryDiff = muqueGoal.ry - muque.grp.rotation.y;
+      muque.root.position.x += dxm * Math.min(1, dt * moveRate);
+      muque.root.position.z += dzm * Math.min(1, dt * moveRate);
+      let ryDiff = muqueGoal.ry - muque.root.rotation.y;
       while (ryDiff > Math.PI) ryDiff -= Math.PI * 2;
       while (ryDiff < -Math.PI) ryDiff += Math.PI * 2;
-      muque.grp.rotation.y += ryDiff * Math.min(1, dt * (muqueSeated ? 4.2 : 2.4));
+      muque.root.rotation.y += ryDiff * Math.min(1, dt * (muqueSeated ? 4.2 : 2.4));
 
       // Smoothly lower Muque into her quilted leather pilot seat when launching!
       const wantSeat = (muqueSeated && distM < 0.45) ? 1 : 0;
       muqueSeatProg += (wantSeat - muqueSeatProg) * Math.min(1, dt * 3.0);
-      const seatY = -0.34 * muqueSeatProg;
+      const seatY = -0.32 * muqueSeatProg;
 
-      muque.grp.position.y = seatY + (moving ? Math.abs(Math.sin(t * 8.5)) * 0.085 : 0);
+      muque.root.position.y = seatY + (moving ? Math.abs(Math.sin(t * 8.5)) * 0.05 : 0);
       if (moving) {
         muqueStepAccum += dt;
         if (muqueStepAccum > (muqueSeated ? 0.30 : 0.44)) { muqueStepAccum = 0; if (onStep) onStep('metal'); }
       } else { muqueStepAccum = 0; }
-      muque.torso.position.y = 1.52 + Math.sin(t * 1.5) * 0.015;
-      muque.torso.rotation.x = muqueSeated && muqueSeatProg > 0.4 ? -0.10 : (moving && muqueSeated ? 0.14 : 0);
-      muque.head.rotation.y = Math.sin(t * 0.65) * 0.08;
+      muque.update(dt, t, { sprinting: moving && muqueSeated, speaking: activeRepair > 0, showTorch: false });
+      if (muqueSeatProg > 0.25) {
+        muque.legL.rotation.x = -1.35 * muqueSeatProg;
+        muque.legR.rotation.x = -1.35 * muqueSeatProg;
+      }
       if (muqueIgnite && muqueSeatProg > 0.4) {
-        // Reaching forward to press ignition & hold helm during launch!
+        muque.torso.rotation.x = -0.08;
         muque.armR.rotation.x = -1.18 + Math.sin(t * 3.5) * 0.05;
         muque.armL.rotation.x = -0.82;
       } else if (muqueSeatProg > 0.4) {
+        muque.torso.rotation.x = -0.08;
         muque.armR.rotation.x = -0.58;
         muque.armL.rotation.x = -0.52;
-      } else {
-        muque.armR.rotation.x = activeRepair > 0 ? -0.95 + Math.sin(t * 10) * 0.14 : (moving && muqueSeated ? -Math.sin(t * 8.5) * 0.55 : 0);
-        muque.armL.rotation.x = moving && muqueSeated ? Math.sin(t * 8.5) * 0.55 : 0;
+      } else if (activeRepair > 0) {
+        muque.armR.rotation.x = -0.95 + Math.sin(t * 10) * 0.14;
       }
       holoGrp.rotation.y = t * 0.32;
 

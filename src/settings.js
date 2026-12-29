@@ -5,6 +5,7 @@
 const STORE_KEY = 'wg_settings_v1';
 
 export const DEFAULT_SETTINGS = {
+  characterQuality: 'high',
   volumes: {
     master: 1.0,
     music: 0.85,
@@ -65,6 +66,7 @@ export function loadSettings() {
     if (!raw) return structuredClone(DEFAULT_SETTINGS);
     const parsed = JSON.parse(raw);
     return {
+      characterQuality: ['high', 'medium', 'low'].includes(parsed.characterQuality) ? parsed.characterQuality : 'high',
       volumes: { ...DEFAULT_SETTINGS.volumes, ...(parsed.volumes || {}) },
       keys: { ...DEFAULT_SETTINGS.keys, ...(parsed.keys || {}) }
     };
@@ -136,6 +138,18 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
       </div>
 
       <div class="wg-set-sec">
+        <h3>Character Detail (P2)</h3>
+        <div class="wg-vol-row" style="grid-template-columns:150px 1fr">
+          <span>Model Quality</span>
+          <div style="display:flex;gap:8px">
+            <button class="wg-q-btn" data-q="high">High</button>
+            <button class="wg-q-btn" data-q="medium">Medium</button>
+            <button class="wg-q-btn" data-q="low">Low</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wg-set-sec">
         <h3>Audio Mixer</h3>
         <div class="wg-vol-row"><span>Master Volume</span><input type="range" id="wg-v-master" min="0" max="100"><span class="wg-vol-pct" id="wg-p-master">100%</span></div>
         <div class="wg-vol-row"><span>${hasMusic ? 'Dramatic Music' : 'Ambient Music'}</span><input type="range" id="wg-v-music" min="0" max="100"><span class="wg-vol-pct" id="wg-p-music">85%</span></div>
@@ -174,6 +188,12 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
   const tip = modal.querySelector('#wg-set-tip');
 
   function syncUI() {
+    modal.querySelectorAll('.wg-q-btn').forEach(btn => {
+      const active = btn.dataset.q === (settings.characterQuality || 'high');
+      btn.classList.toggle('on', active);
+      btn.style.borderColor = active ? '#62f5c8' : 'rgba(99,216,196,0.32)';
+      btn.style.color = active ? '#62f5c8' : '#e2ebf2';
+    });
     ['master', 'music', 'sfx', 'voice'].forEach(k => {
       const pct = Math.round((settings.volumes[k] ?? 1) * 100);
       modal.querySelector(`#wg-v-${k}`).value = pct;
@@ -198,6 +218,15 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
     });
   }
 
+  modal.querySelectorAll('.wg-q-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      settings.characterQuality = btn.dataset.q;
+      saveSettings(settings);
+      syncUI();
+      if (onChange) onChange(settings);
+    });
+  });
+
   ['master', 'music', 'sfx', 'voice'].forEach(k => {
     modal.querySelector(`#wg-v-${k}`).addEventListener('input', e => {
       settings.volumes[k] = Number(e.target.value) / 100;
@@ -221,6 +250,7 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
   modal.querySelector('#wg-set-done').addEventListener('click', close);
   modal.querySelector('#wg-set-reset').addEventListener('click', () => {
     const fresh = resetSettings();
+    settings.characterQuality = fresh.characterQuality;
     settings.volumes = fresh.volumes;
     settings.keys = fresh.keys;
     listeningAction = null;

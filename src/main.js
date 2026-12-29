@@ -7,11 +7,12 @@
 //  - Full 5-act Chapter 1 arc ending stranded under M64's unfamiliar sky (P2 awaits in Chapter 3!)
 
 import { DeadBandAudio } from './audio.js?v=2';
-import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=1';
+import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=20';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=26';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=27';
+import { buildP2Character } from './p2_character.js?v=1';
 import { loadPlanetGLBIfPresent } from './gltf_loader.js?v=1';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 
@@ -87,11 +88,110 @@ galScene.background = new THREE.Color(0x000000);
 galScene.rotation.x = 0.42;
 const galCam = new THREE.PerspectiveCamera(48, 1, 0.1, 600);
 
+// ---------- Isolated P2 Close-Up Character Inspection Studio (zero impact on flight gameplay!) ----------
+const p2Scene = new THREE.Scene();
+p2Scene.background = new THREE.Color(0x090d14);
+const p2Cam = new THREE.PerspectiveCamera(36, 1, 0.05, 50);
+const p2Env = buildSciFiEnvMap(renderer, 0.55);
+if (p2Env) p2Scene.environment = p2Env;
+
+const p2Key = new THREE.DirectionalLight(0xffe6d0, 1.35); p2Key.position.set(2.2, 2.8, 3.0);
+const p2Rim = new THREE.DirectionalLight(0x7ac6f5, 1.15); p2Rim.position.set(-2.6, 2.2, -2.4);
+const p2Fill = new THREE.DirectionalLight(0x9cb4d6, 0.58); p2Fill.position.set(-2.0, 0.8, 2.4);
+const p2Amb = new THREE.HemisphereLight(0x6d86a6, 0x161c24, 0.48);
+p2Scene.add(p2Key, p2Rim, p2Fill, p2Amb);
+
+const p2Deck = new THREE.Mesh(
+  new THREE.CylinderGeometry(1.35, 1.48, 0.08, 48),
+  new THREE.MeshStandardMaterial({ color: 0x161c26, roughness: 0.78, metalness: 0.36 })
+);
+p2Deck.position.y = -0.04;
+const p2DeckRing = new THREE.Mesh(
+  new THREE.TorusGeometry(1.22, 0.012, 8, 64),
+  new THREE.MeshBasicMaterial({ color: 0x3b6e88 })
+);
+p2DeckRing.rotation.x = Math.PI / 2; p2DeckRing.position.y = 0.005;
+p2Scene.add(p2Deck, p2DeckRing);
+
+let p2StudioChar = buildP2Character(loadSettings().characterQuality || 'high');
+p2Scene.add(p2StudioChar.root);
+const p2Composer = new EffectComposer(renderer);
+p2Composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+p2Composer.addPass(new RenderPass(p2Scene, p2Cam));
+const p2Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.10, 0.35, 0.90);
+p2Bloom.exposure = 0.98;
+p2Composer.addPass(p2Bloom);
+
+let p2Theta = 0.0, p2Phi = 1.44, p2Dist = 2.65, p2TargetY = 1.12;
+let p2ThetaGoal = 0.0, p2PhiGoal = 1.44, p2DistGoal = 2.65, p2TargetYGoal = 1.12;
+let p2PrevMode = 'title';
+const p2InspectorUi = document.getElementById('p2-inspector');
+const p2QualityLabel = document.getElementById('p2-q-label');
+
+function setP2QualityAll(q) {
+  const valid = ['high', 'medium', 'low'].includes(q) ? q : 'high';
+  settings.characterQuality = valid;
+  saveSettings(settings);
+  if (p2StudioChar.quality !== valid) {
+    p2Scene.remove(p2StudioChar.root);
+    p2StudioChar = buildP2Character(valid);
+    p2Scene.add(p2StudioChar.root);
+  }
+  if (crashScene && crashScene.setP2Quality) crashScene.setP2Quality(valid);
+  if (p2QualityLabel) p2QualityLabel.textContent = valid.toUpperCase();
+  document.querySelectorAll('#p2-inspector [data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === valid));
+  if (settingsUI && settingsUI.sync) settingsUI.sync();
+}
+function openP2Inspector() {
+  if (mode === 'p2inspect') return;
+  p2PrevMode = mode;
+  mode = 'p2inspect';
+  setP2QualityAll(settings.characterQuality || 'high');
+  p2ThetaGoal = 0.0; p2PhiGoal = 1.44; p2DistGoal = 2.65; p2TargetYGoal = 1.12;
+  if (p2InspectorUi) p2InspectorUi.classList.remove('hidden');
+  titleScreen.classList.add('hidden'); ch1End.classList.add('hidden');
+  topBar.classList.add('hidden'); ctrlHint.classList.add('hidden');
+  ctxPrompt.classList.add('hidden'); trialBox.classList.add('hidden');
+  hudTarget.classList.add('hidden'); logBox.classList.add('hidden');
+  galUi.classList.add('hidden');
+}
+function closeP2Inspector() {
+  if (p2InspectorUi) p2InspectorUi.classList.add('hidden');
+  mode = p2PrevMode || 'title';
+  if (mode === 'title') titleScreen.classList.remove('hidden');
+  else if (mode === 'ending') ch1End.classList.remove('hidden');
+  else if (mode === 'play') { topBar.classList.remove('hidden'); ctrlHint.classList.remove('hidden'); updateTrialUI(); }
+}
+
+const P2_PRESETS = {
+  front:  { theta: 0.0,           phi: 1.46, dist: 2.55, ty: 1.04 },
+  threeq: { theta: 0.62,          phi: 1.42, dist: 2.45, ty: 1.06 },
+  face:   { theta: 0.14,          phi: 1.50, dist: 0.88, ty: 1.66 },
+  side:   { theta: Math.PI * 0.5, phi: 1.46, dist: 2.55, ty: 1.04 },
+  back:   { theta: Math.PI,       phi: 1.44, dist: 2.60, ty: 1.04 }
+};
+document.querySelectorAll('#p2-inspector [data-view]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const p = P2_PRESETS[btn.dataset.view];
+    if (!p) return;
+    p2ThetaGoal = p.theta; p2PhiGoal = p.phi; p2DistGoal = p.dist; p2TargetYGoal = p.ty;
+    document.querySelectorAll('#p2-inspector [data-view]').forEach(x => x.classList.toggle('on', x === btn));
+  });
+});
+document.querySelectorAll('#p2-inspector [data-q]').forEach(btn => {
+  btn.addEventListener('click', () => setP2QualityAll(btn.dataset.q));
+});
+document.getElementById('p2-close')?.addEventListener('click', closeP2Inspector);
+document.getElementById('title-p2-btn')?.addEventListener('click', openP2Inspector);
+document.getElementById('end-p2')?.addEventListener('click', openP2Inspector);
+
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   ch1Composer.setSize(window.innerWidth, window.innerHeight);
+  p2Composer.setSize(window.innerWidth, window.innerHeight);
   camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   galCam.aspect = window.innerWidth / window.innerHeight; galCam.updateProjectionMatrix();
+  p2Cam.aspect = window.innerWidth / window.innerHeight; p2Cam.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize); resize();
 
@@ -170,8 +270,8 @@ const anomaly = buildMoatAnomaly(30);
 anomaly.grp.position.set(16, 10, -760);
 spaceScene.add(anomaly.grp);
 
-// Cinematic 3D Crash-Landing Scene on P2's Planet (ground + amber flare + smoke + walking P2!)
-const crashScene = buildCrashLandingScene();
+// Cinematic 3D Crash-Landing Scene on P2's Planet (ground + amber flare + smoke + high-detail P2!)
+const crashScene = buildCrashLandingScene(loadSettings().characterQuality || 'high');
 spaceScene.add(crashScene.grp);
 
 // Soft round foreground dust motes (zero square pixels!)
@@ -214,6 +314,10 @@ const settingsUI = mountSettingsUI(settings, {
   hasMusic: false,
   onChange: s => {
     audio.applyVolumes(s.volumes);
+    if (s.characterQuality && crashScene.setP2Quality) {
+      crashScene.setP2Quality(s.characterQuality);
+      if (p2StudioChar.quality !== s.characterQuality) setP2QualityAll(s.characterQuality);
+    }
     saveCloudProgress({ settings: s });
   }
 });
@@ -586,7 +690,12 @@ window.addEventListener('keydown', e => {
   if (k === '4') toggleSwitch('com');
   if (k === '5') toggleSwitch('lgt');
   if (k === '6') toggleSwitch('shnt');
-  if (k === K.galaxy && mode !== 'title' && mode !== 'dead') toggleGalaxyChart();
+  if (k === 'escape' && mode === 'p2inspect') { closeP2Inspector(); return; }
+  if (k === 'p' && (mode === 'title' || mode === 'ending' || mode === 'p2inspect')) {
+    if (mode === 'p2inspect') closeP2Inspector(); else openP2Inspector();
+    return;
+  }
+  if (k === K.galaxy && mode !== 'title' && mode !== 'dead' && mode !== 'p2inspect') toggleGalaxyChart();
   if (k === K.cam && mode === 'play') {
     camView = camView === 'cockpit' ? 'exterior' : 'cockpit';
     cockpit.root.visible = camView === 'cockpit';
@@ -625,7 +734,9 @@ window.addEventListener('pointermove', e => {
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   lastX = e.clientX; lastY = e.clientY;
   if (dragging) {
-    if (mode === 'galaxy') {
+    if (mode === 'p2inspect') {
+      p2ThetaGoal -= dx * 0.007; p2PhiGoal = Math.max(0.35, Math.min(2.15, p2PhiGoal - dy * 0.006));
+    } else if (mode === 'galaxy') {
       galTheta -= dx * 0.006; galPhi = Math.max(0.12, Math.min(Math.PI - 0.12, galPhi - dy * 0.006));
     } else if (mode === 'play' && camView === 'exterior') {
       extTheta -= dx * 0.006; extPhi = Math.max(-0.8, Math.min(1.1, extPhi + dy * 0.006));
@@ -649,7 +760,8 @@ window.addEventListener('pointermove', e => {
 });
 window.addEventListener('pointerup', () => { dragging = false; });
 canvas.addEventListener('wheel', e => {
-  if (mode === 'galaxy') { e.preventDefault(); galRGoal = Math.max(2.2, Math.min(72, galRGoal * Math.exp(e.deltaY * 0.0012))); }
+  if (mode === 'p2inspect') { e.preventDefault(); p2DistGoal = Math.max(0.65, Math.min(4.8, p2DistGoal * Math.exp(e.deltaY * 0.0012))); }
+  else if (mode === 'galaxy') { e.preventDefault(); galRGoal = Math.max(2.2, Math.min(72, galRGoal * Math.exp(e.deltaY * 0.0012))); }
   else if (mode === 'play' && camView === 'exterior') { e.preventDefault(); extDist = Math.max(7, Math.min(34, extDist * Math.exp(e.deltaY * 0.001))); }
 }, { passive: false });
 
@@ -904,6 +1016,23 @@ function loop(now) {
   const t = now * 0.001;
   const pxScale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   updateLogs(dt);
+
+  if (mode === 'p2inspect') {
+    p2Theta += (p2ThetaGoal - p2Theta) * Math.min(1, dt * 6);
+    p2Phi += (p2PhiGoal - p2Phi) * Math.min(1, dt * 6);
+    p2Dist += (p2DistGoal - p2Dist) * Math.min(1, dt * 6);
+    p2TargetY += (p2TargetYGoal - p2TargetY) * Math.min(1, dt * 6);
+    p2Cam.position.set(
+      p2Dist * Math.sin(p2Phi) * Math.sin(p2Theta),
+      p2TargetY + p2Dist * Math.cos(p2Phi),
+      p2Dist * Math.sin(p2Phi) * Math.cos(p2Theta)
+    );
+    p2Cam.lookAt(0, p2TargetY, 0);
+    p2StudioChar.update(dt, t, { sprinting: false, skidding: false, speaking: true, showTorch: false });
+    p2Composer.render();
+    requestAnimationFrame(loop);
+    return;
+  }
 
   if (mode === 'galaxy') {
     hudTarget.classList.add('hidden');
@@ -1365,6 +1494,9 @@ function loop(now) {
     decWaveCtx.stroke();
   }
 
+  // Lower bloom gently during Act V / M64 finale so P2's face, hair & dark navy suit stay crisp!
+  ch1Bloom.strength = act === 5 ? 0.14 : 0.36;
+  ch1Bloom.exposure = act === 5 ? 0.96 : 1.06;
   if (ch1Composer.enabled) ch1Composer.render();
   else renderer.render(spaceScene, camera);
   requestAnimationFrame(loop);

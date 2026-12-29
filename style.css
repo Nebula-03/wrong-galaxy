@@ -338,5 +338,30 @@ button.confirm-teal {
   box-shadow: 0 0 48px rgba(255, 62, 28, 0.25);
 }
 
+/* P2 Close-Up Character Inspection Studio Overlay */
+#p2-inspector {
+  position: fixed; inset: 0; pointer-events: none; z-index: 14;
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 16px 20px;
+}
+#p2-insp-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  pointer-events: auto;
+}
+#p2-insp-title { font-size: 16px; font-weight: 700; color: #f0f5fa; letter-spacing: 0.06em; }
+.p2-q-pill {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #63d8c4;
+  border: 1px solid rgba(99, 216, 196, 0.48); border-radius: 99px;
+  padding: 2px 8px; margin-left: 8px; vertical-align: middle;
+}
+#p2-insp-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+  padding: 10px 14px; border-radius: 10px; margin: 0 auto;
+  background: rgba(8, 12, 18, 0.78); border: 1px solid rgba(145, 185, 210, 0.24);
+  backdrop-filter: blur(8px); pointer-events: auto;
+}
+.p2-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.p2-hint { font-size: 10.5px; color: rgba(210, 224, 236, 0.65); }
+
 #gal-close { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); pointer-events: auto; }
 @media (max-width: 720px) { #ctrl-hint { display: none; } #trial-box { display: none; } }

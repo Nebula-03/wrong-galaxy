@@ -3,6 +3,7 @@
 // real gravitational-lensing shear anomaly inspired by solar-system-4d!
 
 import { makeRockMaps, makeHullPBRMaps, makeBraidedCableMaps, buildAlienPlanet } from './textures.js?v=19';
+import { buildP2Character } from './p2_character.js?v=1';
 
 function makeParabolicDish(radius = 3.2, depth = 1.1, segs = 28) {
   const pts = [];
@@ -827,7 +828,7 @@ export function buildNebulaCorridor() {
 }
 
 // Cinematic 3D Crash-Landing Scene on P2's Scorched Ember Planet (seen behind the cracked canopy!)
-export function buildCrashLandingScene() {
+export function buildCrashLandingScene(initialQuality = 'high') {
   const grp = new THREE.Group();
   grp.visible = false;
 
@@ -860,19 +861,19 @@ export function buildCrashLandingScene() {
     grp.add(b);
   }
 
-  // Sputtering glowing amber emergency flare resting on the ground ahead
-  const flareLight = new THREE.PointLight(0xff8c38, 3.8, 52);
-  flareLight.position.set(-4.2, -3.5, -18);
-  const flareSprite = makeStrobeSprite('rgba(255,148,58,0.95)', 7.5);
-  flareSprite.position.set(-4.2, -3.8, -18);
+  // Sputtering glowing amber emergency flare resting on the ground ahead (restrained so P2 never blows out!)
+  const flareLight = new THREE.PointLight(0xff8c38, 1.85, 38);
+  flareLight.position.set(-4.8, -3.5, -18);
+  const flareSprite = makeStrobeSprite('rgba(255,148,58,0.88)', 5.2);
+  flareSprite.position.set(-4.8, -3.8, -18);
   grp.add(flareLight, flareSprite);
 
   // Rising soft drifting smoke plumes curling past the canopy
-  const smokeTex = makeNebTex([125, 118, 128]);
+  const smokeTex = makeNebTex([112, 108, 122]);
   const smokes = [];
   for (let i = 0; i < 14; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: smokeTex, transparent: true, depthWrite: false, opacity: 0.16 + Math.random() * 0.14
+      map: smokeTex, transparent: true, depthWrite: false, opacity: 0.12 + Math.random() * 0.10
     }));
     sp.position.set((Math.random() - 0.5) * 18, -3.5 + i * 1.1, -13 - Math.random() * 14);
     const s = 5 + Math.random() * 6; sp.scale.set(s, s * 0.85, 1);
@@ -880,185 +881,54 @@ export function buildCrashLandingScene() {
     smokes.push({ sp, speed: 1.4 + Math.random() * 1.2, drift: (Math.random() - 0.5) * 1.1 });
   }
 
-  // Canonical Chapter II sculpted 3D model of Muque (P2): silver-white bob hair, gothic blue-cross crown,
-  // starry black/cobalt cosmic coat & lathed crimson-lined bell skirt, gold buttons, worried anime face!
-  const makeCosmicDressTex = () => {
-    const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
-    const c = cv.getContext('2d');
-    c.fillStyle = '#070914'; c.fillRect(0, 0, S, S);
-    for (let i = 0; i < 20; i++) {
-      const x = Math.random() * S, y = Math.random() * S, r = 55 + Math.random() * 105;
-      const g = c.createRadialGradient(x, y, 2, x, y, r);
-      g.addColorStop(0, i % 3 === 0 ? 'rgba(42,92,255,0.28)' : 'rgba(22,48,148,0.24)');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    for (let i = 0; i < 220; i++) {
-      const x = Math.random() * S, y = Math.random() * S;
-      const big = Math.random() > 0.90;
-      const r = big ? 2.4 + Math.random() * 2.0 : 0.7 + Math.random() * 1.1;
-      c.fillStyle = Math.random() > 0.3 ? 'rgba(110,185,255,0.95)' : 'rgba(235,245,255,0.95)';
-      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    }
-    c.fillStyle = 'rgba(18,22,36,0.92)'; c.fillRect(0, S - 36, S, 36);
-    c.strokeStyle = 'rgba(92,145,255,0.45)'; c.lineWidth = 2;
-    for (let x = 0; x < S; x += 22) { c.beginPath(); c.arc(x + 11, S - 18, 9, 0, Math.PI, true); c.stroke(); }
-    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-  };
-  const makeWorriedMuqueFace = () => {
-    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
-    const c = cv.getContext('2d');
-    c.fillStyle = '#eee6ea'; c.fillRect(0, 0, S, S);
-    const g = c.createRadialGradient(S / 2, S * 0.56, 20, S / 2, S * 0.52, S * 0.55);
-    g.addColorStop(0, 'rgba(255,248,252,0.2)'); g.addColorStop(1, 'rgba(165,168,204,0.34)');
-    c.fillStyle = g; c.fillRect(0, 0, S, S);
-    [-1, 1].forEach(side => {
-      const cx = S / 2 + side * 44, cy = 128;
-      c.strokeStyle = '#181926'; c.lineWidth = 7; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(cx - 26, cy - 4); c.quadraticCurveTo(cx, cy - 22, cx + 26, cy - 4); c.stroke();
-      const eg = c.createRadialGradient(cx, cy + 2, 2, cx, cy + 2, 18);
-      eg.addColorStop(0, '#d8f6ff'); eg.addColorStop(0.45, '#3b7cff'); eg.addColorStop(1, '#122064');
-      c.fillStyle = eg; c.beginPath(); c.ellipse(cx, cy + 2, 18, 14, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(cx - 5, cy - 3, 4.2, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#8b92a8'; c.lineWidth = 3.0;
-      c.beginPath(); c.moveTo(cx - side * 24, cy - 30); c.quadraticCurveTo(cx, cy - 26, cx + side * 24, cy - 20); c.stroke();
-    });
-    const mx = S / 2 - 48, my = 158;
-    c.strokeStyle = '#1a1e30'; c.lineWidth = 2.4;
-    c.beginPath(); c.moveTo(mx, my - 8); c.lineTo(mx, my + 8); c.moveTo(mx - 6, my - 2); c.lineTo(mx + 6, my - 2); c.stroke();
-    c.fillStyle = 'rgba(130,122,144,0.45)'; c.beginPath(); c.moveTo(S / 2, 152); c.lineTo(S / 2 - 4, 168); c.lineTo(S / 2 + 2, 168); c.fill();
-    c.strokeStyle = '#8f5e6e'; c.lineWidth = 2.6;
-    c.fillStyle = '#5a2c3c'; c.beginPath(); c.ellipse(S / 2, 195, 11, 5.5, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-    const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
-  };
+  // High-detail deterministic P2 spacecraft officer (shared with Close-Up Inspector!)
+  const p2Mount = new THREE.Group();
+  p2Mount.position.set(2.2, -3.4, -27);
+  p2Mount.scale.setScalar(2.45);
+  grp.add(p2Mount);
 
-  const p2 = new THREE.Group();
-  const dressMat = new THREE.MeshStandardMaterial({ map: makeCosmicDressTex(), roughness: 0.42, metalness: 0.24, side: THREE.DoubleSide });
-  const crimsonMat = new THREE.MeshStandardMaterial({ color: 0x720a18, roughness: 0.72, metalness: 0.08, side: THREE.DoubleSide });
-  const gloveMat = new THREE.MeshStandardMaterial({ color: 0x11131d, roughness: 0.54, metalness: 0.24 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xdcb056, roughness: 0.26, metalness: 0.88 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xcab8c0, roughness: 0.85, metalness: 0.0 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0xaab6ce, emissive: 0x243b84, emissiveIntensity: 0.05, roughness: 0.72, metalness: 0.04 });
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0x181c2c, roughness: 0.32, metalness: 0.80 });
-  const crossBlue = new THREE.MeshBasicMaterial({ color: 0x4ca6ff });
+  let p2Char = buildP2Character(initialQuality);
+  p2Mount.add(p2Char.root);
 
-  const makeLeg = (lx) => {
-    const lGrp = new THREE.Group(); lGrp.position.set(lx, 1.05, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.088, 0.28, 12), skinMat); thigh.position.y = -0.14;
-    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 10), gloveMat); knee.position.y = -0.32;
-    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.062, 0.72, 14), gloveMat); boot.position.y = -0.68;
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.24), gloveMat); sole.position.set(0, -1.03, 0.05);
-    lGrp.add(thigh, knee, boot, sole);
-    return lGrp;
-  };
-  const legL = makeLeg(-0.15), legR = makeLeg(0.15);
+  // Calibrated 3-point local lighting around P2 arrival zone (soft key, cool rim, gentle fill — zero blank white face!)
+  const keyLight = new THREE.DirectionalLight(0xffe2c6, 0.92);
+  keyLight.position.set(3.2, 4.2, -2.5);
+  keyLight.target = p2Mount;
+  const rimLight = new THREE.PointLight(0x7ac0f2, 1.35, 16);
+  rimLight.position.set(-2.6, 2.2, -13.5);
+  const fillLight = new THREE.PointLight(0x8fa8cc, 0.72, 18);
+  fillLight.position.set(1.8, 0.4, -5.8);
+  grp.add(keyLight, rimLight, fillLight);
 
-  const skirtPts = [
-    new THREE.Vector2(0.20, 0.42), new THREE.Vector2(0.32, 0.20),
-    new THREE.Vector2(0.54, -0.05), new THREE.Vector2(0.78, -0.36)
-  ];
-  const skirtOuter = new THREE.Mesh(new THREE.LatheGeometry(skirtPts, 32), dressMat); skirtOuter.position.y = 1.06;
-  const skirtInner = new THREE.Mesh(new THREE.LatheGeometry(skirtPts.map(v => new THREE.Vector2(v.x * 0.96, v.y)), 28), crimsonMat); skirtInner.position.y = 1.04;
-  p2.add(legL, legR, skirtOuter, skirtInner);
-
-  const torso = new THREE.Group(); torso.position.set(0, 1.54, 0);
-  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.19, 0.34, 18), gloveMat); waist.position.y = -0.10;
-  const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.23, 0.36, 18), dressMat); jacket.position.y = 0.18;
-  const trimBot = new THREE.Mesh(new THREE.TorusGeometry(0.238, 0.016, 8, 26), crimsonMat);
-  trimBot.rotation.x = Math.PI / 2; trimBot.position.y = 0.02;
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.14, 0.14, 14), gloveMat); collar.position.y = 0.39;
-  const collarTrim = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.012, 6, 18), crossBlue);
-  collarTrim.rotation.x = Math.PI / 2; collarTrim.position.y = 0.43;
-  torso.add(waist, jacket, trimBot, collar, collarTrim);
-  [-0.095, 0.095].forEach(bx => {
-    for (let r = 0; r < 4; r++) {
-      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), goldMat);
-      btn.position.set(bx, 0.07 + r * 0.082, 0.258);
-      torso.add(btn);
-    }
-  });
-
-  const head = new THREE.Group(); head.position.set(0, 0.62, 0);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.082, 0.16, 12), skinMat); neck.position.y = -0.22;
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.214, 24, 20), skinMat); skull.scale.set(0.95, 1.04, 0.96);
-  const faceShell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.219, 22, 18, Math.PI * 0.26, Math.PI * 0.48, Math.PI * 0.24, Math.PI * 0.52),
-    new THREE.MeshBasicMaterial({ map: makeWorriedMuqueFace(), transparent: true })
-  );
-  faceShell.scale.set(0.95, 1.04, 0.96);
-  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.240, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.50), hairMat);
-  hairTop.position.set(0, 0.055, -0.045);
-  const hairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.236, 0.282, 0.35, 20, 1, false, Math.PI * 0.62, Math.PI * 0.76), hairMat);
-  hairBack.position.set(0, -0.06, -0.02);
-  [-1, 1].forEach(side => {
-    const lock = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.028, 0.36, 10), hairMat);
-    lock.position.set(side * 0.198, -0.05, 0.04); lock.rotation.set(0.06, 0, side * 0.08);
-    const bang = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.012, 0.15, 8), hairMat);
-    bang.position.set(side * 0.095, 0.145, 0.188); bang.rotation.set(0.28, 0, side * 0.25);
-    head.add(lock, bang);
-  });
-  const crownBase = new THREE.Mesh(new THREE.TorusGeometry(0.178, 0.022, 8, 24), crownMat);
-  crownBase.rotation.x = Math.PI / 2; crownBase.position.set(0, 0.232, -0.01);
-  head.add(crownBase);
-  for (let k = 0; k < 5; k++) {
-    const a = -0.95 + k * 0.475;
-    const px = Math.sin(a) * 0.178, pz = Math.cos(a) * 0.178 - 0.01;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.10, 4), crownMat); spike.position.set(px, 0.278, pz);
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.090, 0.015), crossBlue); crossV.position.set(px, 0.352, pz);
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.015, 0.015), crossBlue); crossH.position.set(px, 0.364, pz);
-    head.add(spike, crossV, crossH);
-  }
-  const crownGlow = makeStrobeSprite('rgba(64,148,255,0.48)', 0.56); crownGlow.position.set(0, 0.36, 0.04);
-  head.add(neck, skull, faceShell, hairTop, hairBack, crownGlow);
-  torso.add(head);
-
-  const makeArm = (side) => {
-    const aGrp = new THREE.Group(); aGrp.position.set(side * 0.32, 0.28, 0);
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.128, 16, 12), dressMat);
-    puff.scale.set(0.95, 1.22, 0.95); puff.position.set(0, -0.06, 0);
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.32, 12), dressMat); upper.position.y = -0.22;
-    const redCuff = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.013, 6, 14), crimsonMat);
-    redCuff.rotation.x = Math.PI / 2; redCuff.position.y = -0.38;
-    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.30, 12), gloveMat); forearm.position.y = -0.52;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), gloveMat); hand.position.set(0, -0.68, 0.02);
-    aGrp.add(puff, upper, redCuff, forearm, hand);
-    return aGrp;
-  };
-  const armL = makeArm(-1), armR = makeArm(1);
-  armR.rotation.x = -0.92;
-  const torchShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.42, 8), gloveMat);
-  torchShaft.rotation.x = Math.PI / 2; torchShaft.position.set(0, -0.70, 0.14);
-  const torchGlow = makeStrobeSprite('rgba(255,186,92,0.88)', 1.25); torchGlow.position.set(0, -0.72, 0.36);
-  const torchLight = new THREE.PointLight(0xffb05c, 1.15, 16); torchLight.position.set(0, -0.55, 0.55);
-  armR.add(torchShaft, torchGlow, torchLight);
-  torso.add(armL, armR);
-  const faceRim = new THREE.PointLight(0x6da6f0, 0.68, 10); faceRim.position.set(-0.35, 2.65, 1.35);
-  const warmKey = new THREE.PointLight(0xffa452, 0.62, 12); warmKey.position.set(0.55, 2.05, 1.6);
-  p2.add(torso, faceRim, warmKey);
-  p2.scale.setScalar(1.92);
-  p2.position.set(2.2, -3.4, -27);
-  grp.add(p2);
-
+  // Dust kick-up puff emitted during P2's sprint-to-skid stop right in front of the canopy!
   const skidDust = new THREE.Sprite(new THREE.SpriteMaterial({
     map: makeNebTex([168, 134, 112], 3.1, false), transparent: true, depthWrite: false, opacity: 0.0
   }));
-  skidDust.position.set(0.6, -2.5, -10.5); skidDust.scale.set(5.5, 2.8, 1);
+  skidDust.position.set(0.6, -2.6, -10.5); skidDust.scale.set(5.5, 2.8, 1);
   grp.add(skidDust);
+
+  function setP2Quality(q) {
+    if (p2Char && p2Char.quality === q) return;
+    p2Mount.remove(p2Char.root);
+    p2Char = buildP2Character(q);
+    p2Mount.add(p2Char.root);
+  }
 
   let walkProg = 0, walkDelay = 0;
   return {
     grp,
+    setP2Quality,
+    getP2Quality: () => p2Char.quality,
     reset() {
       walkProg = 0; walkDelay = 0;
-      p2.position.set(2.2, -3.4, -27);
-      torso.rotation.set(0, 0, 0);
-      head.rotation.set(0, 0, 0);
+      p2Mount.position.set(2.2, -3.4, -27);
+      p2Mount.rotation.set(0, 0, 0);
       skidDust.material.opacity = 0;
     },
     update(dt, t) {
       if (!grp.visible) return;
-      flareLight.intensity = 2.8 + Math.sin(t * 14) * 0.8 + Math.cos(t * 23) * 0.4;
-      flareSprite.scale.setScalar(6.8 + Math.sin(t * 16) * 0.8);
+      flareLight.intensity = 1.65 + Math.sin(t * 14) * 0.45 + Math.cos(t * 23) * 0.2;
+      flareSprite.scale.setScalar(4.8 + Math.sin(t * 16) * 0.55);
       for (const sm of smokes) {
         sm.sp.position.y += sm.speed * dt;
         sm.sp.position.x += sm.drift * dt;
@@ -1067,23 +937,14 @@ export function buildCrashLandingScene() {
       walkDelay += dt;
       if (walkDelay > 1.35) walkProg = Math.min(1, walkProg + dt * 0.34);
       const easeOut = 1 - Math.pow(1 - walkProg, 2.4);
-      const z = -27 + easeOut * 17.2; // rushes cleanly to z = -9.8 right above the center dash!
+      const z = -27 + easeOut * 17.2; // arrives cleanly at z = -9.8 above center dash!
       const sprinting = walkDelay > 1.35 && walkProg < 0.82;
       const skidding = walkProg >= 0.82 && walkProg < 1.0;
-      const bob = sprinting ? Math.abs(Math.sin(t * 9.5)) * 0.24 : Math.sin(t * 2.2) * 0.03;
-      p2.position.set(2.2 - easeOut * 1.85, -3.4 + easeOut * 0.65 + bob, z);
-      const stride = sprinting ? Math.sin(t * 9.5) * 0.62 : (skidding ? 0.38 : 0);
-      legL.rotation.x = stride;
-      legR.rotation.x = skidding ? -0.45 : -stride;
-      const targetLean = sprinting ? 0.26 : (skidding ? -0.20 : 0.09);
-      torso.rotation.x += (targetLean - torso.rotation.x) * Math.min(1, dt * 8);
-      armL.rotation.x = sprinting ? -stride * 0.85 : (skidding ? -0.42 : -0.18);
-      armR.rotation.x = sprinting ? -0.78 + stride * 0.25 : -1.02 + Math.sin(t * 2.6) * 0.04;
-      const dustTarget = skidding ? 0.55 : 0.0;
+      const bob = sprinting ? Math.abs(Math.sin(t * 9.5)) * 0.18 : 0;
+      p2Mount.position.set(2.0 - easeOut * 1.65, -3.15 + easeOut * 0.55 + bob, z);
+      p2Char.update(dt, t, { sprinting, skidding, speaking: walkProg >= 0.82, showTorch: true });
+      const dustTarget = skidding ? 0.45 : 0.0;
       skidDust.material.opacity += (dustTarget - skidDust.material.opacity) * Math.min(1, dt * 3.5);
-      head.rotation.y = Math.sin(t * 1.3) * 0.09 - 0.04;
-      head.rotation.x = walkProg >= 0.82 ? -0.08 + Math.sin(t * 1.8) * 0.03 : -0.14;
-      head.rotation.z = walkProg >= 0.9 ? 0.06 * Math.sin(t * 0.9) : 0;
     }
   };
 }

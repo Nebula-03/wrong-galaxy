@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter I: The Dead Band</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -28,6 +28,7 @@
     <div class="title-btns">
       <button id="enter-btn" class="primary">PRE-FLIGHT GUIDE &amp; LAUNCH</button>
       <button id="preview-gal-btn">Explore Hoag's Object</button>
+      <button id="title-p2-btn">Inspect P2 [P]</button>
       <button id="goto-ch2-btn" disabled title="Clear Chapter I to unlock Chapter II">🔒 Chapter II (Clear Ch I)</button>
       <button id="title-snd-btn">Audio: Off</button>
     </div>
@@ -146,6 +147,7 @@
     <div class="title-meta" id="end-stats"></div>
     <div class="title-btns" style="margin-top:10px;margin-bottom:6px">
       <button id="end-ch2" class="primary" onclick="location.href='chapter2.html'">Continue to Chapter II →</button>
+      <button id="end-p2">Inspect P2</button>
       <button id="end-replay">Replay Chapter I</button>
       <button id="end-gal">Inspect M64 Sky [G]</button>
     </div>
@@ -247,7 +249,33 @@
   <b>W/S</b> Throttle · <b>A/D</b> Yaw · <b>↑/↓</b> Pitch · <b>Q/E</b> Roll · <b>Shift</b> Burn · <b>Space</b> Brake · <b>1–6</b> Switches · <b>F</b> Sync · <b>T</b> SOS Radio (P2) · <b>G</b> Galaxy · <b>C</b> Cam · <b>H</b> Guide
 </div>
 
+<!-- Close-Up P2 Character Inspection Studio (Front / 3/4 / Face / Side / Back + High / Med / Low) -->
+<div id="p2-inspector" class="hidden">
+  <div id="p2-insp-head">
+    <div>
+      <div class="eyebrow" style="margin-bottom:2px">RV-04 · Crew Inspection Studio</div>
+      <div id="p2-insp-title">P2 · Spacecraft Officer <span id="p2-q-label" class="p2-q-pill">HIGH</span></div>
+    </div>
+    <button id="p2-close">Close [P / Esc]</button>
+  </div>
+  <div id="p2-insp-bar">
+    <div class="p2-group">
+      <button data-view="front" class="on">Front</button>
+      <button data-view="threeq">3/4 View</button>
+      <button data-view="face">Face Close-Up</button>
+      <button data-view="side">Side</button>
+      <button data-view="back">Back</button>
+    </div>
+    <div class="p2-group">
+      <button data-q="high" class="on">High</button>
+      <button data-q="medium">Medium</button>
+      <button data-q="low">Low</button>
+    </div>
+    <span class="p2-hint">Drag to orbit · Scroll to zoom</span>
+  </div>
+</div>
+
 <script src="three.min.js"></script>
-<script type="module" src="src/main.js?v=28"></script>
+<script type="module" src="src/main.js?v=29"></script>
 </body>
 </html>
