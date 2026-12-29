@@ -392,6 +392,47 @@
   pointer-events: none; white-space: nowrap;
 }
 
+/* Close-Up 3D P1 Mechanic & Hand-Grab Studio */
+#p1-inspect-modal {
+  position: fixed; inset: 0; z-index: 36;
+  background: #0b111a;
+  display: flex; flex-direction: column;
+}
+#p1-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#p1-canvas:active { cursor: grabbing; }
+#p1-top-hud {
+  position: fixed; top: 16px; left: 16px; right: 16px;
+  display: flex; justify-content: space-between; align-items: center;
+  pointer-events: none;
+}
+#p1-top-hud button { pointer-events: auto; padding: 7px 14px; font-size: 11.5px; }
+#p1-spec-badge {
+  padding: 6px 12px; border-radius: 7px; font-size: 10.5px; letter-spacing: 0.12em;
+  color: #dbe8f4; background: rgba(7, 13, 22, 0.82);
+  border: 1px solid rgba(168, 45, 37, 0.48); backdrop-filter: blur(8px);
+}
+#p1-controls {
+  position: fixed; bottom: 34px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; justify-content: center;
+  max-width: calc(100vw - 16px); overflow-x: auto;
+  padding: 5px 8px; border-radius: 9px;
+  background: rgba(7, 13, 22, 0.84); border: 1px solid rgba(110, 180, 215, 0.30);
+  backdrop-filter: blur(8px);
+}
+#p1-controls button {
+  padding: 4px 8px; border-radius: 5px; font-size: 10px; letter-spacing: 0.03em; white-space: nowrap;
+  background: rgba(16, 26, 40, 0.88); border: 1px solid rgba(130, 165, 198, 0.32);
+  color: #dbe8f4; cursor: pointer;
+}
+#p1-controls button.active {
+  border-color: #62f5c8; color: #62f5c8; background: rgba(14, 48, 46, 0.90);
+}
+#p1-hint {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  font-size: 10.5px; color: rgba(195, 214, 232, 0.68); letter-spacing: 0.05em;
+  pointer-events: none; white-space: nowrap;
+}
+
 @media (max-width: 720px) {
   .rx-layout { grid-template-columns: 1fr; }
   .rep-list { grid-template-columns: 1fr; }

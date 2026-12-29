@@ -3,7 +3,7 @@
 // real gravitational-lensing shear anomaly inspired by solar-system-4d!
 
 import { makeRockMaps, makeHullPBRMaps, makeBraidedCableMaps, buildAlienPlanet } from './textures.js?v=19';
-import { buildP2Character } from './p2_character.js?v=1';
+import { buildP2Character } from './p2_character.js?v=3';
 
 function makeParabolicDish(radius = 3.2, depth = 1.1, segs = 28) {
   const pts = [];

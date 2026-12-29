@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=11">
+<link rel="stylesheet" href="ch2.css?v=13">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -44,6 +44,8 @@
   </div>
   <div class="top-actions">
     <button id="btn-mouselook" title="Toggle Free FPS Mouse Look (Tab / Esc)">Mouse Look</button>
+    <button id="btn-cam-mode" title="Toggle First-Person / Third-Person (V)">1P View</button>
+    <button id="btn-p1-inspect" title="Inspect P1 Mechanic Model (O)">P1 View</button>
     <button id="btn-p2-inspect" title="Inspect P2 Character Close-Up (P)">P2 View</button>
     <button id="btn-talk" title="Talk to Muque Live (T)">Talk [T]</button>
     <button id="btn-snd" class="on" title="Mute / Unmute Suspense Music (M)">Music</button>
@@ -127,6 +129,40 @@
     </div>
   </div>
   <div id="p2-hint">Drag to orbit · Scroll to zoom · [P] or [Esc] to return</div>
+</div>
+
+<!-- Close-Up 3D P1 Mechanic & Hand-Grab Inspection Studio (opens with [O] or P1 View button) -->
+<div id="p1-inspect-modal" class="hidden">
+  <canvas id="p1-canvas"></canvas>
+  <div id="p1-top-hud">
+    <div id="p1-spec-badge">P1_MECH_V1 · Seed 20261230 · HIGH</div>
+    <button id="p1-close" class="primary" title="Close (Esc)">Close [Esc]</button>
+  </div>
+  <div id="p1-controls">
+    <div class="p2-ctrl-grp">
+      <button data-p1-view="face">Face</button>
+      <button data-p1-view="front">Front</button>
+      <button data-p1-view="tq" class="active">3/4</button>
+      <button data-p1-view="side">Side</button>
+      <button data-p1-view="back">Back</button>
+      <button data-p1-view="hand">Hand Grab</button>
+    </div>
+    <div class="p2-ctrl-sep"></div>
+    <div class="p2-ctrl-grp">
+      <button data-p1-act="idle" class="active">Idle</button>
+      <button data-p1-act="reach">Reach</button>
+      <button data-p1-act="grab">Grab</button>
+      <button data-p1-act="sip">Sip</button>
+      <button data-p1-act="release">Release</button>
+    </div>
+    <div class="p2-ctrl-sep"></div>
+    <div class="p2-ctrl-grp">
+      <button data-p1-q="low">Low</button>
+      <button data-p1-q="medium">Med</button>
+      <button data-p1-q="high" class="active">High</button>
+    </div>
+  </div>
+  <div id="p1-hint">Drag to orbit · Scroll to zoom · Test Reach/Grab/Sip/Release · [O] or [Esc] to return</div>
 </div>
 
 <!-- Act III: Side-by-Side Signal Comparison Console -->
@@ -401,6 +437,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=59"></script>
+<script type="module" src="src/ch2_main.js?v=64"></script>
 </body>
 </html>

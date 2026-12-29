@@ -493,29 +493,41 @@ export function buildOutpostScene(quality = 'high') {
   muque.setTorchVisible(false);
   grp.add(muque.root);
 
-  // Glowing Violet Vial ("potion") offered right in front of Kael's hand!
+  // Glowing Violet Recovery Vial — held physically in Muque's outstretched gloved hand until P1 grabs it!
   const vial = new THREE.Group();
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xd9b8ff, transparent: true, opacity: 0.42, roughness: 0.1, metalness: 0.2 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xd9b8ff, transparent: true, opacity: 0.44, roughness: 0.1, metalness: 0.2 });
   const liqMat = new THREE.MeshBasicMaterial({ color: 0xb15eff });
-  const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.28, 18), glassMat);
-  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.20, 16), liqMat);
-  liquid.position.y = -0.025;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.062, 0.065, 14), new THREE.MeshStandardMaterial({ color: 0x3b2c4c, metalness: 0.7, roughness: 0.35 }));
-  cap.position.y = 0.165;
-  const vialGlow = makeGlowSprite('rgba(178,88,255,0.92)', 0.78);
-  const vialLight = new THREE.PointLight(0xb258ff, 1.85, 4.5);
+  const flask = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.084, 0.22, 18), glassMat);
+  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.070, 0.16, 16), liqMat);
+  liquid.position.y = -0.02;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.050, 0.052, 14), new THREE.MeshStandardMaterial({ color: 0x3b2c4c, metalness: 0.7, roughness: 0.35 }));
+  cap.position.y = 0.132;
+  const vialGlow = makeGlowSprite('rgba(178,88,255,0.88)', 0.48);
+  const vialLight = new THREE.PointLight(0xb258ff, 0.95, 3.6);
   vial.add(flask, liquid, cap, vialGlow, vialLight);
-  vial.position.set(0.32, 1.38, -0.82);
   vial.visible = false;
   grp.add(vial);
 
-  let drinkProg = 0, drinking = false, drunk = false;
   let muqueState = 'stay'; // stay | leaving | gone
-  let doorOpenGoal = 0, doorSlide = 0, stepAccum = 0;
+  let doorOpenGoal = 0, doorSlide = 0, stepAccum = 0, vialHeldByMuque = false, vialTaken = false;
+  const _handPos = new THREE.Vector3();
   return {
     grp, vial, clickables: outClickables,
-    showVial(show) { vial.visible = show && !drunk; },
-    startDrink() { if (!drunk && !drinking) { drinking = true; drinkProg = 0; } },
+    showVial(show) {
+      vialHeldByMuque = Boolean(show) && !vialTaken;
+      vial.visible = vialHeldByMuque;
+    },
+    grabVial() {
+      // Immediately removes the vial from Muque's hand so P1's viewmodel vial is the ONLY drink visible!
+      vialTaken = true;
+      vialHeldByMuque = false;
+      vial.visible = false;
+    },
+    startDrink() {
+      vialTaken = true;
+      vialHeldByMuque = false;
+      vial.visible = false;
+    },
     setCharQuality(q) {
       const pos = muque.root.position.clone(), ry = muque.root.rotation.y, vis = muque.root.visible;
       grp.remove(muque.root);
@@ -532,15 +544,15 @@ export function buildOutpostScene(quality = 'high') {
     },
     setDoorOpen(open) { doorOpenGoal = open ? 1 : 0; },
     reset() {
-      drinking = false; drunk = false; drinkProg = 0;
+      vialTaken = false; vialHeldByMuque = false;
       muqueState = 'stay'; doorOpenGoal = 0; doorSlide = 0; stepAccum = 0;
       muque.root.visible = true;
       muque.root.position.set(1.05, 0, -2.9);
       muque.root.rotation.y = -0.32;
       muque.setTorchVisible(false);
       outDoor.position.z = -2.15;
-      vial.visible = false; vial.position.set(0.32, 1.38, -0.82); vial.rotation.set(0, 0, 0);
-      liquid.scale.set(1, 1, 1); vialLight.intensity = 1.85;
+      vial.visible = false; vial.rotation.set(0, 0, 0);
+      liquid.scale.set(1, 1, 1); vialLight.intensity = 0.95;
     },
     update(dt, t, onStep) {
       flareLight.intensity = 2.6 + Math.sin(t * 14) * 0.7;
@@ -573,24 +585,21 @@ export function buildOutpostScene(quality = 'high') {
       } else if (muqueState === 'stay') {
         muque.root.position.y = 0;
         muque.update(dt, t, { sprinting: false, speaking: true, showTorch: false });
-        if (vial.visible && !drinking) {
-          muque.armL.rotation.x = -0.58 + Math.sin(t * 1.4) * 0.03;
-          muque.armL.rotation.z = -0.06;
+        if (vialHeldByMuque && !vialTaken) {
+          // Muque gently raises her left arm forward, holding the violet drink out to P1!
+          muque.armL.rotation.x = -1.16 + Math.sin(t * 1.6) * 0.03;
+          muque.armL.rotation.z = -0.18;
+          muque.root.updateMatrixWorld(true);
+          _handPos.set(0, -0.58, 0.06);
+          muque.armL.localToWorld(_handPos);
+          grp.worldToLocal(_handPos);
+          vial.position.copy(_handPos);
+          vial.rotation.set(0.08, t * 0.6, 0);
+          vial.visible = true;
+          vialLight.intensity = 0.85 + Math.sin(t * 3.8) * 0.16;
+        } else {
+          vial.visible = false;
         }
-      }
-
-      if (vial.visible && !drinking) {
-        vial.position.y = 1.38 + Math.sin(t * 2.4) * 0.025;
-        vial.rotation.y = t * 0.8;
-      }
-      if (drinking) {
-        drinkProg = Math.min(1, drinkProg + dt * 0.82);
-        const e = Math.sin(drinkProg * Math.PI);
-        vial.position.set(0.32 * (1 - e), 1.38 + e * 0.16, -0.82 + e * 0.42);
-        vial.rotation.z = e * 1.45;
-        liquid.scale.y = Math.max(0.05, 1 - drinkProg);
-        vialLight.intensity = 1.85 * (1 - drinkProg * 0.85);
-        if (drinkProg >= 1) { drinking = false; drunk = true; vial.visible = false; }
       }
     }
   };

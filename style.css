@@ -348,6 +348,7 @@ button.confirm-teal {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
   pointer-events: auto;
 }
+#p2-close { margin-top: 38px; }
 #p2-insp-title { font-size: 16px; font-weight: 700; color: #f0f5fa; letter-spacing: 0.06em; }
 .p2-q-pill {
   font-size: 10px; font-weight: 700; letter-spacing: 0.14em; color: #63d8c4;

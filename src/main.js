@@ -11,8 +11,8 @@ import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=20';
-import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=27';
-import { buildP2Character } from './p2_character.js?v=1';
+import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=29';
+import { buildP2Character } from './p2_character.js?v=3';
 import { loadPlanetGLBIfPresent } from './gltf_loader.js?v=1';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 
@@ -95,10 +95,10 @@ const p2Cam = new THREE.PerspectiveCamera(36, 1, 0.05, 50);
 const p2Env = buildSciFiEnvMap(renderer, 0.55);
 if (p2Env) p2Scene.environment = p2Env;
 
-const p2Key = new THREE.DirectionalLight(0xffe6d0, 1.35); p2Key.position.set(2.2, 2.8, 3.0);
-const p2Rim = new THREE.DirectionalLight(0x7ac6f5, 1.15); p2Rim.position.set(-2.6, 2.2, -2.4);
-const p2Fill = new THREE.DirectionalLight(0x9cb4d6, 0.58); p2Fill.position.set(-2.0, 0.8, 2.4);
-const p2Amb = new THREE.HemisphereLight(0x6d86a6, 0x161c24, 0.48);
+const p2Key = new THREE.DirectionalLight(0xffdfc4, 1.48); p2Key.position.set(3.0, 3.2, 2.2);
+const p2Rim = new THREE.DirectionalLight(0x7ac6f5, 1.28); p2Rim.position.set(-2.6, 2.3, -2.4);
+const p2Fill = new THREE.DirectionalLight(0x8aa4c8, 0.38); p2Fill.position.set(-2.4, 0.7, 2.2);
+const p2Amb = new THREE.HemisphereLight(0x637d9c, 0x121720, 0.34);
 p2Scene.add(p2Key, p2Rim, p2Fill, p2Amb);
 
 const p2Deck = new THREE.Mesh(
@@ -122,8 +122,8 @@ const p2Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.
 p2Bloom.exposure = 0.98;
 p2Composer.addPass(p2Bloom);
 
-let p2Theta = 0.0, p2Phi = 1.44, p2Dist = 2.65, p2TargetY = 1.12;
-let p2ThetaGoal = 0.0, p2PhiGoal = 1.44, p2DistGoal = 2.65, p2TargetYGoal = 1.12;
+let p2Theta = 0.0, p2Phi = 1.46, p2Dist = 3.95, p2TargetY = 0.84;
+let p2ThetaGoal = 0.0, p2PhiGoal = 1.46, p2DistGoal = 3.95, p2TargetYGoal = 0.84;
 let p2PrevMode = 'title';
 const p2InspectorUi = document.getElementById('p2-inspector');
 const p2QualityLabel = document.getElementById('p2-q-label');
@@ -147,7 +147,8 @@ function openP2Inspector() {
   p2PrevMode = mode;
   mode = 'p2inspect';
   setP2QualityAll(settings.characterQuality || 'high');
-  p2ThetaGoal = 0.0; p2PhiGoal = 1.44; p2DistGoal = 2.65; p2TargetYGoal = 1.12;
+  p2ThetaGoal = 0.0; p2PhiGoal = 1.46; p2DistGoal = 3.95; p2TargetYGoal = 0.84;
+  document.querySelectorAll('#p2-inspector [data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === 'front'));
   if (p2InspectorUi) p2InspectorUi.classList.remove('hidden');
   titleScreen.classList.add('hidden'); ch1End.classList.add('hidden');
   topBar.classList.add('hidden'); ctrlHint.classList.add('hidden');
@@ -164,11 +165,11 @@ function closeP2Inspector() {
 }
 
 const P2_PRESETS = {
-  front:  { theta: 0.0,           phi: 1.46, dist: 2.55, ty: 1.04 },
-  threeq: { theta: 0.62,          phi: 1.42, dist: 2.45, ty: 1.06 },
-  face:   { theta: 0.14,          phi: 1.50, dist: 0.88, ty: 1.66 },
-  side:   { theta: Math.PI * 0.5, phi: 1.46, dist: 2.55, ty: 1.04 },
-  back:   { theta: Math.PI,       phi: 1.44, dist: 2.60, ty: 1.04 }
+  front:  { theta: 0.0,           phi: 1.46, dist: 3.95, ty: 0.84 },
+  threeq: { theta: 0.62,          phi: 1.42, dist: 3.90, ty: 0.86 },
+  face:   { theta: 0.14,          phi: 1.50, dist: 0.92, ty: 1.63 },
+  side:   { theta: Math.PI * 0.5, phi: 1.46, dist: 3.95, ty: 0.84 },
+  back:   { theta: Math.PI,       phi: 1.44, dist: 3.95, ty: 0.84 }
 };
 document.querySelectorAll('#p2-inspector [data-view]').forEach(btn => {
   btn.addEventListener('click', () => {

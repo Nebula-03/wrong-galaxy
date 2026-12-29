@@ -109,6 +109,7 @@ export function buildViewmodelRig() {
 
   let activeTool = 'none';
   let drawProg = 0;
+  let drinkAnimT = 0;
   let recoil = 0;
   let flashT = 0;
   let swayX = 0, swayY = 0;
@@ -127,6 +128,7 @@ export function buildViewmodelRig() {
       if (name === activeTool) return;
       activeTool = name;
       drawProg = 0;
+      if (name === 'vial') drinkAnimT = 0;
       rifle.visible = name === 'rifle';
       vial.visible = name === 'vial';
       cell.visible = name === 'cell';
@@ -170,9 +172,25 @@ export function buildViewmodelRig() {
       const crouchDrop = crouching ? -0.022 : 0;
 
       if (activeTool === 'vial' && drinking) {
-        obj.position.set(0.06, -0.04, -0.34);
-        obj.rotation.set(-0.95, 0.15, 0.28);
+        // Smooth 2-stage animation: grab from Muque toward foreground -> raise & tilt to sip -> lower!
+        drinkAnimT = Math.min(2.6, drinkAnimT + dt);
+        const pGrab = Math.min(1, drinkAnimT / 0.65);
+        const eGrab = 1 - Math.pow(1 - pGrab, 3);
+        const pSip = Math.max(0, Math.min(1, (drinkAnimT - 0.65) / 1.55));
+        const eSip = Math.sin(pSip * Math.PI);
+        obj.position.set(
+          0.26 * (1 - eGrab) + 0.07 * eGrab - eSip * 0.03,
+          -0.28 * (1 - eGrab) + (-0.15) * eGrab + eSip * 0.14,
+          -0.78 * (1 - eGrab) + (-0.42) * eGrab + eSip * 0.08
+        );
+        obj.rotation.set(
+          -0.10 - eSip * 1.12,
+          0.12 * eGrab,
+          0.10 + eSip * 0.24
+        );
+        liquid.scale.y = Math.max(0.08, 1 - Math.max(0, (drinkAnimT - 0.75) / 1.25));
       } else {
+        liquid.scale.y = 1;
         obj.position.set(
           off.x + bx + swayX,
           off.y - by + swayY + drawDrop + crouchDrop,

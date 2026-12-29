@@ -13,10 +13,12 @@ import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=3';
 import { mountAuthUI, saveCloudProgress, getPlayerName } from './auth.js?v=5';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=31';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=32';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
-import { buildViewmodelRig } from './viewmodel.js?v=2';
+import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
+import { buildP1Character } from './p1_character.js?v=4';
+import { createP1Inspector } from './p1_inspector.js?v=4';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -701,15 +703,104 @@ function applyCharQuality(q) {
   outpost.setCharQuality?.(next);
   shipExt.setCharQuality?.(next);
   bridge.setCharQuality?.(next);
+  rebuildP1(next);
   applySoftShadowsToGroup(outpost.grp);
   applySoftShadowsToGroup(shipExt.grp);
   applySoftShadowsToGroup(bridge.grp);
+  p1Inspector.syncQuality(next);
   p2Inspector.syncQuality(next);
+}
+
+// ---------- Shared P1 Mechanic Rig (1P & 3P Single Rig!) ----------
+let p1 = buildP1Character(curCharQ);
+scene.add(p1.root);
+let camMode = 'fp';       // 'fp' | 'tp'
+let camBlend = 0;         // 0 = pure 1P, 1 = pure 3P (smooth transition!)
+let p1DrinkSeqT = -1;     // -1 = inactive, >=0 active grab->sip->release timeline
+let p1DrinkAttached = false;
+const p1HeldVial = (() => {
+  const g = new THREE.Group();
+  const gl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.042, 0.135, 16),
+    new THREE.MeshStandardMaterial({ color: 0xd9b8ff, transparent: true, opacity: 0.48, roughness: 0.1, metalness: 0.2 })
+  );
+  const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.035, 0.095, 14), new THREE.MeshBasicMaterial({ color: 0xb15eff }));
+  liq.position.y = -0.012;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.026, 12), new THREE.MeshStandardMaterial({ color: 0x3b2c4c, roughness: 0.4, metalness: 0.7 }));
+  cap.position.y = 0.08;
+  const light = new THREE.PointLight(0xb258ff, 0.9, 2.2);
+  g.add(gl, liq, cap, light);
+  g.userData.liq = liq;
+  return g;
+})();
+
+function rebuildP1(q) {
+  const pos = p1.root.position.clone(), ry = p1.root.rotation.y, vis = p1.root.visible;
+  p1.releaseDrink();
+  scene.remove(p1.root);
+  p1.dispose();
+  p1 = buildP1Character(q);
+  p1.setCameraMode(camMode);
+  p1.root.position.copy(pos); p1.root.rotation.y = ry; p1.root.visible = vis;
+  if (p1DrinkAttached) p1.attachDrink(p1HeldVial);
+  scene.add(p1.root);
+}
+
+const btnCamMode = document.getElementById('btn-cam-mode');
+function toggleCameraMode(force = null) {
+  camMode = force ? (force === 'tp' ? 'tp' : 'fp') : (camMode === 'fp' ? 'tp' : 'fp');
+  p1.setCameraMode(camMode);
+  if (btnCamMode) {
+    btnCamMode.textContent = camMode === 'tp' ? '3P View' : '1P View';
+    btnCamMode.classList.toggle('on', camMode === 'tp');
+  }
+}
+btnCamMode?.addEventListener('click', () => toggleCameraMode());
+
+// Smooth third-person camera collision clamping (never clips through Outpost/Bridge walls!)
+function resolveTPCameraPos(px, py, pz, yaw, pitch, dist = 2.65, shoulder = 0.46) {
+  const backX = Math.sin(yaw) * Math.cos(pitch);
+  const backZ = Math.cos(yaw) * Math.cos(pitch);
+  const rightX = Math.cos(yaw);
+  const rightZ = -Math.sin(yaw);
+  const insideOk = (x, z) => {
+    if (stage === 'outpost' || stage === 'mission') {
+      return x > -4.05 && x < 4.05 && z > -4.15 && z < 2.75;
+    }
+    if (stage === 'bridge' || stage === 'explore' || stage === 'compare' || stage === 'decision' || (stage === 'finale' && finaleStep !== 'search' && finaleStep !== 'searching' && finaleStep !== 'blast2' && finaleStep !== 'check' && finaleStep !== 'blast3')) {
+      return (Math.hypot(x, z) <= 3.72 && z <= 2.65) || (bridge.isAirlockOpen() && Math.abs(x) <= 0.88 && z > 2.25 && z <= 8.20);
+    }
+    return true;
+  };
+  let best = 0;
+  const steps = 12;
+  for (let i = 1; i <= steps; i++) {
+    const f = i / steps;
+    const tx = px + (backX * dist + rightX * shoulder) * f;
+    const tz = pz + (backZ * dist + rightZ * shoulder) * f;
+    if (insideOk(tx, tz)) best = f;
+    else break;
+  }
+  const safeF = Math.max(0.18, best);
+  return {
+    x: px + (backX * dist + rightX * shoulder) * safeF,
+    y: Math.max(0.65, Math.min(3.05, py + 0.16 + Math.sin(-pitch) * dist * safeF)),
+    z: pz + (backZ * dist + rightZ * shoulder) * safeF
+  };
 }
 
 // ---------- Audio, Shared Settings & Narrative Logs ----------
 const audio = new Chapter2Audio();
 audio.applyVolumes(settings.volumes);
+const p1Inspector = createP1Inspector({
+  getQuality: () => settings.characterQuality || 'high',
+  onQualityChange: q => {
+    applyCharQuality(q);
+    saveSettings(settings);
+    settingsUI.sync();
+    saveCloudProgress({ settings });
+  }
+});
 const p2Inspector = createP2Inspector({
   getQuality: () => settings.characterQuality || 'high',
   onQualityChange: q => {
@@ -770,6 +861,8 @@ const authUI = mountAuthUI({
   }
 });
 document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
+document.getElementById('btn-p1-inspect')?.addEventListener('click', () => p1Inspector.open('tq'));
+document.getElementById('btn-p2-inspect')?.addEventListener('click', () => p2Inspector.open('tq'));
 document.getElementById('btn-p2-inspect')?.addEventListener('click', () => p2Inspector.open('tq'));
 const logQueue = [];
 let logTimer = 0;
@@ -1004,6 +1097,7 @@ function startChapter2() {
   clearTimers();
   logQueue.length = 0; logTimer = 0; breathPause = 0; audio.stopSpeech();
   walkX = 0; walkZ = 0.65; walkStepAccum = 0; outYaw = 0; outYawGoal = 0;
+  p1DrinkSeqT = -1; if (p1DrinkAttached) { p1.releaseDrink(); p1DrinkAttached = false; }
   doneStations.clear();
   cmpPlayed = { buoy: false, m64: false, both: false };
   inventory.clear(); discoveries.clear(); cellSlotted = false; rifleEquipped = false;
@@ -1060,26 +1154,30 @@ function startChapter2() {
   timers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1650));
   timers.push(setTimeout(() => {
     eyelids.className = 'squint';
-    log('MUQUE', `Hey, ${getPlayerName()}. Easy — I'm Muque. I pulled you out of your wreck before the hull gave out.`, 6.0, true, 'warm');
+    log('MUQUE', `Easy, ${getPlayerName()}… are you alright? I'm Muque. I pulled you out of your wreck before the hull gave out.`, 6.2, true, 'warm');
   }, 2400));
   timers.push(setTimeout(() => {
     eyelids.className = '';
     log('KAEL', "My head… who… where am I?", 4.2, true, 'weak');
-  }, 6200));
+  }, 6800));
   timers.push(setTimeout(() => {
-    log('MUQUE', "Drink this violet vial — it'll clear the fog, then I'll tell you what's happening here.", 5.6, true, 'warm');
+    // Only Muque holds & shows the single violet drink now (viewmodel stays hidden until P1 grabs it!)
     outpost.showVial(true);
     act1Step = 'offer';
-    objLine.textContent = 'Drink the glowing violet vial';
-  }, 9600));
+    log('MUQUE', "Here — take this violet drink. It'll clear the fog and help you feel better.", 5.8, true, 'warm');
+    objLine.textContent = 'Take the violet drink from Muque (Click / H)';
+  }, 10200));
 }
 
 function drinkVioletVial() {
   if (act1Step !== 'offer') return;
   act1Step = 'drinking';
   setPrompt('');
-  outpost.startDrink();
-  vmDrinkT = 2.0;
+  outpost.grabVial(); // remove vial from Muque's hand immediately — ZERO duplicate!
+  p1DrinkSeqT = 0;     // drives P1's real shared rig: reach -> attach -> sip -> release (works in 1P & 3P!)
+  p1DrinkAttached = false;
+  p1HeldVial.userData.liq.scale.y = 1;
+  vmDrinkT = 0;       // keep disconnected old viewmodel hidden during Act I drink!
   audio.drinkPotion();
   canvas.className = 'recovering';
   log('KAEL', "Whoa… tastes like cold lightning. Everything's sharpening up.", 4.6, true, 'amazed');
@@ -2071,13 +2169,23 @@ window.addEventListener('keydown', e => {
   if (k === 'escape' && armOpen) { closeArmoryPanel(); return; }
   if (k === 'escape' && rxOpen) { closeReactorPanel(); return; }
   if (k === 'escape' && smOpen) { closeStarMap(); return; }
+  if (k === 'escape' && p1Inspector.isOpen()) { p1Inspector.close(); return; }
   if (k === 'escape' && p2Inspector.isOpen()) { p2Inspector.close(); return; }
+  if (k === 'o' && !e.repeat && stage !== 'trials') {
+    if (p1Inspector.isOpen()) p1Inspector.close();
+    else p1Inspector.open('tq');
+    return;
+  }
   if (k === 'p' && !e.repeat && stage !== 'trials') {
     if (p2Inspector.isOpen()) p2Inspector.close();
     else p2Inspector.open('tq');
     return;
   }
-  if (p2Inspector.isOpen()) return;
+  if (k === 'v' && !e.repeat && stage !== 'trials' && stage !== 'mission') {
+    toggleCameraMode();
+    return;
+  }
+  if (p1Inspector.isOpen() || p2Inspector.isOpen()) return;
   if (smOpen || rxOpen || armOpen) return;
   const K = settings.keys;
   keys.add(k);
@@ -2305,13 +2413,55 @@ function loop(now) {
     camera.updateProjectionMatrix();
   }
 
-  // Keep foreground viewmodel synced with equipped tool / carried Aux Cell / Act I Violet Vial!
-  const wantTool = (stage === 'trials' || isRestingOnBunk || stage === 'mission' || (stage === 'finale' && finaleStep === 'launch'))
+  // Sync shared P1 rig position, visibility, grounded gait, grab->sip->release IK & smooth 1P/3P camera blend!
+  const p1Show = stage !== 'trials' && stage !== 'mission' && !isRestingOnBunk && !(stage === 'finale' && finaleStep === 'launch');
+  p1.root.visible = p1Show;
+  camBlend += ((camMode === 'tp' ? 1 : 0) - camBlend) * Math.min(1, dt * 7.5);
+  let p1GrabPhase = 'idle';
+  if (p1DrinkSeqT >= 0) {
+    p1DrinkSeqT += dt;
+    if (p1DrinkSeqT < 0.45) {
+      p1GrabPhase = 'reach';
+    } else if (p1DrinkSeqT < 1.15) {
+      p1GrabPhase = 'grab';
+      if (!p1DrinkAttached) { p1.attachDrink(p1HeldVial); p1DrinkAttached = true; }
+    } else if (p1DrinkSeqT < 2.75) {
+      p1GrabPhase = 'sip';
+      p1HeldVial.userData.liq.scale.y = Math.max(0.06, 1 - (p1DrinkSeqT - 1.15) / 1.4);
+    } else if (p1DrinkSeqT < 3.45) {
+      p1GrabPhase = 'release';
+      if (p1DrinkAttached) { p1.releaseDrink(); p1DrinkAttached = false; }
+    } else {
+      p1DrinkSeqT = -1;
+    }
+  }
+  if (p1Show) {
+    const isExt = stage === 'exterior' || (stage === 'finale' && (finaleStep === 'search' || finaleStep === 'searching' || finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3'));
+    const curX = isExt ? extWalkX : walkX;
+    const curZ = isExt ? extWalkZ : walkZ;
+    const curYaw = isExt ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);
+    const curPitch = isExt ? extPitch : bridgePitch;
+    const curSpd = isExt ? Math.hypot(extVX, extVZ) : Math.hypot(walkVX, walkVZ);
+    const p1Scale = isExt ? 1.22 : (stage === 'outpost' ? 1.02 : 1.12);
+    p1.root.scale.setScalar(p1Scale);
+    const backOff = camMode === 'fp' ? 0.18 * (1 - camBlend) : 0;
+    p1.root.position.set(curX + Math.sin(curYaw) * backOff, 0, curZ + Math.cos(curYaw) * backOff);
+    p1.root.rotation.y = curYaw + Math.PI;
+    p1.update(dt, t, {
+      speed: curSpd,
+      sprinting: onFootSprint,
+      crouching: isCrouching,
+      grabPhase: p1GrabPhase,
+      drinkTargetWorld: outpost.vial?.position
+    });
+  }
+
+  // Keep foreground viewmodel synced for tools/rifle/cell/patch (hidden in 3P & during P1's shared-rig drink!)
+  const wantTool = (camMode === 'tp' || stage === 'trials' || isRestingOnBunk || stage === 'mission' || p1DrinkSeqT >= 0 || (stage === 'finale' && finaleStep === 'launch'))
     ? 'none'
-    : (stage === 'outpost' && (act1Step === 'offer' || vmDrinkT > 0) ? 'vial'
-      : (rifleEquipped ? 'rifle'
-        : (inventory.has('cell') && !cellSlotted ? 'cell'
-          : (inventory.has('patch') && stage !== 'exterior' ? 'patch' : 'none'))));
+    : (rifleEquipped ? 'rifle'
+      : (inventory.has('cell') && !cellSlotted ? 'cell'
+        : (inventory.has('patch') && stage !== 'exterior' ? 'patch' : 'none')));
   viewmodel.setTool(wantTool);
   const moveSpdRatio = Math.min(1, Math.hypot(walkVX, walkVZ, extVX, extVZ) / (onFootSprint ? 10 : 4.2));
   viewmodel.update(dt, t, {
@@ -2553,6 +2703,21 @@ function loop(now) {
     camera.position.set(walkX, 1.85 + bob + crouchY + camDipY, walkZ);
     camera.rotation.set(bridgePitch, bridgeYaw, 0);
     if (stage === 'compare') drawCompareWaves(t);
+  }
+
+  // Apply smooth Third-Person over-the-shoulder offset AFTER the frame's 1P camera position is set!
+  if (p1Show && camBlend > 0.01) {
+    const isExt = stage === 'exterior' || (stage === 'finale' && (finaleStep === 'search' || finaleStep === 'searching' || finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3'));
+    const curX = isExt ? extWalkX : walkX;
+    const curZ = isExt ? extWalkZ : walkZ;
+    const curYaw = isExt ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);
+    const curPitch = isExt ? extPitch : bridgePitch;
+    const tp = resolveTPCameraPos(curX, camera.position.y - 0.08, curZ, curYaw, curPitch, isExt ? 3.4 : 2.55, 0.48);
+    camera.position.set(
+      camera.position.x + (tp.x - camera.position.x) * camBlend,
+      camera.position.y + (tp.y - camera.position.y) * camBlend,
+      camera.position.z + (tp.z - camera.position.z) * camBlend
+    );
   }
 
   if (ch2Composer.enabled) ch2Composer.render();
