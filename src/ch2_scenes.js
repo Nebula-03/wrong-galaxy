@@ -1252,6 +1252,56 @@ export function buildBigShipExteriorScene(quality = 'high') {
   });
   grp.add(metGrp);
 
+  // ---------- ACT IV HERO PROP: The Fallen Deep-Space Relay Probe inside a fresh scorched crater! ----------
+  const probeGrp = new THREE.Group();
+  probeGrp.position.set(14.0, 0.0, 26.5);
+  probeGrp.visible = false;
+  const pCrater = new THREE.Mesh(
+    new THREE.RingGeometry(1.5, 4.2, 24),
+    new THREE.MeshBasicMaterial({ color: 0x1e1612, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+  );
+  pCrater.rotation.x = -Math.PI / 2; pCrater.position.y = 0.08;
+  const pHull = new THREE.Group();
+  pHull.position.set(0, 1.05, 0); pHull.rotation.set(0.34, 0.55, -0.30);
+  const pMetal = new THREE.MeshStandardMaterial({ color: 0x5c6876, roughness: 0.42, metalness: 0.78 });
+  const pDark = new THREE.MeshStandardMaterial({ color: 0x202730, roughness: 0.62, metalness: 0.60 });
+  const pCoreMat = new THREE.MeshBasicMaterial({ color: 0x6ef2e6 });
+  const pBus = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.12, 1.65, 8), pMetal);
+  const pRing = new THREE.Mesh(new THREE.TorusGeometry(1.06, 0.12, 8, 16), pDark);
+  pRing.rotation.x = Math.PI / 2; pRing.position.y = 0.35;
+  const pDish = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.36, 12, 1, true), pMetal);
+  pDish.position.set(0.55, 1.18, 0.18); pDish.rotation.set(-0.4, 0.2, -0.65);
+  // Twisted broken solar wing frame
+  const pWing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.08, 0.72), pDark);
+  pWing.position.set(-1.65, -0.15, -0.1); pWing.rotation.set(0.18, 0.12, 0.32);
+  // Pulsing Prime-Number Memory Core nestled in the open hatch
+  const pCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 1), pCoreMat);
+  pCore.position.set(0, 0.15, 1.05);
+  const pLight = new THREE.PointLight(0x78e8ff, 2.8, 22); pLight.position.set(0, 1.5, 1.1);
+  pHull.add(pBus, pRing, pDish, pWing, pCore);
+  // Towering vertical skyward distress beacon beam (fires straight into orbit once P1 extracts the core!)
+  const pBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.85, 120, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xa67cff, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  pBeam.position.set(0, 60, 0);
+  pBeam.visible = false;
+  const pSmoke = [];
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: darkSmokeTex, transparent: true, depthWrite: false, opacity: 0.34 }));
+    sp.position.set((Math.random() - 0.5) * 2.2, 0.8 + i * 1.1, (Math.random() - 0.5) * 2.2);
+    const sc = 2.6 + i * 0.5; sp.scale.set(sc, sc * 1.05, 1);
+    probeGrp.add(sp);
+    pSmoke.push({ sp, spd: 0.8 + Math.random() * 0.6 });
+  }
+  probeGrp.add(pCrater, pHull, pLight, pBeam);
+  grp.add(probeGrp);
+  const probeHit = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.8, 5.2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  probeHit.position.set(14.0, 1.6, 26.5);
+  probeHit.userData = { stationId: 'fallen_probe', tip: 'FALLEN PROBE · Extract Prime-Number Core [H]' };
+  grp.add(probeHit);
+  let probeBeaconOn = false;
+
   // Clickable hitbox on crashed RV-04 so player can inspect the secret cockpit survival shield!
   const wreckHit = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.5, 9.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   wreckHit.position.set(-23, 1.2, -4);
@@ -1292,7 +1342,17 @@ export function buildBigShipExteriorScene(quality = 'high') {
   return {
     grp,
     hazardRocks,
-    clickables: [wreckHit, beaconHit, ventHit, rampHit, ...hazardRocks],
+    clickables: [wreckHit, beaconHit, ventHit, rampHit, probeHit, ...hazardRocks],
+    setProbeVisible(vis) {
+      probeGrp.visible = Boolean(vis);
+    },
+    activateProbeBeacon(on) {
+      probeBeaconOn = Boolean(on);
+      pBeam.visible = probeBeaconOn;
+      pCoreMat.color.setHex(probeBeaconOn ? 0xc292ff : 0x6ef2e6);
+      pLight.color.setHex(probeBeaconOn ? 0xb47cff : 0x78e8ff);
+      pLight.intensity = probeBeaconOn ? 4.8 : 2.8;
+    },
     setMuqueSkyDefense(active) {
       mSkyDefend = Boolean(active);
       mExtBlaster.visible = mSkyDefend;
@@ -1334,6 +1394,16 @@ export function buildBigShipExteriorScene(quality = 'high') {
       }
     },
     update(t, dt = 0.016, playerX = null, playerZ = null, onStep = null, onMeteor = null) {
+      // Animate Fallen Probe pulsing core, smoke wisps & towering orbit distress beam!
+      if (probeGrp.visible) {
+        pCore.rotation.y = t * (probeBeaconOn ? 3.2 : 1.1);
+        pLight.intensity = (probeBeaconOn ? 4.4 : 2.4) + Math.sin(t * (probeBeaconOn ? 8.0 : 3.2)) * 0.9;
+        if (probeBeaconOn) pBeam.material.opacity = 0.34 + Math.sin(t * 7.5) * 0.14;
+        pSmoke.forEach(ps => {
+          ps.sp.position.y += ps.spd * dt;
+          if (ps.sp.position.y > 7.5) ps.sp.position.y = 0.7;
+        });
+      }
       // Animate optional discoveries (beacon pulse & vent steam!)
       bLed.scale.setScalar(2.0 + Math.sin(t * 4.2) * 0.55);
       bLight.intensity = 1.1 + Math.sin(t * 4.2) * 0.55;

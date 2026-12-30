@@ -13,7 +13,7 @@ import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from '
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
 import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=37';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=38';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
@@ -1179,8 +1179,8 @@ const EXTRA_OBJECTS = {
   },
   nav_bank: {
     pos: { x: 0.85, z: -2.5, ry: -0.3 },
-    line: "Trajectory buffer's green. Once we pass your five trial flights, I lock the intergalactic bearing right here.",
-    kael: "Alright… I'll earn that launch code."
+    line: "Trajectory buffer's green. The second we recover whatever signal just came down outside, I lock the intergalactic bearing right here.",
+    kael: "Alright… let's find out what's out there."
   },
   server_left: {
     pos: { x: -1.6, z: 2.0, ry: 2.6 },
@@ -1290,6 +1290,11 @@ function startChapter2() {
   armOpen = false; armModal.classList.add('hidden');
   arm.unlocked = arm.loaded = arm.safetyOff = arm.passed = false; arm.ammo = 0; arm.hits = 0;
   finaleStep = ''; finaleShake = 0; finaleLaunchT = 0; shipExt.setBlastFX(0);
+  probeExtracted = false; gatePasskeyGiven = false; gateUnlocked = false; passkeyOpen = false;
+  pkModal?.classList.add('hidden');
+  shipExt.setProbeVisible(false); shipExt.activateProbeBeacon(false); shipExt.setMuqueSkyDefense(false);
+  bridge.setAirlockUnlocked(false); bridge.setAirlockOpen(false);
+  bridge.setMuqueSpeedBoost(false); bridge.setMuqueArmed(false);
   isRestingOnBunk = false; bunkProg = 0; eyelids.className = '';
   audio.stopAlarm(); audio.stopFire(); audio.stopTremor(); bridge.setEmergencyAlarm(false); shipExt.setMuqueUrgent(false);
   bridge.setRepairFX(0); bridge.setMuqueSeated(false, false); bridge.snapMuque(2.55, -1.95, -0.82);
@@ -1517,7 +1522,7 @@ function activateStation(id) {
       audio.consoleClick(520);
       if (stage === 'explore' || stage === 'bridge') {
         lookBar.classList.add('hidden');
-        startAct4Trials();
+        startAct4FallenProbe();
       } else {
         log('MUQUE', "Running attitude gimbal test across the yoke.", 4.0, true, 'calm');
       }
@@ -1615,9 +1620,9 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
     decModal.classList.add('hidden');
     const p = getPlayerName();
     const endings = {
-      scared: `${p} exhales, gripping the co-pilot edge: "I'm terrified… let's go." Muque nods behind her visor — time to prove they can fly MQ-01.`,
-      curious: `${p} nods firmly: "If someone out there is calling like I did, we owe it to them." Muque hands them the helm for qualification.`,
-      home: "Muque lingers one quiet minute on Hoag's Object before clearing MQ-01 for lift-off. Five trial flights stand between them and Chapter III."
+      scared: `${p} exhales, gripping the co-pilot edge: "I'm terrified… let's go." Muque nods — just as something metallic slams onto the ridge outside.`,
+      curious: `${p} nods firmly: "If someone out there is calling like I did, we owe it to them." A sudden crash shakes MQ-01 before they can even launch.`,
+      home: "Muque lingers one quiet minute on Hoag's Object before a smoking deep-space probe crashes down onto the M64 ridge."
     };
     chosenLine = endings[ch] || endings.scared;
     chosenMod = ch === 'scared' ? 'DEFLECTOR+' : (ch === 'curious' ? 'THRUST+' : 'SCANNER+');
@@ -1625,16 +1630,8 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
     syncInvUI();
     audio.consoleClick(660);
     stepsBox.classList.add('hidden');
-    // Free Exploration phase before training — let Kael explore every part of MQ-01 first!
-    stage = 'explore';
-    showScene('bridge');
-    bridge.setPowerLevel(true);
-    lookBar.classList.remove('hidden');
-    ctrlHint.classList.remove('hidden');
-    ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Anywhere · <b>Drag / Q-E / ←→</b> Look 360° · <b>Hover + H</b> / Click Any Item · <b>[F]</b> Start Trials';
-    actLabel.textContent = 'FREE EXPLORATION · MQ-01';
-    objLine.textContent = 'Explore freely — click [3] Helm anytime to fly';
-    audio.setTension(0.54);
+    // Immediately launch NEW Act IV: "THE FALLEN PROBE" (replaces the old 5-level flight training!)
+    startAct4FallenProbe();
   });
 });
 
@@ -1907,59 +1904,115 @@ function startAct5Finale() {
   });
 }
 
+// ---------- NEW ACT IV: "THE FALLEN PROBE" (Replaces 5-level Flight Training!) ----------
+let probeExtracted = false;
+function startAct4FallenProbe() {
+  stage = 'finale';
+  finaleStep = 'arm';
+  probeExtracted = false;
+  gatePasskeyGiven = true;
+  gateUnlocked = false;
+  audio.updateEngine(0);
+  audio.loadBlastSample();
+  trialCourse.grp.visible = false;
+  flightTarget.classList.add('hidden');
+  aimReticle.classList.add('hidden');
+  flightBar.classList.add('hidden');
+  trialHud.classList.add('hidden');
+  lookBar.classList.remove('hidden');
+  ctrlHint.classList.remove('hidden');
+  ctrlHint.innerHTML = '<b>W/A/S/D</b> Move · <b>Tab</b> Mouse Look · <b>Click / H</b> Grab Rifle &amp; Open Bay 02 Gate [7409]';
+  bridge.setFlightMode(false);
+  bridge.setPowerLevel(true);
+  bridge.setAirlockUnlocked(false);
+  bridge.setAirlockOpen(false);
+  bridge.setLockerOpen(true);
+  bridge.setMuqueSpeedBoost(true);
+  bridge.setMuqueArmed(true);
+  bridge.setMuqueTarget(0.85, 2.15, -0.35);
+  shipExt.setProbeVisible(true);
+  shipExt.activateProbeBeacon(false);
+  // Sudden metallic crash outside shakes the bridge — pulls player straight into the mystery!
+  triggerBlast(0.85, 0.52);
+  audio.setTension(0.82);
+  audio.lockerOpen(true);
+  audio.cellLoad();
+  actLabel.textContent = 'ACT IV · THE FALLEN PROBE';
+  objLine.textContent = 'Grab rifle at Locker → open Bay 02 → enter 7409 at Exterior Blast Gate!';
+  log('MUQUE', "Whoa — did you hear that impact?! Something just crashed on the ridge! Here's the Bay 02 blast gate passkey: 7-4-0-9. Grab your rifle and let's go check it out!", 6.2, true, 'urgent');
+}
+
+function extractFallenProbe() {
+  if (probeExtracted) return;
+  probeExtracted = true;
+  discoveries.add('probe');
+  audio.pickupItem();
+  audio.stationLock(3);
+  syncInvUI();
+  shipExt.activateProbeBeacon(true); // Towering violet-teal distress beam fires straight into M64 orbit!
+  shipExt.setBlastFX(1);             // Awakens the 12-rock cratered stony asteroid shower across the horizon!
+  audio.setTension(0.95);
+  finaleStep = 'search';
+  actLabel.textContent = 'ACT IV · PRIME CORE RECOVERED';
+  objLine.textContent = 'Distress beacon fired into orbit! Watch the sky…';
+  log('KAEL', "Wait… Muque, look at the hull stamp. It's the exact same prime-number code as Buoy-07 — it's NOT from M64.", 5.2, true, 'amazed');
+  timers.push(setTimeout(() => {
+    if (stage === 'finale') log('MUQUE', "No way… the second you pulled that core, its beacon fired straight into orbit! Stay alert!", 4.4, true, 'urgent');
+  }, 4200));
+  // 10 s after extracting the core -> fiery asteroids light up the sky -> P2 looks up & 8 s sky-defense starts!
+  timers.push(setTimeout(() => {
+    if (stage !== 'finale' || finaleStep !== 'search') return;
+    finaleStep = 'defend';
+    triggerBlast(1.22, 0.72);
+    shipExt.setMuqueSkyDefense(true);
+    if (!inventory.has('rifle')) inventory.add('rifle');
+    rifleEquipped = true;
+    fpsReticle?.classList.add('rifle');
+    syncInvUI();
+    actLabel.textContent = 'ACT V · INCOMING ASTEROID SHOWER';
+    objLine.textContent = 'Aim UP & shoot incoming asteroids with your blaster! (8s)';
+    log('MUQUE', "LOOK UP! More fiery asteroids coming straight down! Blasters out — shoot them before they hit!", 4.4, true, 'urgent');
+    log('KAEL', "Got my blaster — lighting up the sky!", 2.8, false, 'urgent');
+    timers.push(setTimeout(() => {
+      if (stage !== 'finale' || finaleStep !== 'defend') return;
+      finaleStep = 'blast2';
+      triggerBlast(1.5, 0.96);
+      shipExt.setMuqueSkyDefense(false);
+      shipExt.setBlastFX(2);
+      audio.setFireLevel(0.95);
+      audio.startTremor(0.85);
+      audio.startAlarm();
+      shipExt.setMuqueUrgent(true, extWalkX, extWalkZ);
+      actLabel.textContent = 'ACT V · SHOWER INTENSIFYING — RETREAT!';
+      objLine.textContent = 'Too many asteroids! RUN back up MQ-01 ramp right now!';
+      log('MUQUE', "There are too many — it's getting worse! HURRY back to the ship RIGHT NOW!", 4.8, true, 'urgent');
+    }, 8000));
+  }, 10000));
+}
+
 function advanceFinale() {
   audio.consoleClick(720);
   // In Act V exterior blasts, position player cleanly facing MQ-01 from the scorched ground
   if (finaleStep === 'arm') {
-    finaleStep = 'search';
+    finaleStep = 'probe_hunt';
     setPrompt('');
     bridge.toggleLocker();
     audio.lockerOpen(true);
     audio.cellLoad();
     setTimeout(() => audio.doorOpen(false), 600);
-    shipExt.setBlastFX(1); // Outside slowly filled with blast smoke!
-    shipExt.setMuqueUrgent(true, 4.0, 34.0); // Muque sprints out urgently right alongside P1!
-    audio.startTremor(0.45);
+    shipExt.setProbeVisible(true);
+    shipExt.activateProbeBeacon(false);
+    shipExt.setBlastFX(0);
+    shipExt.setMuqueUrgent(true, 9.5, 29.5);
+    audio.startTremor(0.20);
     showScene('exterior');
-    extWalkX = 4.0; extWalkZ = 34.0; extYaw = 0.14; extYawGoal = 0.14; extPitch = 0.04;
+    extWalkX = 4.0; extWalkZ = 34.0; extYaw = -0.78; extYawGoal = -0.78; extPitch = 0.02;
     lookBar.classList.add('hidden');
-    ctrlHint.innerHTML = '<b>W/A/S/D</b> Walk Outside · <b>Drag / Q-E / ←→</b> Look 360° · <b>[F]</b> Advance';
-    actLabel.textContent = 'ACT V · OUTER PERIMETER';
-    objLine.textContent = 'Run out into the smoke — shoot glowing boulders with [2] Rifle';
-    log('KAEL', "Smoke everywhere… weapons ready. Let's check what hit.", 4.6, false, 'scared');
-    log('MUQUE', "Stay close. Push out past the rocks and look around.", 4.2, false, 'urgent');
-    // After 15 seconds on the ground checking smoke & hearing distant blasts -> P2 looks up & spots more fiery asteroids!
-    timers.push(setTimeout(() => {
-      if (stage !== 'finale' || finaleStep !== 'search') return;
-      finaleStep = 'defend';
-      triggerBlast(1.22, 0.72);
-      // P2 looks straight up into the sky & immediately pulls out her asteroid blaster right beside P1!
-      shipExt.setMuqueSkyDefense(true);
-      // P1 also immediately draws his asteroid blaster (player can aim up & fire freely too!)
-      if (!inventory.has('rifle')) inventory.add('rifle');
-      rifleEquipped = true;
-      fpsReticle?.classList.add('rifle');
-      syncInvUI();
-      actLabel.textContent = 'ACT V · INCOMING ASTEROID SHOWER';
-      objLine.textContent = 'Aim UP & shoot incoming asteroids with your blaster! (8s)';
-      log('MUQUE', "LOOK UP! More fiery asteroids coming straight down! Blasters out — shoot them before they hit!", 4.4, true, 'urgent');
-      log('KAEL', "Got my blaster — lighting up the sky!", 2.8, false, 'urgent');
-      // After 8 seconds of firing at the sky -> meteor shower intensifies -> P2 calls immediate retreat to MQ-01!
-      timers.push(setTimeout(() => {
-        if (stage !== 'finale' || finaleStep !== 'defend') return;
-        finaleStep = 'blast2';
-        triggerBlast(1.5, 0.96);
-        shipExt.setMuqueSkyDefense(false);
-        shipExt.setBlastFX(2); // Heavy fire & black smoke erupt right around MQ-01!
-        audio.setFireLevel(0.95);
-        audio.startTremor(0.85);
-        audio.startAlarm();
-        shipExt.setMuqueUrgent(true, extWalkX, extWalkZ);
-        actLabel.textContent = 'ACT V · SHOWER INTENSIFYING — RETREAT!';
-        objLine.textContent = 'Too many asteroids! RUN back up MQ-01 ramp right now!';
-        log('MUQUE', "There are too many — it's getting worse! HURRY back to the ship RIGHT NOW!", 4.8, true, 'urgent');
-      }, 8000));
-    }, 15000));
+    ctrlHint.innerHTML = '<b>W/A/S/D</b> Explore Ridge · <b>Click / H</b> Inspect Fallen Probe · <b>R</b> Suit Power';
+    actLabel.textContent = 'ACT IV · THE FALLEN PROBE';
+    objLine.textContent = 'Walk to the smoking crater on the ridge & inspect the Fallen Probe!';
+    log('KAEL', "Over there on the ridge — it's smoking. Weapons ready.", 4.2, false, 'curious');
+    log('MUQUE', "Stay close. Let's see what came down out of M64.", 3.8, false, 'warm');
   } else if (finaleStep === 'search') {
     finaleStep = 'searching';
     setPrompt('');
@@ -2063,7 +2116,7 @@ function advanceFinale() {
       shipExt.setMuqueUrgent(false);
       bridge.setEmergencyAlarm(false);
       ctrlHint.classList.add('hidden');
-      endLine.innerHTML = `<i>After passing all five flight trials, thunderous asteroid blasts shook M64 and surrounded <b>MQ-01</b> in fire and black smoke. ${getPlayerName()} boarded behind <b>Muque</b>, watched her drop into the pilot chair, took the co-pilot seat right beside her — and launched all the way off the burning planet into deep space toward the unknown signal.</i><br><br>${chosenLine}`;
+      endLine.innerHTML = `<i>After recovering the prime-number core from the fallen probe on M64, its orbital beacon triggered a fiery asteroid shower that surrounded <b>MQ-01</b> in fire and black smoke. ${getPlayerName()} boarded behind <b>Muque</b>, watched her drop into the pilot chair, took the co-pilot seat right beside her — and launched all the way off the burning planet into deep space toward the unknown signal.</i><br><br>${chosenLine}`;
       endCard.classList.remove('hidden');
     }, 22400));
   }
@@ -2341,7 +2394,7 @@ function handlePrimaryInteract() {
   else if (stage === 'outpost' && act1Step === 'readyLeave') leaveOutpostToShip();
   else if (stage === 'exterior') enterBridge();
   else if (stage === 'bridge' && doneStations.size === STATION_ORDER.length) openComparator();
-  else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4Trials(); }
+  else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4FallenProbe(); }
   else if (stage === 'finale' && finaleStep === 'arm') {
     if (!gateUnlocked) openPasskeyModal();
     else if (!bridge.isExitGateOpen()) { bridge.setAirlockOpen(true); audio.gateOpen(); }
@@ -2374,6 +2427,9 @@ function triggerHoveredItem() {
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'discovery_beacon') {
     discoveries.add('beacon'); audio.pickupItem(); syncInvUI(); aiSay('discovery_beacon'); return true;
+  }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'fallen_probe') {
+    extractFallenProbe(); return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'discovery_vent') {
     discoveries.add('vent'); audio.pickupItem(); syncInvUI(); aiSay('discovery_vent'); return true;
@@ -2897,8 +2953,8 @@ function loop(now) {
           if (t - lastMeteorMsgT > 5.0) { lastMeteorMsgT = t; aiSay('meteor_near'); }
         }
       });
-      // Organic free-roam Blast #2 trigger: walk further out into the smoke instead of pressing [F]!
-      if (finaleStep === 'search' && Math.hypot(extWalkX, extWalkZ - 17.5) > 20.5) {
+      // Organic free-roam Blast #2 trigger: only for legacy search branch (never preempts the Fallen Probe 10s watch + 8s sky defense!)
+      if (finaleStep === 'search' && !probeExtracted && Math.hypot(extWalkX, extWalkZ - 17.5) > 20.5) {
         finaleStep = 'searching';
         triggerBlast(1.5, 0.96);
         shipExt.setBlastFX(2);
@@ -2938,6 +2994,10 @@ function loop(now) {
       }
       camera.position.set(extWalkX + fsx, 2.35 + bob + crouchY + fsy, extWalkZ);
       camera.rotation.set(extPitch, extYaw, 0);
+      // Walking right up to the Fallen Probe extracts the Prime-Number Core automatically too!
+      if (finaleStep === 'probe_hunt' && !probeExtracted && Math.hypot(extWalkX - 14.0, extWalkZ - 26.5) < 4.4) {
+        extractFallenProbe();
+      }
       // Physical escape trigger: sprint up MQ-01's ramp during Blast #2 / Check to jump into the launch act!
       if ((finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3') && Math.abs(extWalkX) < 3.0 && extWalkZ < 15.8 && extWalkZ > 9.0) {
         if (finaleStep === 'blast3') advanceFinale();
