@@ -6,7 +6,7 @@
 //  - True free-flight physics, live RDF radio static->harmonic tuning, zero glowing rings
 //  - Full 5-act Chapter 1 arc ending stranded under M64's unfamiliar sky (P2 awaits in Chapter 3!)
 
-import { DeadBandAudio } from './audio.js?v=2';
+import { DeadBandAudio } from './audio.js?v=3';
 import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access, markCh1Cleared } from './auth.js?v=6';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
@@ -208,6 +208,7 @@ spaceScene.add(amb, sunDir, rimDir);
 // Distant photoreal galaxy backdrop inside the cockpit view (big Hoag's Object straight ahead at 3500 m!)
 const STORM_CENTER = new THREE.Vector3(0, 0, -3800);
 const STORM_ENTRY_RADIUS = 300; // enters cleanly at 3500 m from start!
+const SOS_TRIGGER_DIST = 2500; // 1000 m closer to Hoag's Object (3500 -> 2500 m) after launch!
 const GALAXY_CALM_DIST = 200; // 3500 -> 3700 m (200 m calm approach)
 const GALAXY_STORM_STRONG = 600; // 3700 -> 4100 m (400 m slow storm to steer <-/->)
 const GALAXY_BIG_ROCK_DIST = 850; // 4350 m: steady strong storm ends -> last big rock slams windshield!
@@ -309,6 +310,10 @@ spaceScene.add(shipRig);
 
 // ---------- Audio, Shared Settings & Narrative Log System ----------
 const audio = new DeadBandAudio();
+// Auto-load user's custom uploaded SOS audio if configured in assets/models.json (zero 404 when absent!)
+fetch('./assets/models.json').then(r => (r.ok ? r.json() : null)).then(cfg => {
+  if (cfg && cfg.sosAudio) audio.loadSosAudio(cfg.sosAudio);
+}).catch(() => {});
 const settings = loadSettings();
 audio.applyVolumes(settings.volumes);
 const settingsUI = mountSettingsUI(settings, {
@@ -381,7 +386,7 @@ let p2Contacted = false, p2Decoded = false, sosAttempts = 0, sosTargetTries = 3,
 let lostWarned = false, fuelWarned = false, anomWarned = false, offVecCd = 0;
 let decStep = 0, decTargetSteps = 3, decOpen = false, decClarity = 0;
 let stormActive = false, stormLevel = 0, stormStrongTime = 0, stormBoltCd = 0, crashedToP2 = false;
-let insideGalaxy = false, galaxyTravelled = 0, sosAlertCd = 4.0, sosHintShown = false, dead = false, stormSpin = 0;
+let insideGalaxy = false, galaxyTravelled = 0, sosAlertCd = 4.0, sosHintShown = false, sosSignalArrived = false, dead = false, stormSpin = 0;
 let lastObjDist = 9999, gameElapsed = 0, introSpoke = false, nebDodgeX = 0, nebDodgeY = 0;
 const blinkTimers = [];
 function clearBlinkTimers() { while (blinkTimers.length) clearTimeout(blinkTimers.pop()); }
@@ -500,10 +505,11 @@ function enterGame() {
   p2Contacted = false; p2Decoded = false; sosAttempts = 0; sosTargetTries = 2 + Math.floor(Math.random() * 3); sosBeepCd = 0;
   lostWarned = false; fuelWarned = false; anomWarned = false; offVecCd = 0;
   decOpen = false; decClarity = 0; stormActive = false; stormLevel = 0; stormStrongTime = 0; stormBoltCd = 0; crashedToP2 = false;
-  insideGalaxy = false; galaxyTravelled = 0; sosAlertCd = 4.0; sosHintShown = false; dead = false; stormSpin = 0;
+  insideGalaxy = false; galaxyTravelled = 0; sosAlertCd = 4.0; sosHintShown = false; sosSignalArrived = false; dead = false; stormSpin = 0;
   gameElapsed = 0; introSpoke = false; nebDodgeX = 0; nebDodgeY = 0;
   clearBlinkTimers();
   audio.stopEndingMusic();
+  audio.stopSosSignal();
   nebulaRun.resetBigRock();
   crashScene.grp.visible = false; crashScene.reset();
   eyelids.className = 'hidden'; canvas.classList.remove('blurry', 'soft', 'death-shake');
@@ -525,6 +531,7 @@ function triggerBlackHoleDeath() {
   clearBlinkTimers();
   // Dead silence immediately — NO P2, NO sound, NO planet!
   audio.stopEndingMusic();
+  audio.stopSosSignal();
   audio.stopSpeech();
   audio.toggle(false);
   syncAudioUi();
@@ -573,6 +580,7 @@ function triggerAct5() {
   crashScene.reset(); crashScene.grp.visible = true;
   galHoag.grp.visible = false; galM64.grp.visible = true;
   stormActive = false; stormLevel = 0;
+  audio.stopSosSignal();
   shipPos.set(0, 0, 0); shipVel.set(0, 0, 0); throttle = 0;
   pitch = 0.04; yaw = 0; roll = -0.04;
   camView = 'cockpit'; cockpit.root.visible = true; extTug.grp.visible = false;
@@ -818,10 +826,18 @@ function triggerSOS() {
     return;
   }
   if (!sw.com) setSwitch('com', true);
+  const dGal = Math.max(0, shipPos.distanceTo(STORM_CENTER) - STORM_ENTRY_RADIUS);
+  if (!sosSignalArrived && !p2Decoded && dGal > SOS_TRIGGER_DIST) {
+    const need = Math.round(dGal - SOS_TRIGGER_DIST);
+    showBanner(`SCANNING… No SOS lock yet (${need} m closer to Hoag's Object)`, 'far', 2.6);
+    audio.switchClick(false);
+    return;
+  }
+  sosSignalArrived = true;
   const waitSec = 2.0 + Math.random() * 2.5;
   sosBeepCd = 0;
-  fTask = { id: 'sos', label: 'SOS TRANSMITTING · WAITING', prog: 0, dur: waitSec };
-  audio.sosBeep();
+  fTask = { id: 'sos', label: 'SOS TUNING · LOCKING P2 PLANET SIGNAL', prog: 0, dur: waitSec };
+  audio.playSosSignal(waitSec + 0.4, 0.28);
 }
 function openDecoder() {
   decOpen = true;
@@ -842,28 +858,30 @@ function playDecoderStage(step) {
   decClarity = pct;
   if (step === 0) {
     decStatus.textContent = 'DISTORTED · 25%';
-    decText.textContent = "…kzz— Who… talking to… kzz… alien… mission… kzz… help…";
-    decHint.innerHTML = 'Heavy static! Click <b>Filter &amp; Replay Voice</b> to clean up P2’s voice.';
-    audio.playRadioBurst(0.22, 3.0);
-    audio.speak('P2', 'kzz... who are you... talking to... alien... mission... help... kzz', 'garbled');
+    decText.textContent = "…kzz— Who are you…? …kzz… signal from my planet… inside Hoag's Object… find my planet… kzz… help me…";
+    decHint.innerHTML = 'Heavy static from far away! Click <b>Filter &amp; Replay Voice</b> to clean up P2’s radio signal.';
+    audio.playSosSignal(6.8, 0.20);
+    audio.playRadioBurst(0.22, 5.5);
+    audio.speak('P2', "kzz... who are you... find my planet... signal coming from Hoag's Object... help me... kzz", 'garbled');
   } else if (step < decTargetSteps) {
     decStatus.textContent = `FILTERING · ${Math.round(pct * 100)}%`;
-    decText.textContent = "Who are you…? Who am I talking to…? Are you an alien…? On a mission… maybe you can help me…";
-    decHint.innerHTML = 'Almost clear! Hit <b>Filter &amp; Replay Voice</b> once more.';
-    audio.playRadioBurst(0.62, 3.2);
-    audio.speak('P2', "Who are you? Who am I talking to? Are you an alien? On a mission... maybe you can help me...", 'garbled');
+    decText.textContent = "Who are you…? Who am I talking to…? Are you an alien…? My signal is coming from my planet ahead… I am on a mission, maybe you can help me…";
+    decHint.innerHTML = 'Signal clearing! Hit <b>Filter &amp; Replay Voice</b> once more to locate P2’s planet message.';
+    audio.playSosSignal(7.4, 0.56);
+    audio.playRadioBurst(0.58, 6.2);
+    audio.speak('P2', "Who are you? Who am I talking to? Are you an alien? My signal is coming from my planet ahead. I am on a mission, maybe you can help me.", 'distant');
   } else {
     decStatus.textContent = 'LOCKED · 100%';
-    decText.textContent = "Who are you? Who am I talking to? Are you an alien? I am on a mission, and maybe you can help me.";
+    decText.textContent = "Who are you? Who am I talking to? Are you an alien? I am on a mission, and maybe you can help me. This signal is coming from my planet inside Hoag's Object — find my planet, I am waiting for you.";
     decText.classList.add('locked');
-    decHint.innerHTML = 'Voice crystal clear! Click <b>✓ Msg Received · Continue →</b> to close radio.';
+    decHint.innerHTML = 'Voice crystal clear! Click <b>✓ Msg Received · Continue →</b> to head for P2’s planet.';
     decBoost.textContent = '↻ Replay Clear Voice';
     decLock.disabled = false;
     decLock.className = 'confirm-teal';
     decLock.textContent = '✓ Msg Received · Continue →';
     audio.sosPing();
-    audio.playRadioBurst(0.95, 1.4);
-    audio.speak('P2', "Who are you? Who am I talking to? Are you an alien? I am on a mission, and maybe you can help me.", 'calm');
+    audio.playSosSignal(8.6, 0.90);
+    audio.speak('P2', "Who are you? Who am I talking to? Are you an alien? I am on a mission, and maybe you can help me. This signal is coming from my planet inside Hoag's Object. Find my planet, I am waiting for you.", 'calm');
   }
 }
 decBoost.addEventListener('click', () => {
@@ -877,6 +895,7 @@ function closeDecoderOnly() {
   decOpen = false;
   decModal.classList.add('hidden');
   audio.stopSpeech();
+  audio.stopSosSignal();
   if (!p2Decoded) {
     showBanner('RADIO PAUSED · Press [T] anytime to resume decoding', 'far', 2.4);
   }
@@ -893,21 +912,23 @@ decLock.addEventListener('click', () => {
   if (decLock.disabled) return;
   decOpen = false; p2Decoded = true; p2Contacted = true;
   decModal.classList.add('hidden');
-  showBanner('✓ P2 MESSAGE RECEIVED', 'done', 2.8);
-  log('P2', "I am on a mission, and maybe you can help me.", 5.2, true, 'calm');
-  log('KAEL', "Wait… an alien? Who is he?", 3.8, false, 'curious');
+  audio.stopSosSignal();
+  showBanner("✓ P2 PLANET SIGNAL LOCKED · Enter Hoag's Object ahead", 'done', 3.4);
+  log('P2', "Find my planet inside Hoag's Object. I am waiting for you.", 5.6, true, 'calm');
+  objLine.textContent = "Find P2's planet inside Hoag's Object (follow straight ahead)";
 });
 
 function deliverP2Reply() {
   sosAttempts++;
   if (!p2Decoded) {
-    showBanner('⚠ INCOMING ALIEN VOICE — DECODING…', 'warn', 2.0);
-    log('P2', "▚▀█ kzz— who are you… mission… ▓▒░", 3.0, true, 'garbled');
+    showBanner('⚠ INCOMING DISTANT SIGNAL — DECODING…', 'warn', 2.0);
+    log('P2', "▚▀█ kzz— find my planet… Hoag's Object… ▓▒░", 3.2, true, 'garbled');
     setTimeout(() => { if (!p2Decoded) openDecoder(); }, 450);
     return;
   }
-  showBanner('📡 P2: "I am on a mission, and maybe you can help me."', 'done', 3.4);
-  log('P2', "I am on a mission, and maybe you can help me.", 5.0, true, 'calm');
+  showBanner("📡 P2: \"Find my planet inside Hoag's Object — I am waiting.\"", 'done', 3.6);
+  audio.playSosSignal(5.8, 0.85);
+  log('P2', "Find my planet inside Hoag's Object. I am waiting for you.", 5.4, true, 'calm');
 }
 
 function finishInteract(id) {
@@ -1254,22 +1275,32 @@ function loop(now) {
     }
     lastObjDist = activeNav.dist;
 
-    // Subtle repeating distress "beep-beep" whenever bus & comms are on until P2 is answered with [T]!
-    if (act !== 5 && sw.bus && sw.com && !p2Decoded && !decOpen && !fTask && !insideGalaxy) {
-      sosAlertCd -= dt;
-      if (sosAlertCd <= 0) {
-        sosAlertCd = 6.5;
-        audio.sosBeep();
-        setTimeout(() => { if (mode === 'play' && !p2Decoded && !decOpen) audio.sosBeep(); }, 210);
-        if (!sosHintShown) {
-          sosHintShown = true;
-          showBanner('📡 DISTRESS BEEP · Press [T] to Answer', 'far', 2.8);
+    // Distance to Hoag's Object entry (3500 m at start -> 2500 m once P1 flies 1000 m closer!)
+    const distToGalaxy = Math.max(0, shipPos.distanceTo(STORM_CENTER) - STORM_ENTRY_RADIUS);
+
+    // Trigger incoming SOS beacon + distorted far-away P2 voice once spaceship is started AND 1000 m closer to Hoag's Object!
+    if (act !== 5 && sw.bus && sw.drv && sw.com && !p2Decoded && !decOpen && !fTask && !insideGalaxy) {
+      if (!sosSignalArrived && distToGalaxy <= SOS_TRIGGER_DIST) {
+        sosSignalArrived = true;
+        sosHintShown = true;
+        sosAlertCd = 11.5;
+        audio.playSosSignal(8.0, 0.22);
+        showBanner("📡 INCOMING SOS · Signal from P2's planet — Press [T] to Decode", 'warn', 4.2);
+        log('P2', "Who are you? Find my planet inside Hoag's Object. This signal is coming from my planet — help me!", 7.2, true, 'garbled');
+      } else if (sosSignalArrived) {
+        sosAlertCd -= dt;
+        if (sosAlertCd <= 0) {
+          sosAlertCd = 10.5;
+          audio.playSosSignal(3.2, 0.26);
+          if (!sosHintShown) {
+            sosHintShown = true;
+            showBanner("📡 SOS SIGNAL · Press [T] to Decode P2's Planet", 'far', 2.8);
+          }
         }
       }
     }
 
     // Enter Hoag's Object cleanly at 3500 m straight ahead (also catches wide approach inside the outer ring!)
-    const distToGalaxy = Math.max(0, shipPos.distanceTo(STORM_CENTER) - STORM_ENTRY_RADIUS);
     const enteredWideRing = shipPos.z <= -3500 && Math.hypot(shipPos.x, shipPos.y) < 820;
     if (act !== 5 && !insideGalaxy && (distToGalaxy <= 0 || enteredWideRing)) {
       insideGalaxy = true;

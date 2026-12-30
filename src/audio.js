@@ -22,6 +22,10 @@ export class DeadBandAudio {
     this.anomalyGain = null;
     this.stormWindGain = null;
     this.stormWindFilt = null;
+    this.sosBuffer = null;
+    this.sosActiveNodes = [];
+    this.sosStopTimer = null;
+    this.sosLoading = false;
     this.creakTimer = null;
     this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.95 };
     this.voices = [];
@@ -127,7 +131,7 @@ export class DeadBandAudio {
     if (this.ctx.state === 'suspended') this.ctx.resume();
     this.master.gain.setTargetAtTime(this.enabled ? 0.75 * this.volumes.master * this.volumes.sfx : 0.0, this.ctx.currentTime, 0.18);
     if (this.enabled) this.scheduleCreak();
-    else { clearTimeout(this.creakTimer); this.stopSpeech(); }
+    else { clearTimeout(this.creakTimer); this.stopSpeech(); this.stopSosSignal(); }
     return this.enabled;
   }
 
@@ -141,6 +145,137 @@ export class DeadBandAudio {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
+  }
+
+  // Load optional custom SOS audio file (e.g. assets/sos_signal.mp3) once AudioContext exists
+  async loadSosAudio(url) {
+    if (!url || this.sosLoading) return false;
+    this.init();
+    if (!this.ctx) return false;
+    this.sosLoading = true;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return false;
+      const arr = await res.arrayBuffer();
+      this.sosBuffer = await this.ctx.decodeAudioData(arr);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      this.sosLoading = false;
+    }
+  }
+
+  // Immediately stop any active looping SOS radio transmission bed
+  stopSosSignal() {
+    clearTimeout(this.sosStopTimer);
+    this.sosStopTimer = null;
+    if (this.sosActiveNodes && this.sosActiveNodes.length) {
+      for (const n of this.sosActiveNodes) {
+        try { if (n.stop) n.stop(); if (n.disconnect) n.disconnect(); } catch (_) {}
+      }
+      this.sosActiveNodes = [];
+    }
+  }
+
+  // Play the uploaded SOS radio sound (or faithful rapid alien-chatter pulse fallback)
+  // routed through a distant deep-space radio bandpass + static + reverb chain!
+  playSosSignal(duration = 6.0, clarity = 0.28) {
+    if (!this.enabled || !this.ctx) return;
+    this.stopSosSignal();
+    const ctx = this.ctx, now = ctx.currentTime;
+    const nodes = [];
+
+    // Shared distant-radio bus: bandpass -> soft lowpass -> subtle carrier fade LFO -> cabin reverb + master
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1020 + clarity * 420, now);
+    bp.Q.value = Math.max(0.8, 1.95 - clarity * 0.9);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2100 + clarity * 1600, now);
+
+    const outG = ctx.createGain();
+    const targetVol = (0.14 + (1 - clarity) * 0.09) * this.volumes.master * this.volumes.sfx;
+    outG.gain.setValueAtTime(0.0001, now);
+    outG.gain.linearRampToValueAtTime(targetVol, now + 0.14);
+    outG.gain.setValueAtTime(targetVol * 0.85, Math.max(now + 0.2, now + duration - 0.55));
+    outG.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    // Slow far-away fading wobble (AM deep-space carrier drift)
+    const driftLfo = ctx.createOscillator();
+    const driftGain = ctx.createGain();
+    driftLfo.frequency.value = 0.9 + (1 - clarity) * 1.4;
+    driftGain.gain.value = targetVol * (0.28 * (1 - clarity * 0.6));
+    driftLfo.connect(driftGain);
+    driftGain.connect(outG.gain);
+    driftLfo.start(now); driftLfo.stop(now + duration + 0.08);
+    nodes.push(driftLfo);
+
+    bp.connect(lp); lp.connect(outG);
+    outG.connect(this.master);
+    if (this.reverb) outG.connect(this.reverb);
+
+    if (this.sosBuffer) {
+      // Exact user-supplied SOS audio file looped underneath P2's voice!
+      const src = ctx.createBufferSource();
+      src.buffer = this.sosBuffer;
+      src.loop = true;
+      src.connect(bp);
+      src.start(now);
+      src.stop(now + duration + 0.08);
+      nodes.push(src);
+    } else {
+      // Procedural rapid chattering metallic alien telemetry pulse fallback (matches uploaded clip rhythm!)
+      let cursor = 0;
+      let idx = 0;
+      const pattern = [1080, 1460, 1210, 1780, 1340, 1620, 1020, 1890, 1410, 1280];
+      while (cursor < duration - 0.08) {
+        const isGap = (idx % 14 === 13);
+        const stepDur = isGap ? 0.14 : (0.046 + (idx % 3) * 0.011);
+        if (!isGap) {
+          const t0 = now + cursor;
+          const o = ctx.createOscillator();
+          const og = ctx.createGain();
+          const baseF = pattern[idx % pattern.length] * (0.94 + Math.sin(idx * 1.7) * 0.08);
+          o.type = idx % 4 === 0 ? 'square' : 'sawtooth';
+          o.frequency.setValueAtTime(baseF, t0);
+          o.frequency.exponentialRampToValueAtTime(baseF * (idx % 2 === 0 ? 1.12 : 0.88), t0 + stepDur * 0.82);
+          og.gain.setValueAtTime(0.0001, t0);
+          og.gain.linearRampToValueAtTime(0.26, t0 + 0.006);
+          og.gain.exponentialRampToValueAtTime(0.0001, t0 + stepDur * 0.9);
+          o.connect(og); og.connect(bp);
+          o.start(t0); o.stop(t0 + stepDur + 0.01);
+          nodes.push(o);
+        }
+        cursor += stepDur + 0.012;
+        idx++;
+      }
+    }
+
+    // Distant cosmic static hiss bed layered subtly underneath
+    if (this.noiseBuf) {
+      const sSrc = ctx.createBufferSource();
+      sSrc.buffer = this.noiseBuf;
+      sSrc.loop = true;
+      const sBp = ctx.createBiquadFilter();
+      sBp.type = 'bandpass';
+      sBp.frequency.value = 1480;
+      sBp.Q.value = 1.8;
+      const sg = ctx.createGain();
+      const sVol = Math.max(0.008, (1 - clarity) * 0.085) * this.volumes.master * this.volumes.sfx;
+      sg.gain.setValueAtTime(0.0001, now);
+      sg.gain.linearRampToValueAtTime(sVol, now + 0.12);
+      sg.gain.setValueAtTime(sVol * 0.8, Math.max(now + 0.2, now + duration - 0.45));
+      sg.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      sSrc.connect(sBp); sBp.connect(sg); sg.connect(this.master);
+      sSrc.start(now); sSrc.stop(now + duration + 0.08);
+      nodes.push(sSrc);
+    }
+
+    this.sosActiveNodes = nodes;
+    this.sosStopTimer = setTimeout(() => { this.sosActiveNodes = []; this.sosStopTimer = null; }, (duration + 0.15) * 1000);
   }
 
   // Cute, husky, funny alien vocal chirp before Kael speaks
@@ -235,7 +370,8 @@ export class DeadBandAudio {
       const otherVoices = en.filter(v => !maleRe.test(v.name));
 
       if (speaker === 'MUQUE' || speaker === 'P2') {
-        if (mood === 'garbled') { u.pitch = 0.62; u.rate = 0.80; }
+        if (mood === 'garbled') { u.pitch = 0.62; u.rate = 0.78; }
+        else if (mood === 'distant') { u.pitch = 0.76; u.rate = 0.85; }
         else if (mood === 'shocked') { u.pitch = 1.08; u.rate = 1.14; }
         else if (mood === 'warm') { u.pitch = 1.04; u.rate = 0.94; }
         else if (mood === 'serious') { u.pitch = 0.96; u.rate = 0.90; }
@@ -267,7 +403,8 @@ export class DeadBandAudio {
         if (maleVoices.length) u.voice = maleVoices[0];
         else if (en.length) u.voice = en[0];
       }
-      u.volume = Math.max(0, Math.min(1, (mood === 'shaky' ? 0.68 : 0.92) * this.volumes.master * this.volumes.voice));
+      const voiceScale = mood === 'shaky' ? 0.68 : (mood === 'garbled' ? 0.56 : (mood === 'distant' ? 0.72 : 0.92));
+      u.volume = Math.max(0, Math.min(1, voiceScale * this.volumes.master * this.volumes.voice));
       s.speak(u);
       // Add faint trembling breath undertone for shaky injured Kael line!
       if (mood === 'shaky' && this.ctx) {
@@ -283,17 +420,25 @@ export class DeadBandAudio {
     } catch (_) {}
   }
 
-  // Waiting SOS transmit beep (plays repeatedly while waiting 2–5s for a reply!)
+  // Waiting SOS transmit beep — uses uploaded audio clip when loaded, else crisp alien chatter pulse!
   sosBeep() {
     if (!this.enabled || !this.ctx) return;
+    if (this.sosBuffer) {
+      this.playSosSignal(1.5, 0.32);
+      return;
+    }
     const now = this.ctx.currentTime;
-    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 920;
-    g.gain.setValueAtTime(0.0001, now);
-    g.gain.exponentialRampToValueAtTime(0.07, now + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-    o.connect(g); g.connect(this.reverb || this.master);
-    o.start(now); o.stop(now + 0.16);
+    [1180, 1480, 1290].forEach((f, i) => {
+      const t = now + i * 0.058;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = i % 2 === 0 ? 'square' : 'sawtooth'; o.frequency.value = f;
+      const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1350; bp.Q.value = 1.8;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.062, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      o.connect(bp); bp.connect(g); g.connect(this.reverb || this.master);
+      o.start(t); o.stop(t + 0.058);
+    });
   }
 
   sosPing() {
