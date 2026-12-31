@@ -177,14 +177,14 @@ function makeSmokeTex(rgb = [115, 108, 120]) {
 }
 
 function makePlateLabel(text, accent = '#63d8c4') {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64;
   const c = cv.getContext('2d');
-  c.fillStyle = 'rgba(6, 12, 18, 0.92)'; c.fillRect(0, 0, 256, 64);
-  c.strokeStyle = accent; c.lineWidth = 4; c.strokeRect(3, 3, 250, 58);
-  c.fillStyle = '#edf4f8'; c.font = 'bold 26px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, 128, 33);
+  c.fillStyle = 'rgba(6, 12, 18, 0.92)'; c.fillRect(0, 0, 512, 64);
+  c.strokeStyle = accent; c.lineWidth = 4; c.strokeRect(3, 3, 506, 58);
+  c.fillStyle = '#edf4f8'; c.font = 'bold 28px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, 256, 33, 480);
   const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding;
-  return new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.24), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+  return new THREE.Mesh(new THREE.PlaneGeometry(1.56, 0.22), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
 }
 
 // Starry cosmic midnight fabric texture for Muque's jacket & flared pleated skirt
@@ -1641,6 +1641,10 @@ export function buildBigShipExteriorScene(quality = 'high') {
       mObsMode = Boolean(active);
       mObsTX = tx; mObsTZ = tz; mObsLX = lx; mObsLZ = lz;
     },
+    snapMuque(x, z, ry = 0) {
+      muque.root.position.set(x, 0, z);
+      muque.root.rotation.y = ry;
+    },
     setProbeVisible(vis) {
       probeGrp.visible = Boolean(vis);
     },
@@ -2184,7 +2188,7 @@ export function buildBigBridgeScene(quality = 'high') {
   const hazMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color('#b88418').convertSRGBToLinear(), roughness: 0.68, metalness: 0.16
   });
-  const gateLockMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f }); // red = LOCKED, emerald = UNLOCKED
+  const gateLockMat = new THREE.MeshBasicMaterial({ color: 0xe8241b }); // crisp red = LOCKED, emerald = UNLOCKED
 
   const exitFrame = new THREE.Group();
   const railTop = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.16, 0.36), gateDarkMat); railTop.position.set(0, 2.74, 9.24);
@@ -2225,7 +2229,7 @@ export function buildBigBridgeScene(quality = 'high') {
     const winF = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.58, 0.28), gateDarkMat); winF.position.set(side * 0.44, 1.92, 9.24);
     const winG = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.46), new THREE.MeshBasicMaterial({ color: 0x0a1420, transparent: true, opacity: 0.52, side: THREE.DoubleSide }));
     winG.position.set(side * 0.44, 1.92, 9.09);
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.28, 0.26), hazMat); tooth.position.set(side * 0.04, side < 0 ? 1.08 : 1.56, 9.24);
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.25), hazMat); tooth.position.set(side * 0.04, side < 0 ? 1.12 : 1.52, 9.24);
     const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.82, 8), chromeMat);
     piston.rotation.z = Math.PI / 2; piston.position.set(side * 0.52, 0.26, 9.10);
     lf.add(slab, ribA, ribB, ribC, winF, winG, tooth, piston);
@@ -2597,6 +2601,8 @@ export function buildBigBridgeScene(quality = 'high') {
       muque.root.scale.setScalar(1.14);
       muque.root.position.copy(pos); muque.root.rotation.y = ry;
       muque.setTorchVisible(false);
+      muque.armR.add(muqueRifle);
+      muqueRifle.visible = muqueArmed;
       grp.add(muque.root);
     },
     snapMuque(x, z, ry) {
@@ -2620,7 +2626,7 @@ export function buildBigBridgeScene(quality = 'high') {
     },
     setAirlockUnlocked(u) {
       exitGateUnlocked = Boolean(u);
-      const col = exitGateUnlocked ? 0x42f5c0 : 0xff3b2f;
+      const col = exitGateUnlocked ? 0x42f5c0 : 0xe8241b;
       gateLockMat.color.setHex(col);
       padLight.color.setHex(col);
     },

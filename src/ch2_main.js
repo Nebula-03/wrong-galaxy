@@ -12,7 +12,7 @@ import { Chapter2Audio } from './ch2_audio.js?v=17';
 import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=6';
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=39';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=41';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
@@ -730,7 +730,7 @@ function openPasskeyModal() {
   if (pkStatus) {
     pkStatus.textContent = gatePasskeyGiven
       ? 'LOCKED — ENTER P2 PASSKEY'
-      : 'LOCKED — COMPLETE TRAINING TO RECEIVE PASSKEY';
+      : 'LOCKED — COMPLETE ACT III TO RECEIVE PASSKEY';
   }
   renderPasskeyUI();
   pkModal.classList.remove('hidden');
@@ -740,25 +740,26 @@ function closePasskeyModal() {
   pkModal?.classList.add('hidden');
 }
 function submitPasskey() {
-  if (passkeyInput === GATE_PASSKEY) {
+  if (gatePasskeyGiven && passkeyInput === GATE_PASSKEY) {
     gateUnlocked = true;
     pkLcd?.classList.remove('err'); pkLcd?.classList.add('ok');
     if (pkStatus) pkStatus.textContent = 'ACCESS GRANTED · OPENING BLAST GATE';
     audio.passkeyAccepted();
     bridge.setAirlockUnlocked(true);
     setTimeout(() => {
+      if (!gateUnlocked) return;
       closePasskeyModal();
       bridge.setAirlockOpen(true);
       audio.gateOpen();
       if (stage === 'finale' && (finaleStep === 'arm' || finaleStep === 'blast1')) {
-        objLine.textContent = 'Blast gate OPEN — walk through to check outside!';
+        objLine.textContent = 'Blast gate OPEN — walk through Bay 02 to go outside!';
       }
     }, 620);
   } else {
     audio.passkeyDenied();
     pkLcd?.classList.add('err');
     pkSheet?.classList.remove('shake'); void pkSheet?.offsetWidth; pkSheet?.classList.add('shake');
-    if (pkStatus) pkStatus.textContent = gatePasskeyGiven ? 'ACCESS DENIED — CHECK CODE 7409' : 'ACCESS DENIED — NEED P2 PASSKEY';
+    if (pkStatus) pkStatus.textContent = gatePasskeyGiven ? 'ACCESS DENIED — CHECK CODE 7409' : 'ACCESS DENIED — FINISH ACT III FIRST';
     passkeyInput = '';
     setTimeout(() => { pkLcd?.classList.remove('err'); renderPasskeyUI(); }, 480);
   }
@@ -994,7 +995,6 @@ const authUI = mountAuthUI({
 document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
 document.getElementById('btn-p1-inspect')?.addEventListener('click', () => p1Inspector.open('tq'));
 document.getElementById('btn-p2-inspect')?.addEventListener('click', () => p2Inspector.open('tq'));
-document.getElementById('btn-p2-inspect')?.addEventListener('click', () => p2Inspector.open('tq'));
 const logQueue = [];
 let logTimer = 0;
 let breathPause = 0;
@@ -1079,6 +1079,9 @@ const EXTRA_OBJECTS = {
     lineOpen: "Heavy seal, isn't it? Keeps the scorched basalt dust out — and gives me a quiet place to breathe.",
     lineClose: "Sealed tight. Good habit out here on a dead rock.",
     kael: "That hydraulic clunk actually makes me feel safe."
+  },
+  exit_gate: {
+    pos: { x: 0.45, z: 7.45, ry: 0.12 }
   },
   locker: {
     pos: { x: 1.55, z: 2.15, ry: 0.62 },
@@ -1222,7 +1225,10 @@ function startChapter2() {
   authUI.setPillVisible(false);
   clearTimers();
   logQueue.length = 0; logTimer = 0; breathPause = 0; audio.stopSpeech();
-  walkX = 0; walkZ = 0.65; walkStepAccum = 0; outYaw = 0; outYawGoal = 0;
+  walkX = 0; walkZ = 0.65; walkVX = 0; walkVZ = 0; extVX = 0; extVZ = 0; walkStepAccum = 0; outYaw = 0; outYawGoal = 0;
+  fieldPatchBonus = 0; suitPwrCD = 0; pwrRingT = 0; pwrRing.visible = false; syncPowerPill();
+  m64Sky.grp.position.set(0, 210, -980);
+  bridge.setLockerOpen(false);
   p1DrinkSeqT = -1; if (p1DrinkAttached) { p1.releaseDrink(); p1DrinkAttached = false; }
   p1UnlockPopup?.classList.add('hidden');
   doneStations.clear();
@@ -1393,13 +1399,15 @@ function activateStation(id) {
 
   // Interactive personal objects around MQ-01 (build character relation!)
   if (EXTRA_OBJECTS[id]) {
+    if (id === 'exit_gate') {
+      interactBlastGate();
+      return;
+    }
     const ex = EXTRA_OBJECTS[id];
     bridge.setMuqueTarget(ex.pos.x, ex.pos.z, ex.pos.ry);
     if (id === 'airlock') {
       const open = bridge.toggleAirlock();
       audio.doorOpen(!open);
-    } else if (id === 'exit_gate') {
-      interactBlastGate();
     } else if (id === 'locker') {
       openArmoryPanel();
     } else if (id === 'chair') {
@@ -1476,7 +1484,7 @@ function activateStation(id) {
     } else if (id === 'helm') {
       bridge.triggerYokeTest();
       audio.consoleClick(520);
-      if (stage === 'explore' || stage === 'bridge') {
+      if (stage === 'explore' || doneStations.size === STATION_ORDER.length) {
         lookBar.classList.add('hidden');
         startAct4MimicSignal();
       }
@@ -1866,7 +1874,7 @@ function syncMimicList() {
   ms2El.className = mimicP2 ? 'ok' : (mimicP1 ? 'cur' : '');
   ms2El.textContent = (mimicP2 ? '✓ ' : (mimicP1 ? '▸ ' : '○ ')) + '2 · Echo Reflection Relay';
   ms3El.className = mimicDone ? 'ok' : ((mimicP1 && mimicP2) || mimicExposed ? 'cur' : '');
-  ms3El.textContent = (mimicDone ? '✓ ' : (mimicExposed ? '▸ ' : '○ ')) + '3 · Central Monolith Core';
+  ms3El.textContent = (mimicDone ? '✓ ' : (((mimicP1 && mimicP2) || mimicExposed) ? '▸ ' : '○ ')) + '3 · Central Monolith Core';
 }
 
 function getMimicActiveTarget() {
@@ -2091,10 +2099,7 @@ function advanceFinale() {
   if (finaleStep === 'arm') {
     finaleStep = 'mimic_hunt';
     setPrompt('');
-    bridge.toggleLocker();
-    audio.lockerOpen(true);
-    audio.cellLoad();
-    setTimeout(() => audio.doorOpen(false), 600);
+    bridge.setLockerOpen(true);
     shipExt.setProbeVisible(false);
     shipExt.setMimicVisible(true);
     shipExt.setMimicPylonState(1, false);
@@ -2103,6 +2108,7 @@ function advanceFinale() {
     shipExt.setMimicAtmosphere(0.45);
     shipExt.setBlastFX(0);
     shipExt.setMuqueUrgent(false);
+    shipExt.snapMuque(6.0, 23.0, Math.atan2(10.5 - 6.0, 29.0 - 23.0));
     shipExt.setMuqueObserve(true, 6.4, 24.5, 10.5, 29.0);
     scene.fog = null;
     showScene('exterior');
@@ -2540,6 +2546,10 @@ function triggerHoveredItem() {
     syncMimicPylon(2); return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'mimic_core') {
+    if (!(mimicP1 && mimicP2) && !mimicExposed) {
+      objLine.textContent = 'Inspect Pylon 1 & Relay 2 first to trace the power tethers.';
+      return true;
+    }
     if (!mimicExposed) exposeMimicCore();
     else triggerMimicCollapse();
     return true;
@@ -2556,33 +2566,40 @@ function triggerHoveredItem() {
     return true;
   }
   if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
-    if (stage === 'finale' && !shipExt.grp.visible && id === 'airlock') {
-      const open = bridge.toggleAirlock();
-      audio.doorOpen(!open);
-      return true;
-    }
-    if (stage === 'finale' && !shipExt.grp.visible && id === 'exit_gate') {
-      if (!gateUnlocked) { openPasskeyModal(); return true; }
-      if (!bridge.isExitGateOpen()) {
-        bridge.setAirlockOpen(true); audio.gateOpen();
-        objLine.textContent = 'Blast Gate OPEN — click again or walk through to check outside!';
+    if (stage === 'finale' && !shipExt.grp.visible) {
+      if (id === 'airlock') {
+        const open = bridge.toggleAirlock();
+        audio.doorOpen(!open);
         return true;
       }
-      audio.gateClose();
-      if (finaleStep === 'arm' || finaleStep === 'blast1') {
-        finaleStep = 'arm';
-        advanceFinale();
+      if (id === 'exit_gate') {
+        if (!gateUnlocked) { openPasskeyModal(); return true; }
+        if (!bridge.isExitGateOpen()) {
+          bridge.setAirlockOpen(true); audio.gateOpen();
+          objLine.textContent = 'Blast Gate OPEN — click again or walk through to check outside!';
+          return true;
+        }
+        audio.gateClose();
+        if (finaleStep === 'arm' || finaleStep === 'blast1') {
+          finaleStep = 'arm';
+          advanceFinale();
+        }
+        return true;
+      }
+      if (id === 'locker') {
+        if (!inventory.has('rifle')) {
+          inventory.add('rifle'); rifleEquipped = true; arm.unlocked = true; arm.loaded = true; arm.ammo = 8;
+          bridge.setLockerOpen(true); audio.lockerOpen(true); audio.cellLoad(); syncInvUI();
+        }
+        openArmoryPanel();
+        return true;
+      }
+      if (id === 'bunk') {
+        toggleBunkRest();
+        return true;
       }
       return true;
     }
-  if (stage === 'finale' && !shipExt.grp.visible && id === 'locker') {
-    if (!inventory.has('rifle')) {
-      inventory.add('rifle'); rifleEquipped = true; arm.unlocked = true; arm.loaded = true; arm.ammo = 8;
-      bridge.setLockerOpen(true); audio.lockerOpen(true); audio.cellLoad(); syncInvUI();
-    }
-    openArmoryPanel();
-    return;
-  }
     activateStation(id);
     return true;
   }
@@ -2680,18 +2697,28 @@ canvas.addEventListener('pointerdown', e => {
       dragging = false;
     }
   } else if (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) {
-    if (rifleEquipped && !hoveredItem?.stationId?.startsWith('discovery') && hoveredItem?.stationId !== 'wreck_rv04') {
+    const hId = hoveredItem?.stationId || '';
+    const isInteractiveExt = hId.startsWith('discovery') || hId.startsWith('mimic_') || hId === 'wreck_rv04' || hId === 'ship_ramp';
+    if (rifleEquipped && !isInteractiveExt) {
       if (fireEquippedRifle()) { dragging = false; return; }
     }
-    const hits = raycaster.intersectObjects(shipExt.clickables || [], false);
+    const hits = raycaster.intersectObjects((shipExt.clickables || []).filter(o => o.visible), false);
     if (hits.length) {
       hoveredItem = hits[0].object.userData;
       triggerHoveredItem();
       dragging = false;
     }
-  } else if (stage === 'bridge' || stage === 'explore' || (stage === 'finale' && !shipExt.grp.visible && (finaleStep === 'rest' || finaleStep === 'arm'))) {
+  } else if (stage === 'bridge' || stage === 'explore' || (stage === 'finale' && !shipExt.grp.visible && (finaleStep === 'rest' || finaleStep === 'blast1' || finaleStep === 'arm'))) {
     const hits = raycaster.intersectObjects(bridge.clickables, false);
-    if (hits.length) { activateStation(hits[0].object.userData.stationId); dragging = false; }
+    if (hits.length) {
+      if (stage === 'finale') {
+        hoveredItem = hits[0].object.userData;
+        triggerHoveredItem();
+      } else {
+        activateStation(hits[0].object.userData.stationId);
+      }
+      dragging = false;
+    }
   }
 });
 window.addEventListener('pointermove', e => {
@@ -3099,7 +3126,7 @@ function loop(now) {
         updateMimicHud(dt, t);
         if (!mimicP1 && Math.hypot(extWalkX - mpos.pylon1.x, extWalkZ - mpos.pylon1.z) < 4.4) syncMimicPylon(1);
         if (!mimicP2 && Math.hypot(extWalkX - mpos.pylon2.x, extWalkZ - mpos.pylon2.z) < 4.6) syncMimicPylon(2);
-        if (!mimicExposed && Math.hypot(extWalkX - mpos.monolith.x, extWalkZ - mpos.monolith.z) < 7.6) exposeMimicCore();
+        if (mimicP1 && mimicP2 && !mimicExposed && Math.hypot(extWalkX - mpos.monolith.x, extWalkZ - mpos.monolith.z) < 7.6) exposeMimicCore();
         if (mimicExposed && !mimicDone && Math.hypot(extWalkX - mpos.monolith.x, extWalkZ - mpos.monolith.z) < 4.0) triggerMimicCollapse();
         // Keep Muque dynamically close to P1 when moving between nodes (before core locks)!
         if (!mimicExposed) {
