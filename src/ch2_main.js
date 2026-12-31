@@ -8,12 +8,11 @@
 //             prime-number signal comparison, and deciding together to go find who's calling!
 // Continuous procedural suspense music plays all over Chapter II.
 
-import { Chapter2Audio } from './ch2_audio.js?v=15';
-import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=5';
+import { Chapter2Audio } from './ch2_audio.js?v=17';
+import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=6';
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
-import { CompanionAI, getStoredGeminiKey } from './ch2_dialogue_ai.js?v=1';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=38';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=39';
 import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
 import { buildViewmodelRig } from './viewmodel.js?v=3';
 import { createP2Inspector } from './p2_inspector.js?v=2';
@@ -80,12 +79,17 @@ const invRifleEl = document.getElementById('inv-rifle');
 const invLightEl = document.getElementById('inv-light');
 const invPatchEl = document.getElementById('inv-patch');
 const discBadge = document.getElementById('disc-badge');
-const aiChatBar = document.getElementById('ai-chat-bar');
-const aiChatInput = document.getElementById('ai-chat-input');
-const aiModeDot = document.getElementById('ai-mode-dot');
 const muzzleFlashEl = document.getElementById('muzzle-flash');
 const btnMouseLook = document.getElementById('btn-mouselook');
-const btnTalk = document.getElementById('btn-talk');
+const mimicHud = document.getElementById('mimic-hud');
+const mimicDistEl = document.getElementById('mimic-dist');
+const mimicWave = document.getElementById('mimic-wave');
+const mimicWaveCtx = mimicWave ? mimicWave.getContext('2d') : null;
+const mimicArrow = document.getElementById('mimic-arrow');
+const mimicStrength = document.getElementById('mimic-strength');
+const ms1El = document.getElementById('ms-1');
+const ms2El = document.getElementById('ms-2');
+const ms3El = document.getElementById('ms-3');
 let armOpen = false;
 const arm = { unlocked: false, loaded: false, safetyOff: false, ammo: 0, hits: 0, passed: false, ax: 210, ay: 110, tx: 210, ty: 110, flash: 0, hitMsg: '' };
 function syncArmUI() {
@@ -94,7 +98,6 @@ function syncArmUI() {
     inventory.add('rifle');
     audio.pickupItem();
     syncInvUI();
-    aiSay('pickup_rifle');
   }
   document.getElementById('arm-unlock-st').textContent = arm.unlocked ? 'RELEASED' : 'LOCKED';
   const loadBtn = document.getElementById('arm-load');
@@ -282,7 +285,6 @@ document.getElementById('rx-ignite').addEventListener('click', () => {
     bridge.setPowerLevel(false);
     audio.doorOpen(true);
     rxTip.textContent = 'Reactor SCRAMMED cleanly — MQ-01 dropped to dim battery backup.';
-    log('MUQUE', "Good clean shutdown. Always know how to scram her fast if something blows.", 4.8, false, 'calm');
   } else if (!rx.fuel || !rx.field) {
     audio.rockHit();
     rxTip.textContent = !rx.fuel ? 'Cannot ignite: Open Step 1 (FUEL VALVE) first!' : 'Cannot ignite: Engage Step 2 (MAG CONTAINMENT) first!';
@@ -292,7 +294,6 @@ document.getElementById('rx-ignite').addEventListener('click', () => {
     audio.stationLock(2);
     if (!cellSlotted) {
       cellSlotted = true;
-      if (inventory.has('cell')) aiSay('reactor_cell_slotted');
       syncInvUI();
     }
     rxTip.textContent = rx.pump ? 'Reactor ONLINE! Adjust output throttle anytime — keep Temp below 1050 K.' : 'Reactor ONLINE without coolant! Turn on Step 3 (COOLANT PUMP) fast!';
@@ -301,10 +302,6 @@ document.getElementById('rx-ignite').addEventListener('click', () => {
       bridge.markDone('reactor');
       updateStepUI();
       objLine.textContent = STATION_INFO.reactor.act;
-      log('MUQUE', "Nice work! You just brought a D-He³ fusion core online by hand. Next, check [2] SHIELDS.", 5.4, false, 'warm');
-      log('KAEL', "Whoa… seeing the fuel, containment, and coolant loop actually work makes total sense now.", 4.6, false, 'amazed');
-    } else {
-      log('MUQUE', "Core's purring. All three buses green.", 3.6, false, 'warm');
     }
   }
   syncRxUI();
@@ -453,12 +450,11 @@ camera.add(flashlight, flTarget);
 flashlight.target = flTarget;
 scene.add(camera);
 
-// ---------- Phase 1-3 Adventure State: Inventory, Discoveries, Choice Mods & Live Companion AI ----------
-const companion = new CompanionAI();
+// ---------- Phase 1-3 Adventure State: Inventory, Discoveries & Choice Mods ----------
 const inventory = new Set();     // 'cell' | 'rifle' | 'patch'
 const discoveries = new Set();   // 'rv04' | 'beacon' | 'vent'
 let cellSlotted = false, rifleEquipped = false, flashlightOn = false, isCrouching = false, crouchY = 0;
-let ptrLocked = false, aiChatOpen = false, chosenMod = '', rifleCooldown = 0, muzzleT = 0, lastMeteorMsgT = -20;
+let ptrLocked = false, chosenMod = '', rifleCooldown = 0, muzzleT = 0;
 
 function syncInvUI() {
   if (!invBar) return;
@@ -470,17 +466,6 @@ function syncInvUI() {
   invPatchEl.className = 'inv-slot' + (inventory.has('patch') ? ' has' : '');
   invPatchEl.textContent = inventory.has('patch') ? '✚ Patch' : '✚ —';
   discBadge.textContent = `Logs ${discoveries.size}/3${chosenMod ? ' · ' + chosenMod : ''}`;
-  aiModeDot?.classList.toggle('live', Boolean(getStoredGeminiKey()));
-  companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
-}
-
-function aiSay(eventId) {
-  // Keep Muque naturally quiet during exploration — only speak on key story moments!
-  const allowed = new Set(['seat_launch', 'bunk_during_alarm']);
-  if (!allowed.has(eventId)) return;
-  companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
-  const r = companion.react(eventId);
-  if (r) log(r.speaker, r.text, 4.4, false, r.mood);
 }
 
 function toggleFlashlight() {
@@ -488,12 +473,11 @@ function toggleFlashlight() {
   flashlight.intensity = flashlightOn ? 3.2 : 0;
   audio.flashlightClick(flashlightOn);
   syncInvUI();
-  aiSay(flashlightOn ? 'flashlight_on' : 'flashlight_off');
 }
 
 function toggleRifleEquip() {
   if (!inventory.has('rifle')) {
-    log('MUQUE', "Unlock the Gear Locker near the rear airlock door first to grab a plasma scout rifle!", 4.2, false, 'curious');
+    objLine.textContent = 'Unlock the Gear Locker near the rear door to grab a scout rifle.';
     return;
   }
   rifleEquipped = !rifleEquipped;
@@ -519,38 +503,12 @@ function fireEquippedRifle() {
     if (hits.length) {
       shipExt.shatterRock(hits[0].object);
       audio.boulderShatter();
-      aiSay('boulder_shatter');
       return true;
     }
   }
-  aiSay('rifle_shot');
   return true;
 }
 
-function toggleAiChat(forceOpen) {
-  aiChatOpen = typeof forceOpen === 'boolean' ? forceOpen : !aiChatOpen;
-  aiChatBar?.classList.toggle('hidden', !aiChatOpen);
-  if (aiChatOpen) {
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
-    syncInvUI();
-    setTimeout(() => aiChatInput?.focus(), 20);
-  } else {
-    aiChatInput?.blur();
-  }
-}
-
-aiChatBar?.addEventListener('submit', async e => {
-  e.preventDefault();
-  const txt = aiChatInput.value.trim();
-  if (!txt) return;
-  aiChatInput.value = '';
-  toggleAiChat(false);
-  log('KAEL', txt, 3.0, true, 'calm');
-  companion.updateContext({ playerName: getPlayerName(), stage, act: actLabel.textContent, choice: chosenMod, inventory, discoveries, flashlight: flashlightOn });
-  const reply = await companion.chat(txt);
-  if (reply) log(reply.speaker, reply.text, 4.8, false, reply.mood);
-});
-btnTalk?.addEventListener('click', () => toggleAiChat());
 btnMouseLook?.addEventListener('click', () => {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   else canvas.requestPointerLock?.();
@@ -563,13 +521,13 @@ document.addEventListener('pointerlockchange', () => {
 invLightEl?.addEventListener('click', toggleFlashlight);
 invRifleEl?.addEventListener('click', toggleRifleEquip);
 invCellEl?.addEventListener('click', () => {
-  if (inventory.has('cell')) log('KAEL', "I'm carrying a live Aux Energy Cell — time to slot it into [1] Reactor.", 3.6, false, 'curious');
-  else if (cellSlotted) log('KAEL', "Aux Cell is already locked into the Reactor core.", 3.4, false, 'warm');
-  else log('MUQUE', "Check behind the rear airlock in Bay 02 for a glowing cyan Aux Cell.", 4.0, false, 'warm');
+  if (inventory.has('cell')) objLine.textContent = 'Carrying Aux Energy Cell — slot into [1] Reactor Core.';
+  else if (cellSlotted) objLine.textContent = 'Aux Energy Cell locked into Reactor Core.';
+  else objLine.textContent = 'Aux Energy Cell sits behind the rear door in Bay 02.';
 });
 invPatchEl?.addEventListener('click', () => {
-  if (inventory.has('patch')) log('KAEL', "Got the hull patch kit ready if the canopy cracks.", 3.6, false, 'calm');
-  else log('MUQUE', "There's a spare hull patch sitting on the supply crate in Bay 02.", 3.8, false, 'warm');
+  if (inventory.has('patch')) objLine.textContent = 'Hull Patch Kit stowed for canopy repairs.';
+  else objLine.textContent = 'Spare Hull Patch Kit sits on the Bay 02 supply crate.';
 });
 
 // ---------- Dedicated Interactive 3D Star Map Scene ([4] STAR MAP) ----------
@@ -866,27 +824,24 @@ function triggerSuitPower() {
   if (st === 'mechanic') {
     fieldPatchBonus = Math.min(25, fieldPatchBonus + 25);
     audio.consoleClick(980);
-    log('KAEL', `Field Patch surge active — +${fieldPatchBonus}% shield integrity queued for MQ-01.`, 3.8, false, 'calm');
+    objLine.textContent = `Field Patch active (+${fieldPatchBonus}% shield integrity queued)`;
   } else if (st === 'scout') {
     audio.flashlightClick(true);
-    const isExt = stage === 'exterior' || (stage === 'finale' && (finaleStep === 'search' || finaleStep === 'searching' || finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3'));
+    const isExt = stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible);
     const yaw = isExt ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);
     if (isExt) { extVX -= Math.sin(yaw) * 16; extVZ -= Math.cos(yaw) * 16; }
     else { walkVX -= Math.sin(yaw) * 8.5; walkVZ -= Math.cos(yaw) * 8.5; }
     camDipY = -0.04;
-    log('KAEL', 'Phase Dash engaged — area scanned!', 2.6, false, 'curious');
   } else {
     audio.boulderShatter();
     camDipY = -0.14;
-    let broke = 0;
     if (shipExt.grp.visible && shipExt.hazardRocks) {
       shipExt.hazardRocks.forEach(rk => {
         if (rk.visible && Math.hypot(rk.position.x - p1.root.position.x, rk.position.z - p1.root.position.z) < 16) {
-          shipExt.shatterRock(rk); broke++;
+          shipExt.shatterRock(rk);
         }
       });
     }
-    log('KAEL', broke > 0 ? `Shockwave Slam — shattered ${broke} boulder${broke > 1 ? 's' : ''}!` : 'Shockwave Slam deployed!', 3.2, false, 'urgent');
   }
   syncPowerPill();
 }
@@ -1043,32 +998,27 @@ document.getElementById('btn-p2-inspect')?.addEventListener('click', () => p2Ins
 const logQueue = [];
 let logTimer = 0;
 let breathPause = 0;
-function log(speaker, text, dur = 5.4, priority = false, mood = 'calm') {
-  const entry = { speaker, text, dur: Math.max(dur, String(text).length * 0.088), mood, time: new Date().toTimeString().slice(0, 5) };
-  // Never cut off a sentence that P1 or P2 is currently speaking!
-  // Only priority === 'hard' (e.g. Replay / Reset) clears the active queue.
-  if (priority === 'hard') { logQueue.length = 0; logTimer = 0; breathPause = 0; audio.stopSpeech(); }
-  else if (priority && logQueue.length > 3) { logQueue.splice(0, logQueue.length - 1); }
+function log(speaker, text, dur = 4.2, priority = false, mood = 'calm') {
+  const readDur = Math.max(2.6, Math.min(dur, String(text).length * 0.055 + 1.4));
+  const entry = { speaker, text, dur: readDur, mood };
+  if (priority === 'hard') { logQueue.length = 0; logTimer = 0; breathPause = 0; }
+  else if (priority && logQueue.length > 2) { logQueue.splice(0, logQueue.length - 1); }
   logQueue.push(entry);
 }
 function updateLogs(dt) {
-  const talking = audio.isSpeaking();
   if (logTimer > 0) logTimer -= dt;
   if (breathPause > 0) breathPause -= dt;
-  // Wait for BOTH the spoken voice AND minimum read duration to finish cleanly!
-  if (logTimer <= 0 && !talking) {
+  if (logTimer <= 0) {
     if (logQueue.length && breathPause <= 0) {
       const e = logQueue.shift();
       logTimer = e.dur;
-      breathPause = 0.34;
+      breathPause = 0.25;
       const rawName = getPlayerName();
       const safeName = (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : 'Kael';
-      const muqueLoc = stage === 'outpost' ? 'M64 OUTPOST' : (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible) ? 'M64 SURFACE' : (stage === 'trials' ? 'ORBITAL TRIAL' : 'MQ-01 BRIDGE'));
-      logSpeaker.textContent = e.speaker === 'MUQUE' ? `MUQUE · ${muqueLoc}` : `${safeName.toUpperCase()} · ${e.mood.toUpperCase()}`;
-      logTime.textContent = e.time;
+      logSpeaker.textContent = e.speaker === 'MUQUE' ? 'Muque' : safeName;
+      logTime.textContent = '';
       logText.textContent = e.text;
       logBox.className = e.speaker === 'MUQUE' ? 'mood-muque' : `mood-${e.mood || 'calm'}`;
-      audio.speak(e.speaker, e.text, e.mood, () => { logTimer = Math.min(logTimer, 0.35); });
     } else if (!logQueue.length && breathPause <= 0) {
       logBox.classList.add('hidden');
     }
@@ -1179,7 +1129,7 @@ const EXTRA_OBJECTS = {
   },
   nav_bank: {
     pos: { x: 0.85, z: -2.5, ry: -0.3 },
-    line: "Trajectory buffer's green. The second we recover whatever signal just came down outside, I lock the intergalactic bearing right here.",
+    line: "Trajectory buffer's green. The second we trace that signal outside, I lock the intergalactic bearing right here.",
     kael: "Alright… let's find out what's out there."
   },
   server_left: {
@@ -1279,7 +1229,6 @@ function startChapter2() {
   cmpPlayed = { buoy: false, m64: false, both: false };
   inventory.clear(); discoveries.clear(); cellSlotted = false; rifleEquipped = false;
   flashlightOn = false; flashlight.intensity = 0; isCrouching = false; crouchY = 0; chosenMod = '';
-  if (aiChatOpen) toggleAiChat(false);
   fpsReticle?.classList.remove('rifle');
   syncInvUI();
   trLevel = 0; trTransitioning = false; trHits = 0; trRepairStep = 0; trRepairActive = 0; trRepairProg = 0; trCrashed = false; trSpeed = 0; trShield = 100; trHeat = 24; trHitFlash = 0; trShake = 0;
@@ -1291,8 +1240,13 @@ function startChapter2() {
   arm.unlocked = arm.loaded = arm.safetyOff = arm.passed = false; arm.ammo = 0; arm.hits = 0;
   finaleStep = ''; finaleShake = 0; finaleLaunchT = 0; shipExt.setBlastFX(0);
   probeExtracted = false; gatePasskeyGiven = false; gateUnlocked = false; passkeyOpen = false;
+  mimicP1 = false; mimicP2 = false; mimicExposed = false; mimicDone = false; mimicPingCd = 1.4;
+  mimicHud?.classList.add('hidden');
+  scene.fog = null;
   pkModal?.classList.add('hidden');
   shipExt.setProbeVisible(false); shipExt.activateProbeBeacon(false); shipExt.setMuqueSkyDefense(false);
+  shipExt.setMimicVisible(false); shipExt.setMimicPylonState(1, false); shipExt.setMimicPylonState(2, false);
+  shipExt.setMimicCoreState('idle'); shipExt.setMimicAtmosphere(0); shipExt.setMuqueObserve(false);
   bridge.setAirlockUnlocked(false); bridge.setAirlockOpen(false);
   bridge.setMuqueSpeedBoost(false); bridge.setMuqueArmed(false);
   isRestingOnBunk = false; bunkProg = 0; eyelids.className = '';
@@ -1329,26 +1283,26 @@ function startChapter2() {
   objLine.textContent = "Inside Muque's outpost — recovering from the crash";
   setPrompt('');
 
-  // Slow realistic waking blink + blurry injured vision
+  // Slow realistic waking blink + blurry injured vision (Muque stands right in front of Kael)
   eyelids.className = 'shut';
   canvas.className = 'weak';
   timers.push(setTimeout(() => { eyelids.className = 'half'; }, 800));
   timers.push(setTimeout(() => { eyelids.className = 'shut'; }, 1650));
   timers.push(setTimeout(() => {
     eyelids.className = 'squint';
-    log('MUQUE', `Easy, ${getPlayerName()}… are you alright? I'm Muque. I pulled you out of your wreck before the hull gave out.`, 6.2, true, 'warm');
+    log('MUQUE', `Easy, ${getPlayerName()}… are you alright? I'm Muque. I pulled you from your wreck.`, 4.2, true, 'warm');
   }, 2400));
   timers.push(setTimeout(() => {
     eyelids.className = '';
-    log('KAEL', "My head… who… where am I?", 4.2, true, 'weak');
+    log('KAEL', "My head… where am I?", 2.8, true, 'weak');
   }, 6800));
   timers.push(setTimeout(() => {
-    // Only Muque holds & shows the single violet drink now (viewmodel stays hidden until P1 grabs it!)
+    // Only Muque holds & shows the single violet drink while standing right in front of P1
     outpost.showVial(true);
     act1Step = 'offer';
-    log('MUQUE', "Here — take this violet drink. It'll clear the fog and help you feel better.", 5.8, true, 'warm');
+    log('MUQUE', "Take this. It'll clear the fog.", 3.2, true, 'warm');
     objLine.textContent = 'Take the violet drink from Muque (Click / H)';
-  }, 10200));
+  }, 9900));
 }
 
 function drinkVioletVial() {
@@ -1359,28 +1313,34 @@ function drinkVioletVial() {
   p1DrinkSeqT = 0;     // drives P1's real shared rig: reach -> attach -> sip -> release (works in 1P & 3P!)
   p1DrinkAttached = false;
   p1HeldVial.userData.liq.scale.y = 1;
-  vmDrinkT = 0;       // keep disconnected old viewmodel hidden during Act I drink!
+  vmDrinkT = 0;
   audio.drinkPotion();
   canvas.className = 'recovering';
-  log('KAEL', "Whoa… tastes like cold lightning. Everything's sharpening up.", 4.6, true, 'amazed');
+  // Wait for P1 to finish sipping while Muque is STILL right in front of him!
   timers.push(setTimeout(() => {
     canvas.className = '';
+    log('KAEL', "Everything's clearing up… thank you.", 2.8, true, 'amazed');
+  }, 3600));
+  // Muque explains M64 & her ship BEFORE turning around to leave (never talks after walking out!)
+  timers.push(setTimeout(() => {
     p1UnlockPopup?.classList.remove('hidden'); // New Chapter II unlock pop-up!
     audio.consoleClick(820);
-    log('MUQUE', "Good. We're on a basalt rock inside M64 — nowhere near Hoag's Object. My array caught a strange signal from far beyond, and my ship's right outside. Walk around freely whenever you're ready.", 8.2, true, 'warm');
-    // Muque walks out to the sliding outpost door with footsteps + hydraulic hiss!
+    log('MUQUE', "We're inside M64 — far from Hoag's Object. My ship's right outside when you're ready.", 4.8, true, 'warm');
+  }, 6700));
+  // Only AFTER Muque's last subtitle finishes does she turn & silently walk out the door!
+  timers.push(setTimeout(() => {
     outpost.startMuqueExit();
     audio.doorOpen(false);
-  }, 4200));
+  }, 12200));
   timers.push(setTimeout(() => {
     audio.doorOpen(true);
-  }, 7600));
+  }, 15600));
   timers.push(setTimeout(() => {
     act1Step = 'readyLeave';
     objLine.textContent = 'Explore freely — step through the east door anytime';
     ctrlHint.classList.remove('hidden');
-    ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Use · <b>L</b> Light · <b>T</b> Talk';
-  }, 9400));
+    ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Use · <b>L</b> Light';
+  }, 16000));
 }
 
 function leaveOutpostToShip() {
@@ -1388,7 +1348,6 @@ function leaveOutpostToShip() {
   act1Step = 'leaving';
   audio.consoleClick(640);
   setPrompt('');
-  log('KAEL', "I'm feeling better now… stepping outside to see Muque.", 3.6, true, 'calm');
   outpost.setDoorOpen(true);
   audio.doorOpen(false);
   [0.45, 0.9].forEach(delay => timers.push(setTimeout(() => audio.footstep('metal'), delay * 1000)));
@@ -1408,7 +1367,7 @@ function enterShipExterior() {
   actLabel.textContent = 'ACT II · MQ-01 EXTERIOR';
   objLine.textContent = "Roam M64 freely — walk up MQ-01's ramp whenever you're ready";
   ctrlHint.classList.remove('hidden');
-  ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Inspect · <b>L</b> Light · <b>T</b> Talk';
+  ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Inspect · <b>L</b> Light';
 }
 
 function enterBridge() {
@@ -1422,7 +1381,7 @@ function enterBridge() {
   stepsBox.classList.remove('hidden');
   lookBar.classList.remove('hidden');
   ctrlHint.classList.remove('hidden');
-  ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Use · <b>L</b> Light · <b>T</b> Talk';
+  ctrlHint.innerHTML = '<b>WASD / Arrows</b> Move · <b>Shift</b> Sprint · <b>C</b> Crouch · <b>Tab</b> Mouse Look · <b>Click / H</b> Use · <b>L</b> Light';
   updateStepUI();
   actLabel.textContent = 'ACT II · MQ-01 BRIDGE';
   objLine.textContent = 'Explore freely — use any station, door, locker or bunk in any order';
@@ -1506,9 +1465,6 @@ function activateStation(id) {
   bridge.setMuqueTarget(sm.x, sm.z, sm.ry);
 
   if (id === 'reactor') {
-    if (!inventory.has('cell') && !cellSlotted && !doneStations.has('reactor')) {
-      aiSay('reactor_no_cell');
-    }
     openReactorPanel();
     return;
   }
@@ -1516,15 +1472,13 @@ function activateStation(id) {
     if (id === 'shields') {
       bridge.triggerShieldTest();
       audio.chime(520, 0.7);
-      log('MUQUE', "Deflector sweep fired — barrier holding at 98%.", 4.2, true, 'calm');
+      objLine.textContent = 'Deflector sweep fired — barrier at 98%.';
     } else if (id === 'helm') {
       bridge.triggerYokeTest();
       audio.consoleClick(520);
       if (stage === 'explore' || stage === 'bridge') {
         lookBar.classList.add('hidden');
-        startAct4FallenProbe();
-      } else {
-        log('MUQUE', "Running attitude gimbal test across the yoke.", 4.0, true, 'calm');
+        startAct4MimicSignal();
       }
     } else if (id === 'starmap') {
       openStarMap();
@@ -1582,20 +1536,18 @@ function checkCmpReady() {
 document.getElementById('cmp-buoy').addEventListener('click', () => {
   cmpPlayed.buoy = true;
   audio.playPrimeSequence('buoy');
-  log('KAEL', "That's the exact Buoy-07 tone from Hoag's Object.", 4.4, true, 'amazed');
   checkCmpReady();
 });
 document.getElementById('cmp-m64').addEventListener('click', () => {
   cmpPlayed.m64 = true;
   audio.playPrimeSequence('m64');
-  log('MUQUE', "And that's my array recording right here inside M64.", 4.4, true, 'serious');
   checkCmpReady();
 });
 document.getElementById('cmp-both').addEventListener('click', () => {
   cmpPlayed.buoy = cmpPlayed.m64 = cmpPlayed.both = true;
   audio.playPrimeSequence('both');
   audio.setTension(0.92);
-  log('MUQUE', "They lock into the same phase. Whoever is sending that isn't calling Hoag's Object or M64… they're calling everywhere.", 6.4, true, 'serious');
+  log('MUQUE', "Same phase. Whoever's sending this isn't calling Hoag's Object or M64… they're calling everywhere.", 5.0, true, 'serious');
   checkCmpReady();
 });
 function closeComparator() {
@@ -1611,7 +1563,6 @@ cmpNext.addEventListener('click', () => {
   cmpModal.classList.add('hidden');
   stage = 'decision';
   decModal.classList.remove('hidden');
-  audio.speak('MUQUE', "Will you come with me to find who's calling?", 'warm');
 });
 
 document.querySelectorAll('.choice-btn').forEach(btn => {
@@ -1620,9 +1571,9 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
     decModal.classList.add('hidden');
     const p = getPlayerName();
     const endings = {
-      scared: `${p} exhales, gripping the co-pilot edge: "I'm terrified… let's go." Muque nods — just as something metallic slams onto the ridge outside.`,
-      curious: `${p} nods firmly: "If someone out there is calling like I did, we owe it to them." A sudden crash shakes MQ-01 before they can even launch.`,
-      home: "Muque lingers one quiet minute on Hoag's Object before a smoking deep-space probe crashes down onto the M64 ridge."
+      scared: `${p} exhales, gripping the co-pilot edge: "I'm terrified… let's go." Muque freezes — the array speaker just switched to a signal right outside MQ-01.`,
+      curious: `${p} nods firmly: "If someone out there is calling like I did, we owe it to them." Suddenly the deep-space pulse dies… and echoes back from the basalt fog outside.`,
+      home: "Muque lingers one quiet minute on Hoag's Object before the prime-number signal suddenly jumps 80 meters outside the ship."
     };
     chosenLine = endings[ch] || endings.scared;
     chosenMod = ch === 'scared' ? 'DEFLECTOR+' : (ch === 'curious' ? 'THRUST+' : 'SCANNER+');
@@ -1630,8 +1581,8 @@ document.querySelectorAll('.choice-btn').forEach(btn => {
     syncInvUI();
     audio.consoleClick(660);
     stepsBox.classList.add('hidden');
-    // Immediately launch NEW Act IV: "THE FALLEN PROBE" (replaces the old 5-level flight training!)
-    startAct4FallenProbe();
+    // Immediately launch NEW Act IV: "THE MIMIC SIGNAL"
+    startAct4MimicSignal();
   });
 });
 
@@ -1904,12 +1855,78 @@ function startAct5Finale() {
   });
 }
 
-// ---------- NEW ACT IV: "THE FALLEN PROBE" (Replaces 5-level Flight Training!) ----------
+// ---------- NEW ACT IV: "THE MIMIC SIGNAL" (Unhurried Psychological Mystery + Observation!) ----------
 let probeExtracted = false;
-function startAct4FallenProbe() {
+let mimicP1 = false, mimicP2 = false, mimicExposed = false, mimicDone = false, mimicPingCd = 1.4;
+
+function syncMimicList() {
+  if (!ms1El || !ms2El || !ms3El) return;
+  ms1El.className = mimicP1 ? 'ok' : 'cur';
+  ms1El.textContent = (mimicP1 ? '✓ ' : '▸ ') + '1 · Harmonic Pylon';
+  ms2El.className = mimicP2 ? 'ok' : (mimicP1 ? 'cur' : '');
+  ms2El.textContent = (mimicP2 ? '✓ ' : (mimicP1 ? '▸ ' : '○ ')) + '2 · Echo Reflection Relay';
+  ms3El.className = mimicDone ? 'ok' : ((mimicP1 && mimicP2) || mimicExposed ? 'cur' : '');
+  ms3El.textContent = (mimicDone ? '✓ ' : (mimicExposed ? '▸ ' : '○ ')) + '3 · Central Monolith Core';
+}
+
+function getMimicActiveTarget() {
+  const pos = shipExt.getMimicPositions();
+  if (!mimicP1) return pos.pylon1;
+  if (!mimicP2) return pos.pylon2;
+  return pos.monolith;
+}
+
+function updateMimicHud(dt, t) {
+  if (stage !== 'finale' || finaleStep !== 'mimic_hunt' || !shipExt.grp.visible) {
+    mimicHud?.classList.add('hidden');
+    return;
+  }
+  mimicHud?.classList.remove('hidden');
+  syncMimicList();
+  const target = getMimicActiveTarget();
+  const dx = target.x - extWalkX, dz = target.z - extWalkZ;
+  const dist = Math.hypot(dx, dz);
+  const prox = Math.max(0, Math.min(1, 1 - (dist - 3.5) / 30.0));
+  if (mimicDistEl) mimicDistEl.textContent = `${Math.round(dist)} m`;
+  if (mimicStrength) mimicStrength.style.width = `${Math.round(12 + prox * 88)}%`;
+
+  // Bearing needle relative to camera forward (-sin(extYaw), -cos(extYaw))
+  const tgtYaw = Math.atan2(-dx, -dz);
+  const rel = tgtYaw - extYaw;
+  if (mimicArrow) mimicArrow.style.transform = `rotate(${(-rel * 180 / Math.PI).toFixed(1)}deg)`;
+
+  // Spatial crystalline echo ping accelerates & warms as you close distance
+  mimicPingCd -= dt;
+  if (mimicPingCd <= 0) {
+    mimicPingCd = 2.15 - prox * 1.45;
+    audio.mimicPing(prox);
+  }
+
+  // Live oscilloscope echo wave: jagged violet far away -> crisp cyan prime-double near target
+  if (mimicWaveCtx) {
+    const W = 176, H = 44;
+    mimicWaveCtx.fillStyle = '#04060d';
+    mimicWaveCtx.fillRect(0, 0, W, H);
+    mimicWaveCtx.strokeStyle = 'rgba(255,255,255,0.08)';
+    mimicWaveCtx.lineWidth = 1;
+    mimicWaveCtx.beginPath(); mimicWaveCtx.moveTo(0, H / 2); mimicWaveCtx.lineTo(W, H / 2); mimicWaveCtx.stroke();
+    mimicWaveCtx.strokeStyle = prox > 0.65 ? '#62f5c8' : '#b97aff';
+    mimicWaveCtx.lineWidth = 2;
+    mimicWaveCtx.beginPath();
+    const jitter = (1 - prox) * 11;
+    for (let x = 0; x <= W; x += 3) {
+      const env = 0.28 + 0.72 * Math.pow(Math.max(0, Math.sin(x * 0.045 - t * (2.6 + prox * 2.2))), 4);
+      const y = H / 2 + Math.sin(x * (0.14 + prox * 0.04) - t * 6.0) * (14 * env) + Math.sin(x * 1.3 + t * 19) * jitter * 0.35;
+      if (x === 0) mimicWaveCtx.moveTo(x, y); else mimicWaveCtx.lineTo(x, y);
+    }
+    mimicWaveCtx.stroke();
+  }
+}
+
+function startAct4MimicSignal() {
   stage = 'finale';
   finaleStep = 'arm';
-  probeExtracted = false;
+  mimicP1 = false; mimicP2 = false; mimicExposed = false; mimicDone = false; mimicPingCd = 1.6;
   gatePasskeyGiven = true;
   gateUnlocked = false;
   audio.updateEngine(0);
@@ -1926,42 +1943,121 @@ function startAct4FallenProbe() {
   bridge.setPowerLevel(true);
   bridge.setAirlockUnlocked(false);
   bridge.setAirlockOpen(false);
-  bridge.setLockerOpen(true);
-  bridge.setMuqueSpeedBoost(true);
-  bridge.setMuqueArmed(true);
-  bridge.setMuqueTarget(0.85, 2.15, -0.35);
-  shipExt.setProbeVisible(true);
-  shipExt.activateProbeBeacon(false);
-  // Sudden metallic crash outside shakes the bridge — pulls player straight into the mystery!
-  triggerBlast(0.85, 0.52);
-  audio.setTension(0.82);
-  audio.lockerOpen(true);
-  audio.cellLoad();
-  actLabel.textContent = 'ACT IV · THE FALLEN PROBE';
-  objLine.textContent = 'Grab rifle at Locker → open Bay 02 → enter 7409 at Exterior Blast Gate!';
-  log('MUQUE', "Whoa — did you hear that impact?! Something just crashed on the ridge! Here's the Bay 02 blast gate passkey: 7-4-0-9. Grab your rifle and let's go check it out!", 6.2, true, 'urgent');
+  bridge.setMuqueTarget(0.85, 1.85, -0.35);
+  shipExt.setProbeVisible(false);
+  shipExt.setMimicVisible(true);
+  shipExt.setMimicPylonState(1, false);
+  shipExt.setMimicPylonState(2, false);
+  shipExt.setMimicCoreState('idle');
+  shipExt.setMimicAtmosphere(0.35);
+  audio.setTension(0.76);
+  audio.mimicEcho();
+
+  actLabel.textContent = 'ACT IV · THE MIMIC SIGNAL';
+  objLine.textContent = 'Listen to Muque — signal shifted outside MQ-01…';
+
+  // Unhurried 3-beat bridge realization (Muque is physically right beside Kael!)
+  log('MUQUE', "Wait… that signal just stopped coming from deep space.", 4.2, true, 'curious');
+  timers.push(setTimeout(() => {
+    if (stage !== 'finale' || finaleStep !== 'arm') return;
+    audio.mimicEcho();
+    log('KAEL', "That's my own distress call from RV-04. Eighty meters outside.", 4.0, true, 'amazed');
+  }, 4800));
+  timers.push(setTimeout(() => {
+    if (stage !== 'finale' || finaleStep !== 'arm') return;
+    bridge.setLockerOpen(true);
+    bridge.setMuqueSpeedBoost(true);
+    bridge.setMuqueArmed(true);
+    bridge.setMuqueTarget(0.85, 2.15, -0.35);
+    audio.lockerOpen(true);
+    audio.cellLoad();
+    log('MUQUE', "Impossible. Passkey is 7-4-0-9. Grab your rifle and meet me at the Bay 02 gate.", 5.0, true, 'urgent');
+    objLine.textContent = 'Grab rifle at Locker → open Bay 02 → enter 7409 at Exterior Blast Gate!';
+  }, 9400));
 }
 
-function extractFallenProbe() {
-  if (probeExtracted) return;
-  probeExtracted = true;
-  discoveries.add('probe');
-  audio.pickupItem();
+function syncMimicPylon(idx) {
+  if (idx === 1 && !mimicP1) {
+    mimicP1 = true;
+    discoveries.add('beacon');
+    audio.pylonSync(1);
+    shipExt.setMimicPylonState(1, true);
+    shipExt.setMimicAtmosphere(0.58);
+    syncInvUI();
+    syncMimicList();
+    shipExt.setMuqueObserve(true, 12.8, 30.2, 17.5, 41.0);
+    objLine.textContent = 'Pylon 1 linked — track the echo radar to Relay 2!';
+    log('KAEL', "Same frequency as Buoy-07… it's recording.", 3.8, true, 'curious');
+    timers.push(setTimeout(() => {
+      if (stage === 'finale' && finaleStep === 'mimic_hunt') {
+        log('MUQUE', "And it's feeding power straight into that tower.", 3.8, true, 'serious');
+      }
+    }, 4200));
+  } else if (idx === 2 && !mimicP2) {
+    mimicP2 = true;
+    discoveries.add('vent');
+    audio.pylonSync(2);
+    shipExt.setMimicPylonState(2, true);
+    shipExt.setMimicAtmosphere(0.88);
+    syncInvUI();
+    syncMimicList();
+    shipExt.setMuqueObserve(true, 19.6, 36.2, 17.5, 41.0);
+    objLine.textContent = 'Look UP at the sky-shield — now approach the Central Monolith!';
+    log('KAEL', "My hull ID is etched inside the crystal. It was listening.", 4.2, true, 'amazed');
+    timers.push(setTimeout(() => {
+      if (stage === 'finale' && finaleStep === 'mimic_hunt') {
+        log('MUQUE', "Look up — it's holding a shield over the whole valley.", 4.2, true, 'urgent');
+      }
+    }, 4600));
+  }
+  if (mimicP1 && mimicP2 && !mimicExposed) {
+    exposeMimicCore();
+  }
+}
+
+function exposeMimicCore() {
+  if (mimicExposed || mimicDone) return;
+  mimicExposed = true;
   audio.stationLock(3);
-  syncInvUI();
-  shipExt.activateProbeBeacon(true); // Towering violet-teal distress beam fires straight into M64 orbit!
-  shipExt.setBlastFX(1);             // Awakens the 12-rock cratered stony asteroid shower across the horizon!
+  shipExt.setMimicCoreState('exposed');
+  shipExt.setMimicAtmosphere(1.0);
+  syncMimicList();
+  shipExt.setMuqueObserve(true, 14.5, 37.8, 17.5, 41.0);
+  objLine.textContent = 'Monolith core exposed — inspect / shut down the loop [H / Click]!';
+  timers.push(setTimeout(() => {
+    if (stage === 'finale' && finaleStep === 'mimic_hunt' && !mimicDone) {
+      log('MUQUE', "Wait… it wasn't trapping us. It was holding the sky back.", 4.2, true, 'serious');
+    }
+  }, 1600));
+}
+
+function triggerMimicCollapse() {
+  if (mimicDone) return;
+  mimicDone = true;
+  mimicExposed = true;
+  finaleStep = 'mimic_collapse';
+  mimicHud?.classList.add('hidden');
+  syncMimicList();
+  shipExt.setMimicCoreState('shattering');
+  shipExt.setMuqueObserve(true, extWalkX + 2.8, extWalkZ - 2.2, 17.5, 41.0);
+  audio.shieldShatter();
+  finaleShake = 1.05;
+  trHitFlash = 0.78;
   audio.setTension(0.95);
-  finaleStep = 'search';
-  actLabel.textContent = 'ACT IV · PRIME CORE RECOVERED';
-  objLine.textContent = 'Distress beacon fired into orbit! Watch the sky…';
-  log('KAEL', "Wait… Muque, look at the hull stamp. It's the exact same prime-number code as Buoy-07 — it's NOT from M64.", 5.2, true, 'amazed');
+  actLabel.textContent = 'ACT IV · SKY-SHIELD SHATTERED';
+  objLine.textContent = 'The orbital shield just broke — watch the sky!';
+  log('KAEL', "The sky shield — it just broke!", 3.6, true, 'scared');
+
+  // 5.5 s eerie quiet while glowing points ignite across the upper sky
   timers.push(setTimeout(() => {
-    if (stage === 'finale') log('MUQUE', "No way… the second you pulled that core, its beacon fired straight into orbit! Stay alert!", 4.4, true, 'urgent');
-  }, 4200));
-  // 10 s after extracting the core -> fiery asteroids light up the sky -> P2 looks up & 8 s sky-defense starts!
+    if (stage !== 'finale' || finaleStep !== 'mimic_collapse') return;
+    shipExt.setBlastFX(1); // 12-rock cratered stony asteroid shower ignites across the horizon ring!
+    objLine.textContent = 'Incoming fire streaks breaking through the upper atmosphere…';
+  }, 5500));
+
+  // 11.0 s -> BLAST #1 + 10 s Sky-Defense Blaster Barrage!
   timers.push(setTimeout(() => {
-    if (stage !== 'finale' || finaleStep !== 'search') return;
+    if (stage !== 'finale' || finaleStep !== 'mimic_collapse') return;
     finaleStep = 'defend';
     triggerBlast(1.22, 0.72);
     shipExt.setMuqueSkyDefense(true);
@@ -1970,9 +2066,8 @@ function extractFallenProbe() {
     fpsReticle?.classList.add('rifle');
     syncInvUI();
     actLabel.textContent = 'ACT V · INCOMING ASTEROID SHOWER';
-    objLine.textContent = 'Aim UP & shoot incoming asteroids with your blaster! (8s)';
-    log('MUQUE', "LOOK UP! More fiery asteroids coming straight down! Blasters out — shoot them before they hit!", 4.4, true, 'urgent');
-    log('KAEL', "Got my blaster — lighting up the sky!", 2.8, false, 'urgent');
+    objLine.textContent = 'Aim UP & shoot incoming asteroids with your blaster! (10s)';
+    log('MUQUE', "Look up! Incoming asteroids — blasters out!", 3.6, true, 'urgent');
     timers.push(setTimeout(() => {
       if (stage !== 'finale' || finaleStep !== 'defend') return;
       finaleStep = 'blast2';
@@ -1985,34 +2080,45 @@ function extractFallenProbe() {
       shipExt.setMuqueUrgent(true, extWalkX, extWalkZ);
       actLabel.textContent = 'ACT V · SHOWER INTENSIFYING — RETREAT!';
       objLine.textContent = 'Too many asteroids! RUN back up MQ-01 ramp right now!';
-      log('MUQUE', "There are too many — it's getting worse! HURRY back to the ship RIGHT NOW!", 4.8, true, 'urgent');
-    }, 8000));
-  }, 10000));
+      log('MUQUE', "Too many! Back to the ship — run!", 3.6, true, 'urgent');
+    }, 10000));
+  }, 11000));
 }
 
 function advanceFinale() {
   audio.consoleClick(720);
   // In Act V exterior blasts, position player cleanly facing MQ-01 from the scorched ground
   if (finaleStep === 'arm') {
-    finaleStep = 'probe_hunt';
+    finaleStep = 'mimic_hunt';
     setPrompt('');
     bridge.toggleLocker();
     audio.lockerOpen(true);
     audio.cellLoad();
     setTimeout(() => audio.doorOpen(false), 600);
-    shipExt.setProbeVisible(true);
-    shipExt.activateProbeBeacon(false);
+    shipExt.setProbeVisible(false);
+    shipExt.setMimicVisible(true);
+    shipExt.setMimicPylonState(1, false);
+    shipExt.setMimicPylonState(2, false);
+    shipExt.setMimicCoreState('idle');
+    shipExt.setMimicAtmosphere(0.45);
     shipExt.setBlastFX(0);
-    shipExt.setMuqueUrgent(true, 9.5, 29.5);
-    audio.startTremor(0.20);
+    shipExt.setMuqueUrgent(false);
+    shipExt.setMuqueObserve(true, 6.4, 24.5, 10.5, 29.0);
+    scene.fog = null;
     showScene('exterior');
-    extWalkX = 4.0; extWalkZ = 34.0; extYaw = -0.78; extYawGoal = -0.78; extPitch = 0.02;
+    extWalkX = 4.0; extWalkZ = 22.0;
+    extYaw = Math.atan2(-(10.5 - 4.0), -(29.0 - 22.0));
+    extYawGoal = extYaw; extPitch = 0.04;
     lookBar.classList.add('hidden');
-    ctrlHint.innerHTML = '<b>W/A/S/D</b> Explore Ridge · <b>Click / H</b> Inspect Fallen Probe · <b>R</b> Suit Power';
-    actLabel.textContent = 'ACT IV · THE FALLEN PROBE';
-    objLine.textContent = 'Walk to the smoking crater on the ridge & inspect the Fallen Probe!';
-    log('KAEL', "Over there on the ridge — it's smoking. Weapons ready.", 4.2, false, 'curious');
-    log('MUQUE', "Stay close. Let's see what came down out of M64.", 3.8, false, 'warm');
+    ctrlHint.innerHTML = '<b>W/A/S/D</b> Track Radar · <b>Shift</b> Sprint · <b>Click / H</b> Inspect Pylons &amp; Monolith · <b>L</b> Light';
+    actLabel.textContent = 'ACT IV · THE MIMIC SIGNAL';
+    objLine.textContent = 'Follow the Echo Radar through the fog to Pylon 1!';
+    log('KAEL', "The fog's humming. Look at those rings coming off the ridge.", 3.8, true, 'curious');
+    timers.push(setTimeout(() => {
+      if (stage === 'finale' && finaleStep === 'mimic_hunt') {
+        log('MUQUE', "Follow the echo radar. Stay close — observe before shooting.", 4.2, true, 'serious');
+      }
+    }, 4200));
   } else if (finaleStep === 'search') {
     finaleStep = 'searching';
     setPrompt('');
@@ -2054,6 +2160,8 @@ function advanceFinale() {
     });
   } else if (finaleStep === 'blast3') {
     finaleStep = 'launch';
+    mimicHud?.classList.add('hidden');
+    scene.fog = null;
     setPrompt('');
     audio.doorOpen(true);
     bridge.setEmergencyAlarm(true);
@@ -2072,13 +2180,13 @@ function advanceFinale() {
     actLabel.textContent = 'ACT V · BOARDING MQ-01';
     objLine.textContent = 'Muque hurries to her pilot seat…';
     saveCloudProgress({ ch2Cleared: true }, true);
-    log('MUQUE', "Get in — straight to your seat beside me!", 3.4, false, 'urgent');
+    log('MUQUE', "Straight to your seat beside me — go!", 3.0, false, 'urgent');
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
       audio.seatSwivel();
       actLabel.textContent = 'ACT V · TAKING SEATS';
       objLine.textContent = 'Muque sits at the helm — taking the seat beside her…';
-      log('KAEL', "I'm right beside you — strapped in! Go!", 3.0, false, 'warm');
+      log('KAEL', "Strapped in. Punch it!", 2.6, false, 'warm');
     }, 3800));
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
@@ -2089,14 +2197,14 @@ function advanceFinale() {
       audio.thrusterRoar();
       actLabel.textContent = 'ACT V · ENGINE IGNITION';
       objLine.textContent = 'Muque fires the main engines — spooling up for liftoff…';
-      log('MUQUE', "Engines hot — full burn! Holding her steady…", 4.0, false, 'urgent');
+      log('MUQUE', "Engines hot — full burn!", 3.0, false, 'urgent');
     }, 7400));
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
       actLabel.textContent = 'ACT V · LIFTOFF & CLIMB';
       objLine.textContent = 'MQ-01 lifts off — pitching back past the impact zone!';
       audio.thrusterRoar();
-      log('KAEL', "We're off the ground! Climbing right out of the smoke!", 4.2, false, 'amazed');
+      log('KAEL', "We're off the ground!", 2.8, false, 'amazed');
     }, 12200));
     timers.push(setTimeout(() => {
       if (stage !== 'finale') return;
@@ -2106,7 +2214,7 @@ function advanceFinale() {
       bridge.setEmergencyAlarm(false);
       actLabel.textContent = 'ACT V · BREAKING ORBIT';
       objLine.textContent = 'Escaping M64 gravity — setting course toward the unknown signal…';
-      log('MUQUE', "We made it… look at that sky. Setting vector for the signal.", 4.6, false, 'warm');
+      log('MUQUE', "Breaking orbit. Setting vector for the signal.", 3.6, false, 'warm');
     }, 17600));
     timers.push(setTimeout(() => {
       stage = 'end';
@@ -2116,7 +2224,7 @@ function advanceFinale() {
       shipExt.setMuqueUrgent(false);
       bridge.setEmergencyAlarm(false);
       ctrlHint.classList.add('hidden');
-      endLine.innerHTML = `<i>After recovering the prime-number core from the fallen probe on M64, its orbital beacon triggered a fiery asteroid shower that surrounded <b>MQ-01</b> in fire and black smoke. ${getPlayerName()} boarded behind <b>Muque</b>, watched her drop into the pilot chair, took the co-pilot seat right beside her — and launched all the way off the burning planet into deep space toward the unknown signal.</i><br><br>${chosenLine}`;
+      endLine.innerHTML = `<i>Inside M64's basalt fog, ${getPlayerName()} and <b>Muque</b> traced the mimic signal echoing RV-04's distress call to an ancient crystalline monolith. Shutting down its core shattered the valley's orbital shield — forcing them through fiery falling asteroids to board <b>MQ-01</b>, sit side by side, and launch into deep space toward the unknown signal.</i><br><br>${chosenLine}`;
       endCard.classList.remove('hidden');
     }, 22400));
   }
@@ -2373,13 +2481,11 @@ function toggleBunkRest(forceStand = false) {
     bridgePitch = -0.04;
     audio.footstep('metal');
     if (stage !== 'finale') setPrompt('');
-    if (!forceStand) log('KAEL', "Okay… breather's over. Back on my feet.", 3.6, false, 'calm');
   } else {
     isRestingOnBunk = true;
     preRestX = walkX; preRestZ = walkZ;
     audio.consoleClick(460);
     setPrompt('[H] / [W] / Click · Stand Up From Bunk', 'violet');
-    log('KAEL', "Man… feels good to actually lie down for a minute.", 4.2, false, 'warm');
     timers.push(setTimeout(() => { if (isRestingOnBunk) eyelids.className = 'squint'; }, 650));
     timers.push(setTimeout(() => { if (isRestingOnBunk) eyelids.className = 'half'; }, 1450));
     timers.push(setTimeout(() => { if (isRestingOnBunk) eyelids.className = 'shut'; }, 2400));
@@ -2394,7 +2500,7 @@ function handlePrimaryInteract() {
   else if (stage === 'outpost' && act1Step === 'readyLeave') leaveOutpostToShip();
   else if (stage === 'exterior') enterBridge();
   else if (stage === 'bridge' && doneStations.size === STATION_ORDER.length) openComparator();
-  else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4FallenProbe(); }
+  else if (stage === 'explore') { lookBar.classList.add('hidden'); startAct4MimicSignal(); }
   else if (stage === 'finale' && finaleStep === 'arm') {
     if (!gateUnlocked) openPasskeyModal();
     else if (!bridge.isExitGateOpen()) { bridge.setAirlockOpen(true); audio.gateOpen(); }
@@ -2413,30 +2519,40 @@ function triggerHoveredItem() {
   if (stage === 'outpost' && id === 'vial') { drinkVioletVial(); return true; }
   if (stage === 'outpost' && EXTRA_OBJECTS[id]) {
     if (id === 'out_door') { leaveOutpostToShip(); return true; }
-    log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
     return true;
   }
   if (stage === 'outpost' && id === 'out_door') { leaveOutpostToShip(); return true; }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'ship_ramp') {
-    if (stage === 'exterior') { enterBridge(); aiSay('ramp_board'); }
-    else { finaleStep = 'blast3'; advanceFinale(); aiSay('seat_launch'); }
+    if (stage === 'exterior') { enterBridge(); }
+    else { finaleStep = 'blast3'; advanceFinale(); }
     return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'wreck_rv04') {
-    discoveries.add('rv04'); audio.pickupItem(); syncInvUI(); aiSay('discovery_rv04'); return true;
+    discoveries.add('rv04'); audio.pickupItem(); syncInvUI(); return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'discovery_beacon') {
-    discoveries.add('beacon'); audio.pickupItem(); syncInvUI(); aiSay('discovery_beacon'); return true;
+    discoveries.add('beacon'); audio.pickupItem(); syncInvUI(); return true;
+  }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'mimic_pylon1') {
+    syncMimicPylon(1); return true;
+  }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'mimic_pylon2') {
+    syncMimicPylon(2); return true;
+  }
+  if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'mimic_core') {
+    if (!mimicExposed) exposeMimicCore();
+    else triggerMimicCollapse();
+    return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'fallen_probe') {
-    extractFallenProbe(); return true;
+    return true;
   }
   if ((stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) && id === 'discovery_vent') {
-    discoveries.add('vent'); audio.pickupItem(); syncInvUI(); aiSay('discovery_vent'); return true;
+    discoveries.add('vent'); audio.pickupItem(); syncInvUI(); return true;
   }
   if (stage === 'finale' && shipExt.grp.visible && hoveredItem.isHazard) {
     if (inventory.has('rifle')) { rifleEquipped = true; syncInvUI(); fireEquippedRifle(); }
-    else log('MUQUE', "Grab the scout rifle from the Gear Locker first to shatter glowing rocks!", 4.2, false, 'urgent');
+    else objLine.textContent = 'Grab the scout rifle from the Gear Locker first.';
     return true;
   }
   if (stage === 'bridge' || stage === 'explore' || stage === 'finale') {
@@ -2463,12 +2579,10 @@ function triggerHoveredItem() {
     if (!inventory.has('rifle')) {
       inventory.add('rifle'); rifleEquipped = true; arm.unlocked = true; arm.loaded = true; arm.ammo = 8;
       bridge.setLockerOpen(true); audio.lockerOpen(true); audio.cellLoad(); syncInvUI();
-      aiSay('pickup_rifle');
     }
     openArmoryPanel();
     return;
   }
-  if (id === 'bunk' && stage === 'finale') aiSay('bunk_during_alarm');
     activateStation(id);
     return true;
   }
@@ -2476,10 +2590,6 @@ function triggerHoveredItem() {
 }
 
 window.addEventListener('keydown', e => {
-  if (aiChatOpen) {
-    if (e.key === 'Escape') toggleAiChat(false);
-    return;
-  }
   if (passkeyOpen) {
     const pk = e.key.toLowerCase();
     if (pk === 'escape') { closePasskeyModal(); return; }
@@ -2520,11 +2630,9 @@ window.addEventListener('keydown', e => {
   keys.add(k);
   if (e.repeat) return;
   if (k === 'l' && stage !== 'trials') { toggleFlashlight(); return; }
-  if (k === 't' && stage !== 'mission' && stage !== 'trials') { e.preventDefault(); toggleAiChat(true); return; }
   if (k === 'c' && stage !== 'trials' && stage !== 'mission') {
     isCrouching = !isCrouching;
     camDipY = isCrouching ? -0.065 : 0.04;
-    if (isCrouching) aiSay('crouch');
     return;
   }
   if (k === K.mute) {
@@ -2569,7 +2677,6 @@ canvas.addEventListener('pointerdown', e => {
       const id = hits[0].object.userData.stationId;
       audio.consoleClick(720);
       if (id === 'out_door') leaveOutpostToShip();
-      else if (EXTRA_OBJECTS[id]) log('KAEL', EXTRA_OBJECTS[id].line, 4.8, false, EXTRA_OBJECTS[id].mood);
       dragging = false;
     }
   } else if (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) {
@@ -2652,11 +2759,6 @@ document.getElementById('btn-snd').addEventListener('click', e => {
   const on = audio.toggle();
   e.target.classList.toggle('on', on);
   e.target.textContent = on ? 'Music' : 'Muted';
-});
-document.getElementById('btn-voice').addEventListener('click', e => {
-  const on = audio.toggleVoice();
-  e.target.classList.toggle('on', on);
-  e.target.textContent = on ? 'Voice' : 'V: Off';
 });
 
 // ---------- Render Loop ----------
@@ -2774,14 +2876,14 @@ function loop(now) {
       p1DrinkSeqT = -1;
     }
   }
+  const isExtGlobal = shipExt.grp.visible;
   if (p1Show) {
-    const isExt = stage === 'exterior' || (stage === 'finale' && (finaleStep === 'search' || finaleStep === 'searching' || finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3'));
-    const curX = isExt ? extWalkX : walkX;
-    const curZ = isExt ? extWalkZ : walkZ;
-    const curYaw = isExt ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);
-    const curPitch = isExt ? extPitch : bridgePitch;
-    const curSpd = isExt ? Math.hypot(extVX, extVZ) : Math.hypot(walkVX, walkVZ);
-    const p1Scale = isExt ? 1.22 : (stage === 'outpost' ? 1.02 : 1.12);
+    const curX = isExtGlobal ? extWalkX : walkX;
+    const curZ = isExtGlobal ? extWalkZ : walkZ;
+    const curYaw = isExtGlobal ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);
+    const curPitch = isExtGlobal ? extPitch : bridgePitch;
+    const curSpd = isExtGlobal ? Math.hypot(extVX, extVZ) : Math.hypot(walkVX, walkVZ);
+    const p1Scale = isExtGlobal ? 1.22 : (stage === 'outpost' ? 1.02 : 1.12);
     p1.root.scale.setScalar(p1Scale);
     const backOff = camMode === 'fp' ? 0.18 * (1 - camBlend) : 0;
     p1.root.position.set(curX + Math.sin(curYaw) * backOff, 0, curZ + Math.cos(curYaw) * backOff);
@@ -2883,7 +2985,6 @@ function loop(now) {
       // Physical walk-through trigger: walk up to the East Airlock Door anytime after waking!
       if (act1Step !== 'wake' && act1Step !== 'leaving' && walkX > 3.25 && walkZ < -1.15 && interactCooldown <= 0) {
         leaveOutpostToShip();
-        aiSay('door_walk_out');
       }
     } else {
       camera.position.set(0, 1.56, 0.65);
@@ -2922,7 +3023,6 @@ function loop(now) {
     // Physical walk-up trigger: walk right up MQ-01's front boarding ramp to enter the bridge!
     if (Math.abs(extWalkX) < 2.6 && extWalkZ < 15.2 && extWalkZ > 9.0 && interactCooldown <= 0) {
       enterBridge();
-      aiSay('ramp_board');
     }
   } else if (stage === 'trials') {
     updateAct4Trials(dt, t);
@@ -2950,7 +3050,6 @@ function loop(now) {
           finaleShake = Math.max(finaleShake, 0.55);
           camDipY = Math.min(camDipY, -0.07);
           audio.explosion(0.75);
-          if (t - lastMeteorMsgT > 5.0) { lastMeteorMsgT = t; aiSay('meteor_near'); }
         }
       });
       // Organic free-roam Blast #2 trigger: only for legacy search branch (never preempts the Fallen Probe 10s watch + 8s sky defense!)
@@ -2994,15 +3093,27 @@ function loop(now) {
       }
       camera.position.set(extWalkX + fsx, 2.35 + bob + crouchY + fsy, extWalkZ);
       camera.rotation.set(extPitch, extYaw, 0);
-      // Walking right up to the Fallen Probe extracts the Prime-Number Core automatically too!
-      if (finaleStep === 'probe_hunt' && !probeExtracted && Math.hypot(extWalkX - 14.0, extWalkZ - 26.5) < 4.4) {
-        extractFallenProbe();
+      // Live Mimic Echo Radar + proximity ping + organic walk-up observation triggers!
+      if (finaleStep === 'mimic_hunt') {
+        const mpos = shipExt.getMimicPositions();
+        updateMimicHud(dt, t);
+        if (!mimicP1 && Math.hypot(extWalkX - mpos.pylon1.x, extWalkZ - mpos.pylon1.z) < 4.4) syncMimicPylon(1);
+        if (!mimicP2 && Math.hypot(extWalkX - mpos.pylon2.x, extWalkZ - mpos.pylon2.z) < 4.6) syncMimicPylon(2);
+        if (!mimicExposed && Math.hypot(extWalkX - mpos.monolith.x, extWalkZ - mpos.monolith.z) < 7.6) exposeMimicCore();
+        if (mimicExposed && !mimicDone && Math.hypot(extWalkX - mpos.monolith.x, extWalkZ - mpos.monolith.z) < 4.0) triggerMimicCollapse();
+        // Keep Muque dynamically close to P1 when moving between nodes (before core locks)!
+        if (!mimicExposed) {
+          const tgt = getMimicActiveTarget();
+          const fX = extWalkX + 2.6, fZ = extWalkZ - 2.0;
+          shipExt.setMuqueObserve(true, fX, fZ, tgt.x, tgt.z);
+        }
+      } else {
+        mimicHud?.classList.add('hidden');
       }
       // Physical escape trigger: sprint up MQ-01's ramp during Blast #2 / Check to jump into the launch act!
       if ((finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3') && Math.abs(extWalkX) < 3.0 && extWalkZ < 15.8 && extWalkZ > 9.0) {
         if (finaleStep === 'blast3') advanceFinale();
         else { finaleStep = 'blast3'; advanceFinale(); }
-        aiSay('seat_launch');
       }
     } else {
       if (finaleStep === 'launch') {
@@ -3063,7 +3174,7 @@ function loop(now) {
 
   // Apply smooth Third-Person over-the-shoulder offset AFTER the frame's 1P camera position is set!
   if (p1Show && camBlend > 0.01) {
-    const isExt = stage === 'exterior' || (stage === 'finale' && (finaleStep === 'search' || finaleStep === 'searching' || finaleStep === 'blast2' || finaleStep === 'check' || finaleStep === 'blast3'));
+    const isExt = shipExt.grp.visible;
     const curX = isExt ? extWalkX : walkX;
     const curZ = isExt ? extWalkZ : walkZ;
     const curYaw = isExt ? extYaw : (stage === 'outpost' ? outYaw : bridgeYaw);

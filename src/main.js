@@ -6,8 +6,8 @@
 //  - True free-flight physics, live RDF radio static->harmonic tuning, zero glowing rings
 //  - Full 5-act Chapter 1 arc ending stranded under M64's unfamiliar sky (P2 awaits in Chapter 3!)
 
-import { DeadBandAudio } from './audio.js?v=3';
-import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=2';
+import { DeadBandAudio } from './audio.js?v=4';
+import { loadSettings, saveSettings, mountSettingsUI } from './settings.js?v=6';
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access, markCh1Cleared } from './auth.js?v=6';
 import { buildRealHoagObject, buildRealM64 } from './galaxies.js?v=18';
 import { buildCockpit, buildExteriorTug } from './cockpit.js?v=20';
@@ -342,9 +342,10 @@ const authUI = mountAuthUI({
 document.getElementById('btn-set')?.addEventListener('click', () => settingsUI.open());
 let logTimer = 0;
 const logQueue = [];
-function log(speaker, text, dur = 6.5, priority = false, mood = 'calm') {
-  if (speaker === 'KAEL') return; // P1 stays completely silent in Chapter I!
-  const entry = { speaker, text, dur, mood, time: new Date().toTimeString().slice(0, 5) };
+function log(speaker, text, dur = 5.0, priority = false, mood = 'calm') {
+  if (speaker === 'KAEL' && act !== 5) return; // P1 stays silent while alone — only speaks face-to-face with P2 in Act 5!
+  const readDur = Math.max(2.6, Math.min(dur, String(text).length * 0.055 + 1.4));
+  const entry = { speaker, text, dur: readDur, mood };
   if (priority) { logQueue.length = 0; logTimer = 0; }
   logQueue.push(entry);
 }
@@ -358,14 +359,13 @@ function updateLogs(dt) {
     logTimer = e.dur;
     const isP2 = e.speaker === 'P2';
     const rawName = getPlayerName();
-    const pTag = ((typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : 'Kael').toUpperCase();
-    const label = isP2 ? 'P2 · UNKNOWN RADIO' : (e.speaker === 'KAEL' ? (e.mood !== 'calm' ? `${pTag} · ${e.mood.toUpperCase()}` : pTag) : e.speaker);
-    logSpeaker.textContent = label;
-    logTime.textContent = e.time;
+    const pTag = (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : 'Kael';
+    const nameMap = { 'P2': 'P2', 'MUQUE': 'Muque', 'KAEL': pTag, 'TRAFFIC': 'Traffic', 'LOG': 'Log', 'PROBE-12': 'Probe-12', 'RV-04': 'RV-04' };
+    logSpeaker.textContent = nameMap[e.speaker] || e.speaker;
+    logTime.textContent = '';
     logText.textContent = e.text;
     logBox.className = isP2 ? 'mood-p2' : `mood-${e.mood || 'calm'}`;
     if (isP2) audio.sosPing(); else audio.logChime();
-    audio.speak(e.speaker, e.text, e.mood);
   }
 }
 
@@ -1000,10 +1000,6 @@ document.getElementById('btn-guide').addEventListener('click', () => openGuide(t
 document.getElementById('preview-gal-btn').addEventListener('click', () => { if (!audio.enabled) { audio.toggle(true); syncAudioUi(); } toggleGalaxyChart(true); });
 document.getElementById('title-snd-btn').addEventListener('click', () => { audio.toggle(); syncAudioUi(); });
 document.getElementById('btn-snd').addEventListener('click', () => { audio.toggle(); syncAudioUi(); });
-document.getElementById('btn-voice').addEventListener('click', e => {
-  const on = audio.toggleVoice();
-  e.target.classList.toggle('on', on); e.target.textContent = on ? 'Voice' : 'V: Off';
-});
 document.getElementById('btn-gal').addEventListener('click', () => toggleGalaxyChart(true));
 document.getElementById('gal-close').addEventListener('click', () => toggleGalaxyChart(false));
 document.getElementById('btn-cam').addEventListener('click', () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' })));

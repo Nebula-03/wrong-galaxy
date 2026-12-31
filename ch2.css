@@ -17,12 +17,71 @@
 #game.weak { filter: blur(6.5px) brightness(0.76) saturate(0.78); transition: filter 1.8s ease-out; }
 #game.recovering { filter: blur(2.0px) brightness(0.92); transition: filter 1.8s ease-out; }
 
-/* Muque vs Kael log box colors */
-#log-box.mood-muque {
-  border-left-color: #c79eff;
-  border-color: rgba(199, 158, 255, 0.44);
+/* Cinematic movie-style bottom subtitles (replaces top-left terminal log box!) */
+#log-box {
+  top: auto;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 40px));
+  text-align: center;
+  padding: 7px 18px;
+  border: none;
+  border-left: none;
+  border-radius: 6px;
+  background: rgba(3, 5, 10, 0.56);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  z-index: 9;
+}
+#log-box #log-meta {
+  display: inline;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: clamp(14px, 1.8vw, 17px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffd28a;
+  margin: 0;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96);
+}
+#log-box #log-speaker::after { content: ': '; }
+#log-box #log-time { display: none; }
+#log-box #log-text {
+  display: inline;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: clamp(14px, 1.8vw, 17px);
+  font-weight: 500;
+  line-height: 1.42;
+  color: #f4f7fb;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.96), 0 0 2px rgba(0, 0, 0, 0.9);
 }
 #log-box.mood-muque #log-meta { color: #d5b8ff; }
+#log-box.mood-warm #log-meta { color: #ffd28a; }
+#log-box.mood-urgent #log-meta { color: #ff9c84; }
+
+/* Diegetic Act IV Echo Radar & 3-Stage Observation HUD (top-right, clear of subtitles!) */
+#mimic-hud {
+  position: fixed; top: 58px; right: 12px; z-index: 6;
+  width: 244px; padding: 10px 12px; border-radius: 9px;
+  background: rgba(8, 7, 18, 0.84); border: 1px solid rgba(185, 122, 255, 0.42);
+  box-shadow: 0 0 28px rgba(114, 72, 255, 0.22); backdrop-filter: blur(8px);
+  font-size: 10.5px; color: rgba(230, 236, 248, 0.9);
+}
+.mimic-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; letter-spacing: 0.12em; color: #c79eff; font-weight: 700; font-size: 9.5px; }
+.mimic-head b { color: #62f5c8; font-size: 12px; letter-spacing: 0.04em; }
+.mimic-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#mimic-wave { width: 176px; height: 44px; border-radius: 5px; background: #04060d; border: 1px solid rgba(98, 245, 200, 0.24); display: block; }
+#mimic-compass {
+  width: 40px; height: 40px; border-radius: 50%; flex-shrink: 0;
+  border: 1.5px solid rgba(185, 122, 255, 0.55); background: rgba(16, 12, 32, 0.9);
+  display: flex; align-items: center; justify-content: center;
+}
+#mimic-arrow { color: #62f5c8; font-size: 16px; line-height: 1; text-shadow: 0 0 8px rgba(98, 245, 200, 0.75); transition: transform 0.06s linear; }
+.mimic-bar { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin-bottom: 7px; }
+#mimic-strength { height: 100%; width: 15%; background: linear-gradient(90deg, #b97aff, #62f5c8); transition: width 0.08s linear; }
+.mimic-list { line-height: 1.58; font-size: 10.5px; color: rgba(215, 226, 240, 0.8); }
+.mimic-list .ok { color: #62f5c8; text-decoration: line-through; opacity: 0.78; }
+.mimic-list .cur { color: #fff; font-weight: 700; }
 
 /* Remove floating "Press [F] to do this" button inside Chapter II — every action is free & physical! */
 #ctx-prompt { display: none !important; }

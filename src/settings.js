@@ -167,23 +167,12 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
         <div class="wg-vol-row"><span>Master Volume</span><input type="range" id="wg-v-master" min="0" max="100"><span class="wg-vol-pct" id="wg-p-master">100%</span></div>
         <div class="wg-vol-row"><span>${hasMusic ? 'Dramatic Music' : 'Ambient Music'}</span><input type="range" id="wg-v-music" min="0" max="100"><span class="wg-vol-pct" id="wg-p-music">85%</span></div>
         <div class="wg-vol-row"><span>Ship / SFX</span><input type="range" id="wg-v-sfx" min="0" max="100"><span class="wg-vol-pct" id="wg-p-sfx">90%</span></div>
-        <div class="wg-vol-row"><span>Dialogue Voices</span><input type="range" id="wg-v-voice" min="0" max="100"><span class="wg-vol-pct" id="wg-p-voice">95%</span></div>
       </div>
 
       <div class="wg-set-sec">
         <h3>Keypad Controls (Click to Remap)</h3>
         <div class="wg-keys-grid" id="wg-keys-grid"></div>
       </div>
-
-      ${hasMusic ? `<div class="wg-set-sec">
-        <h3>Live Companion AI (Optional · Local Only)</h3>
-        <div class="wg-vol-row" style="grid-template-columns:150px 1fr auto">
-          <span>Gemini API Key</span>
-          <input type="password" id="wg-ai-key" placeholder="Optional — stored only in your browser" style="background:rgba(14,22,34,0.92);border:1px solid rgba(99,216,196,0.34);color:#e2ebf2;border-radius:5px;padding:5px 8px;font-size:11px">
-          <button id="wg-ai-save" style="padding:5px 10px;font-size:10.5px">Save</button>
-        </div>
-        <div class="wg-set-tip" id="wg-ai-stat">Leave blank to use the built-in offline emotional companion AI (free).</div>
-      </div>` : ''}
 
       <div class="wg-set-foot">
         <span class="wg-set-tip" id="wg-set-tip">Changes save automatically across Chapters I &amp; II.</span>
@@ -207,7 +196,7 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
       btn.style.borderColor = active ? '#62f5c8' : 'rgba(99,216,196,0.32)';
       btn.style.color = active ? '#62f5c8' : '#e2ebf2';
     });
-    ['master', 'music', 'sfx', 'voice'].forEach(k => {
+    ['master', 'music', 'sfx'].forEach(k => {
       const pct = Math.round((settings.volumes[k] ?? 1) * 100);
       modal.querySelector(`#wg-v-${k}`).value = pct;
       modal.querySelector(`#wg-p-${k}`).textContent = `${pct}%`;
@@ -240,7 +229,7 @@ export function mountSettingsUI(settings, { onChange, hasMusic = false } = {}) {
     });
   });
 
-  ['master', 'music', 'sfx', 'voice'].forEach(k => {
+  ['master', 'music', 'sfx'].forEach(k => {
     modal.querySelector(`#wg-v-${k}`).addEventListener('input', e => {
       settings.volumes[k] = Number(e.target.value) / 100;
       modal.querySelector(`#wg-p-${k}`).textContent = `${e.target.value}%`;

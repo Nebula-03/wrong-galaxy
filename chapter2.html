@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
-<link rel="stylesheet" href="style.css?v=3">
-<link rel="stylesheet" href="ch2.css?v=16">
+<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="ch2.css?v=18">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -30,8 +30,8 @@
       <span>Act I · Outpost</span>
       <span>Act II · MQ-01 Tour</span>
       <span>Act III · Twin Signals</span>
-      <span>Act IV · Fallen Probe</span>
-      <span>Act V · Sky Defense &amp; Launch</span>
+      <span>Act IV · Mimic Signal</span>
+      <span>Act V · Shield Fall &amp; Launch</span>
     </div>
   </div>
 </div>
@@ -47,10 +47,8 @@
     <button id="btn-cam-mode" title="Toggle First-Person / Third-Person (V)">1P View</button>
     <button id="btn-p1-inspect" title="Inspect P1 Mechanic Model (O)">P1 View</button>
     <button id="btn-p2-inspect" title="Inspect P2 Character Close-Up (P)">P2 View</button>
-    <button id="btn-talk" title="Talk to Muque Live (T)">Talk [T]</button>
     <button id="btn-snd" class="on" title="Mute / Unmute Suspense Music (M)">Music</button>
-    <button id="btn-voice" class="on" title="Toggle Spoken Voices">Voice</button>
-    <button id="btn-set" title="Audio Mixer, Key Controls &amp; AI Key">Settings</button>
+    <button id="btn-set" title="Audio Mixer &amp; Key Controls">Settings</button>
     <button onclick="location.href='index.html'" title="Chapter I">Ch I</button>
   </div>
 </div>
@@ -451,27 +449,40 @@
   <div class="inv-meta" id="disc-badge">Logs 0/3</div>
 </div>
 
-<!-- Live Real-Time Talk-to-Muque Comms Input ([T]) -->
-<form id="ai-chat-bar" class="hidden" autocomplete="off">
-  <span id="ai-mode-dot" title="Offline Companion AI (Add Gemini key in Settings for Live LLM)">●</span>
-  <input id="ai-chat-input" type="text" maxlength="160" placeholder="Talk to Muque… (Enter to send, Esc to close)">
-  <button type="submit" id="ai-chat-send">Send</button>
-</form>
-
 <!-- Subtle first-person plasma muzzle flash overlay -->
 <div id="muzzle-flash" class="hidden"></div>
+
+<!-- Diegetic Act IV Echo Radar & 3-Stage Observation HUD (top-right during Mimic Signal hunt) -->
+<div id="mimic-hud" class="hidden">
+  <div class="mimic-head">
+    <span>MIMIC ECHO RADAR</span>
+    <b id="mimic-dist">— m</b>
+  </div>
+  <div class="mimic-row">
+    <canvas id="mimic-wave" width="176" height="44"></canvas>
+    <div id="mimic-compass" title="Echo Bearing">
+      <div id="mimic-arrow">▲</div>
+    </div>
+  </div>
+  <div class="mimic-bar"><div id="mimic-strength"></div></div>
+  <div class="mimic-list">
+    <div id="ms-1">○ 1 · Harmonic Pylon</div>
+    <div id="ms-2">○ 2 · Echo Reflection Relay</div>
+    <div id="ms-3">○ 3 · Central Monolith Core</div>
+  </div>
+</div>
 
 <!-- Chapter II Ending Card -->
 <div id="ch2-end" class="hidden">
   <div class="title-wrap ch2-card">
-    <div class="eyebrow" style="color:#c79eff">End of Chapter II · Prime Core Recovered</div>
+    <div class="eyebrow" style="color:#c79eff">End of Chapter II · Sky-Shield Collapsed</div>
     <h1 style="font-size:clamp(24px,4vw,38px);margin-bottom:8px">TWO SKIES, ONE VECTOR</h1>
     <p class="tagline" id="ch2-end-line" style="margin-bottom:14px">
-      After pulling the prime-number core from the fallen probe on M64 and surviving the fiery asteroid shower beside <b>Muque</b>, <b>MQ-01</b> breaks orbit toward an unknown spiral galaxy — waiting in Chapter III.
+      Inside the basalt fog of M64, Kael and <b>Muque</b> traced the mimic signal echoing his own RV-04 distress call to an ancient crystalline monolith. Shutting down its core shattered the valley's orbital shield — launching <b>MQ-01</b> through fiery falling asteroids toward the unknown spiral galaxy waiting in Chapter III.
     </p>
     <div class="title-meta" style="margin-bottom:12px">
-      <span>Fallen Probe Core: <b style="color:#62f5c8">Recovered</b></span>
-      <span>Orbital Beacon: <b style="color:#c79eff">Active</b></span>
+      <span>Mimic Monolith: <b style="color:#62f5c8">Shutdown</b></span>
+      <span>Sky-Shield: <b style="color:#ff9c84">Shattered</b></span>
     </div>
     <div class="title-btns">
       <button id="ch2-replay" class="primary">Replay Chapter II</button>
@@ -486,6 +497,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=81"></script>
+<script type="module" src="src/ch2_main.js?v=83"></script>
 </body>
 </html>

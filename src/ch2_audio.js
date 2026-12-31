@@ -1,10 +1,10 @@
-// Chapter II Procedural Suspense Audio Engine (100% offline Web Audio + SpeechSynthesis)
+// Chapter II Procedural Suspense Audio Engine (100% offline Web Audio — character voices muted for cinematic subtitles)
 // Plays continuous atmospheric suspense music across ALL of Chapter II:
 //  - Deep evolving D-minor-9th sub-drone pad
 //  - Slow muffled heartbeat / tension pulse
 //  - Sparse eerie glassy harmonic swells
-//  - Distinct voices: Kael (husky male alien) & Muque (warm, clear female alien)
 //  - SFX: violet vial recovery chime, airlock hatch hiss, console locks, prime-number signal pulses
+//  (Optional future hook: plug real recorded / Gemini TTS .mp3 files into assets/voice/!)
 
 // Music mix levels (balanced below dialogue & SFX while staying warm and audible)
 const MUSIC_LEVEL = 0.80;
@@ -16,7 +16,7 @@ export class Chapter2Audio {
   constructor() {
     this.ctx = null;
     this.enabled = false;
-    this.voiceEnabled = true;
+    this.voiceEnabled = false;
     this.master = null;
     this.musicGain = null;
     this.reverb = null;
@@ -43,11 +43,108 @@ export class Chapter2Audio {
     this.tremorNoise = null;
     this.tremorGain = null;
     this.tension = 0.45; // 0.35 calm -> 0.9 high suspense
-    this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.95 };
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const lv = () => { this.voices = window.speechSynthesis.getVoices() || []; };
-      lv(); window.speechSynthesis.onvoiceschanged = lv;
-    }
+    this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.0 };
+  }
+
+  // ---------- Act IV: The Mimic Signal Spatial Audio & FX ----------
+  mimicPing(prox = 0.25) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const p = Math.max(0, Math.min(1, prox));
+    // Twin eerie harmonic ping (prime fifth echoing softly across the basalt fog!)
+    const f0 = 260 + p * 340;
+    [f0, f0 * 1.498].forEach((f, i) => {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = i === 0 ? 'sine' : 'triangle';
+      const t = now + i * (0.14 - p * 0.05);
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * (i === 0 ? 0.96 : 1.02), t + 0.32);
+      const peak = (0.045 + p * 0.075) * (i === 0 ? 1 : 0.65);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      o.connect(g); g.connect(this.reverb || this.sfxGain || this.master);
+      o.start(t); o.stop(t + 0.42);
+    });
+  }
+
+  mimicEcho() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Distorted radio carrier sweep simulating Kael's RV-04 signal echoing right outside MQ-01!
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 3.2;
+    bp.frequency.setValueAtTime(620, now);
+    bp.frequency.exponentialRampToValueAtTime(1680, now + 0.9);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 2.1);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(0.14, now + 0.18);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 2.2);
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+    src.connect(bp); bp.connect(ng); ng.connect(this.reverb || this.sfxGain || this.master);
+    src.start(now); src.stop(now + 2.25);
+
+    [329.63, 440, 293.66].forEach((f, i) => {
+      const o = this.ctx.createOscillator(), og = this.ctx.createGain();
+      o.type = 'sawtooth';
+      const t = now + 0.25 + i * 0.42;
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * 0.88, t + 0.34);
+      const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.linearRampToValueAtTime(0.048, t + 0.03);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      o.connect(lp); lp.connect(og); og.connect(bp);
+      o.start(t); o.stop(t + 0.38);
+    });
+  }
+
+  pylonSync(idx = 1) {
+    if (!this.enabled || !this.ctx) return;
+    const base = idx === 1 ? 392.0 : 493.88;
+    [base, base * 1.25, base * 1.5, base * 2.0].forEach((f, i) => {
+      setTimeout(() => this.chime(f, 0.55), i * 110);
+    });
+  }
+
+  shieldShatter() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    // 1. Massive sub-bass sky drop
+    const sub = this.ctx.createOscillator(), sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(24, now + 2.4);
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.42, now + 0.04);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 2.6);
+    sub.connect(sg); sg.connect(this.comp || this.master);
+    sub.start(now); sub.stop(now + 2.7);
+    // 2. Crystalline shattering hexagonal dome harmonics
+    [1318, 1760, 2093, 2489, 2959, 987, 1480].forEach((f, i) => {
+      const t = now + i * 0.075 + Math.random() * 0.04;
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(f, t);
+      o.frequency.exponentialRampToValueAtTime(f * (0.45 + Math.random() * 0.25), t + 0.9);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+      o.connect(g); g.connect(this.reverb || this.sfxGain || this.master);
+      o.start(t); o.stop(t + 1.1);
+    });
+    // 3. Sweeping skyward fracture crackle
+    const src = this.ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const hp = this.ctx.createBiquadFilter(); hp.type = 'highpass';
+    hp.frequency.setValueAtTime(900, now);
+    hp.frequency.exponentialRampToValueAtTime(2800, now + 0.6);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.0001, now);
+    ng.gain.linearRampToValueAtTime(0.24, now + 0.05);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+    src.connect(hp); hp.connect(ng); ng.connect(this.reverb || this.sfxGain || this.master);
+    src.start(now); src.stop(now + 1.9);
   }
 
   init() {
@@ -308,88 +405,22 @@ export class Chapter2Audio {
   }
 
   toggleVoice() {
-    this.voiceEnabled = !this.voiceEnabled;
-    if (!this.voiceEnabled) this.stopSpeech();
-    return this.voiceEnabled;
+    this.voiceEnabled = false;
+    return false;
   }
 
   isSpeaking() {
-    if (!this.enabled || !this.voiceEnabled) return false;
-    if (this._speaking) return true;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      return Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending);
-    }
     return false;
   }
 
   stopSpeech() {
-    this._speechSeq = (this._speechSeq || 0) + 1;
     this._speaking = false;
     clearTimeout(this._speakFallback);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch (_) {}
-    }
   }
 
-  // Speaks EVERY sentence completely without calling cancel() mid-word!
-  speak(speaker, text, mood = 'calm', onDone = null) {
-    if (!this.enabled || !this.voiceEnabled) { if (onDone) onDone(); return; }
-    const clean = String(text).replace(/[—–]/g, ', ').replace(/\s+/g, ' ').trim();
-    const estMs = Math.max(3200, clean.length * 92);
-    this.duck(estMs + 600);
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      if (onDone) setTimeout(onDone, estMs);
-      return;
-    }
-    try {
-      const s = window.speechSynthesis;
-      if (s.paused) s.resume();
-      const seq = (this._speechSeq = (this._speechSeq || 0) + 1);
-      this._speaking = true;
-      const u = new SpeechSynthesisUtterance(clean);
-      const en = this.voices.filter(v => /^en/i.test(v.lang));
-      const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
-      const femRe = /zira|samantha|victoria|karen|aria|jenny|sonia|libby|emma|ava|maya|hazel|susan|female/i;
-      const maleVoices = en.filter(v => maleRe.test(v.name));
-      const femVoices = en.filter(v => femRe.test(v.name));
-      const otherVoices = en.filter(v => !maleRe.test(v.name));
-
-      if (speaker === 'MUQUE') {
-        const map = { warm: [1.06, 0.94], calm: [1.02, 0.92], serious: [0.95, 0.89], amazed: [1.11, 0.98], urgent: [1.10, 1.07], playful: [1.12, 1.00], weak: [0.93, 0.84], curious: [1.05, 0.95] };
-        const pr = map[mood] || map.calm;
-        // Tiny organic human variation so lines never sound identically looped/robotic!
-        u.pitch = pr[0] + (Math.random() - 0.5) * 0.04;
-        u.rate = pr[1] + (Math.random() - 0.5) * 0.03;
-        if (femVoices.length) u.voice = femVoices[0];
-        else if (otherVoices.length) u.voice = otherVoices[0];
-        else if (en.length >= 2) u.voice = en[1];
-      } else {
-        // Kael (P1): warm, husky, casual alien man
-        const map = { calm: [0.82, 0.96], weak: [0.78, 0.74], curious: [0.92, 0.94], amazed: [0.98, 0.96], happy: [1.02, 1.04], scared: [1.05, 1.08], urgent: [1.00, 1.09], warm: [0.86, 0.93] };
-        const pr = map[mood] || map.calm;
-        u.pitch = pr[0] + (Math.random() - 0.5) * 0.04;
-        u.rate = pr[1] + (Math.random() - 0.5) * 0.03;
-        if (maleVoices.length) u.voice = maleVoices[0];
-        else if (en.length) u.voice = en[0];
-      }
-      u.volume = Math.max(0, Math.min(1, (mood === 'weak' ? 0.74 : 0.95) * this.volumes.master * this.volumes.voice));
-
-      const finish = () => {
-        if (this._speechSeq !== seq) return;
-        this._speaking = false;
-        clearTimeout(this._speakFallback);
-        if (onDone) onDone();
-      };
-      u.onend = finish;
-      u.onerror = finish;
-      clearTimeout(this._speakFallback);
-      // Generous fallback timeout in case a browser forgets to fire onend
-      this._speakFallback = setTimeout(finish, Math.max(5500, clean.length * 130));
-      s.speak(u);
-    } catch (_) {
-      this._speaking = false;
-      if (onDone) onDone();
-    }
+  // Character TTS voices removed — cinematic movie subtitles only (zero robotic SpeechSynthesis!)
+  speak(_speaker, _text, _mood = 'calm', onDone = null) {
+    if (onDone) onDone();
   }
 
   chime(freq = 520, dur = 0.45) {

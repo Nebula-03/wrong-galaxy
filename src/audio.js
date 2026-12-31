@@ -8,7 +8,7 @@ export class DeadBandAudio {
   constructor() {
     this.ctx = null;
     this.enabled = false;
-    this.voiceEnabled = true;
+    this.voiceEnabled = false;
     this.master = null;
     this.noiseBuf = null;
     this.humGain = null;
@@ -27,12 +27,7 @@ export class DeadBandAudio {
     this.sosStopTimer = null;
     this.sosLoading = false;
     this.creakTimer = null;
-    this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.95 };
-    this.voices = [];
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const lv = () => { this.voices = window.speechSynthesis.getVoices() || []; };
-      lv(); window.speechSynthesis.onvoiceschanged = lv;
-    }
+    this.volumes = { master: 1.0, music: 0.85, sfx: 0.9, voice: 0.0 };
   }
 
   init() {
@@ -135,17 +130,12 @@ export class DeadBandAudio {
     return this.enabled;
   }
 
-  toggleVoice(force) {
-    this.voiceEnabled = typeof force === 'boolean' ? force : !this.voiceEnabled;
-    if (!this.voiceEnabled) this.stopSpeech();
-    return this.voiceEnabled;
+  toggleVoice() {
+    this.voiceEnabled = false;
+    return false;
   }
 
-  stopSpeech() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try { window.speechSynthesis.cancel(); } catch (_) {}
-    }
-  }
+  stopSpeech() {}
 
   // Load optional custom SOS audio file (e.g. assets/sos_signal.mp3) once AudioContext exists
   async loadSosAudio(url) {
@@ -353,72 +343,8 @@ export class DeadBandAudio {
     });
   }
 
-  speak(speaker, text, mood = 'calm') {
-    if (!this.enabled || !this.voiceEnabled) return;
-    if (speaker === 'KAEL') this.alienChirp(mood);
-    else if (speaker === 'P2') this.p2AlienTone(mood === 'garbled');
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      const s = window.speechSynthesis;
-      s.cancel();
-      const u = new SpeechSynthesisUtterance(String(text).replace(/[—–]/g, ', ').replace(/[▓▒░▚▀█▟]/g, ''));
-      const en = this.voices.filter(v => /^en/i.test(v.lang));
-      const maleRe = /david|mark|guy|george|daniel|ryan|eric|andrew|christopher|james|male/i;
-      const femRe = /zira|samantha|victoria|karen|aria|jenny|sonia|libby|emma|ava|maya|hazel|susan|female/i;
-      const maleVoices = en.filter(v => maleRe.test(v.name));
-      const femVoices = en.filter(v => femRe.test(v.name));
-      const otherVoices = en.filter(v => !maleRe.test(v.name));
-
-      if (speaker === 'MUQUE' || speaker === 'P2') {
-        if (mood === 'garbled') { u.pitch = 0.62; u.rate = 0.78; }
-        else if (mood === 'distant') { u.pitch = 0.76; u.rate = 0.85; }
-        else if (mood === 'shocked') { u.pitch = 1.08; u.rate = 1.14; }
-        else if (mood === 'warm') { u.pitch = 1.04; u.rate = 0.94; }
-        else if (mood === 'serious') { u.pitch = 0.96; u.rate = 0.90; }
-        else { u.pitch = 1.02; u.rate = 0.94; }
-        if (femVoices.length) u.voice = femVoices[0];
-        else if (otherVoices.length) u.voice = otherVoices[0];
-        else if (en.length >= 2) u.voice = en[1];
-      } else if (speaker === 'COMMS' || speaker === 'TRAFFIC') {
-        u.pitch = 0.88; u.rate = 1.06;
-        if (en.length >= 2) u.voice = en[1];
-      } else if (speaker === 'LOG' || speaker === 'PROBE-12') {
-        u.pitch = 0.68; u.rate = 0.88;
-        if (en.length >= 2) u.voice = en[en.length - 1];
-      } else if (speaker === 'RV-04') {
-        u.pitch = 1.32; u.rate = 1.12;
-      } else {
-        // Kael (P1): casual, warm, husky, funny alien man — including weak shaky injured voice!
-        const m = {
-          calm:     [0.80, 0.96],
-          curious:  [0.92, 0.92],
-          amazed:   [0.98, 0.94],
-          happy:    [1.02, 1.12],
-          confused: [0.72, 0.86],
-          scared:   [1.08, 1.18],
-          panic:    [1.18, 1.32],
-          shaky:    [0.84, 0.62]
-        }[mood] || [0.80, 0.96];
-        u.pitch = m[0]; u.rate = m[1];
-        if (maleVoices.length) u.voice = maleVoices[0];
-        else if (en.length) u.voice = en[0];
-      }
-      const voiceScale = mood === 'shaky' ? 0.68 : (mood === 'garbled' ? 0.56 : (mood === 'distant' ? 0.72 : 0.92));
-      u.volume = Math.max(0, Math.min(1, voiceScale * this.volumes.master * this.volumes.voice));
-      s.speak(u);
-      // Add faint trembling breath undertone for shaky injured Kael line!
-      if (mood === 'shaky' && this.ctx) {
-        const now = this.ctx.currentTime;
-        const bSrc = this.ctx.createBufferSource(); bSrc.buffer = this.noiseBuf;
-        const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 540; bp.Q.value = 3.2;
-        const lfo = this.ctx.createOscillator(), lfoG = this.ctx.createGain(), bg = this.ctx.createGain();
-        lfo.frequency.value = 8.5; lfoG.gain.value = 0.032; bg.gain.value = 0.04;
-        lfo.connect(lfoG); lfoG.connect(bg.gain);
-        bSrc.connect(bp); bp.connect(bg); bg.connect(this.master);
-        bSrc.start(now); lfo.start(now); bSrc.stop(now + 1.8); lfo.stop(now + 1.8);
-      }
-    } catch (_) {}
-  }
+  // Character TTS voices removed — cinematic movie subtitles only (radio static SFX stay intact!)
+  speak() {}
 
   // Waiting SOS transmit beep — uses uploaded audio clip when loaded, else crisp alien chatter pulse!
   sosBeep() {

@@ -1299,8 +1299,251 @@ export function buildBigShipExteriorScene(quality = 'high') {
   const probeHit = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.8, 5.2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   probeHit.position.set(14.0, 1.6, 26.5);
   probeHit.userData = { stationId: 'fallen_probe', tip: 'FALLEN PROBE · Extract Prime-Number Core [H]' };
+  probeHit.visible = false;
   grp.add(probeHit);
   let probeBeaconOn = false;
+
+  // ---------- NEW ACT IV: "THE MIMIC SIGNAL" — Canyon Crags, Mist, 2 Relays, 11.5m Crystalline Monolith & Sky-Shield! ----------
+  const mimicGrp = new THREE.Group();
+  mimicGrp.visible = false;
+  const obsMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#141922').convertSRGBToLinear(),
+    roughness: 0.28, metalness: 0.72
+  });
+  const obsMatteMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#1d222b').convertSRGBToLinear(),
+    roughness: 0.88, metalness: 0.14
+  });
+  const cragMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#1a1b24').convertSRGBToLinear(),
+    roughness: 0.94, metalness: 0.05
+  });
+  const cyanEmitMat = new THREE.MeshBasicMaterial({ color: 0x4ef6e0, transparent: true, opacity: 0.9 });
+  const violetEmitMat = new THREE.MeshBasicMaterial({ color: 0xb97aff, transparent: true, opacity: 0.9 });
+
+  // Far basalt canyon crags ring (~95-128 m out) for strong parallax depth silhouettes!
+  const cragRnd = _astRnd(202701);
+  for (let i = 0; i < 20; i++) {
+    const ang = (i / 20) * Math.PI * 2 + (cragRnd() - 0.5) * 0.16;
+    const dist = 88 + cragRnd() * 44;
+    const h = 14 + cragRnd() * 28;
+    const crag = new THREE.Mesh(new THREE.ConeGeometry(10 + cragRnd() * 14, h, 6), cragMat);
+    crag.position.set(Math.cos(ang) * dist, h * 0.42 - 2.0, Math.sin(ang) * dist);
+    crag.rotation.set((cragRnd() - 0.5) * 0.2, cragRnd() * Math.PI, (cragRnd() - 0.5) * 0.18);
+    mimicGrp.add(crag);
+  }
+
+  // Drifting low-lying indigo-violet ground mist layers (real depth haze!)
+  const mistTex = makeSmokeTex([74, 68, 118]);
+  const mimicMist = [];
+  for (let i = 0; i < 18; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: mistTex, transparent: true, depthWrite: false, opacity: 0.20 + (i % 3) * 0.05
+    }));
+    const ang = cragRnd() * Math.PI * 2;
+    const rad = 10 + cragRnd() * 34;
+    const bx = 16.5 + Math.cos(ang) * rad;
+    const bz = 34.0 + Math.sin(ang) * rad;
+    const sc = 16 + cragRnd() * 18;
+    sp.position.set(bx, 1.4 + cragRnd() * 3.0, bz);
+    sp.scale.set(sc, sc * 0.42, 1);
+    mimicGrp.add(sp);
+    mimicMist.push({ sp, bx, bz, ph: cragRnd() * Math.PI * 2, spd: 0.2 + cragRnd() * 0.28 });
+  }
+
+  // Rising cyan-violet atmospheric spores orbiting the monolith clearing
+  const sporeN = 140, sporeArr = new Float32Array(sporeN * 3);
+  for (let i = 0; i < sporeN; i++) {
+    const a = cragRnd() * Math.PI * 2, r = 2 + cragRnd() * 24;
+    sporeArr[3 * i] = 17.5 + Math.cos(a) * r;
+    sporeArr[3 * i + 1] = 0.4 + cragRnd() * 14.0;
+    sporeArr[3 * i + 2] = 41.0 + Math.sin(a) * r;
+  }
+  const sporeGeo = new THREE.BufferGeometry();
+  sporeGeo.setAttribute('position', new THREE.BufferAttribute(sporeArr, 3));
+  const spores = new THREE.Points(sporeGeo, new THREE.PointsMaterial({
+    color: 0xa29bff, size: 0.26, transparent: true, opacity: 0.72, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  mimicGrp.add(spores);
+
+  // Helper: Build energy tether beam connecting Pylon -> Monolith core
+  function buildTether(pFrom, pTo, colorHex) {
+    const dir = new THREE.Vector3().subVectors(pTo, pFrom);
+    const len = dir.length();
+    const m = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, len, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    const mid = new THREE.Vector3().addVectors(pFrom, pTo).multiplyScalar(0.5);
+    m.position.copy(mid);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+    return m;
+  }
+
+  // --- Observation Node 1: Outer Harmonic Pylon at (10.5, 0, 29.0) ---
+  const P1_POS = new THREE.Vector3(10.5, 0, 29.0);
+  const P2_POS = new THREE.Vector3(21.5, 0, 31.5);
+  const MONO_POS = new THREE.Vector3(17.5, 0, 41.0);
+  const MONO_CORE_POS = new THREE.Vector3(17.5, 5.1, 41.0);
+
+  const pylon1 = new THREE.Group();
+  pylon1.position.copy(P1_POS);
+  const p1Base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.65, 0.55, 6), obsMatteMat);
+  p1Base.position.y = 0.28;
+  const p1Spire = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.52, 4.2, 6), obsMat);
+  p1Spire.position.y = 2.35; p1Spire.rotation.z = 0.08;
+  const p1Strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.0, 0.36), cyanEmitMat.clone());
+  p1Strip.position.set(0, 2.25, 0.22);
+  const p1Ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.045, 8, 24), new THREE.MeshBasicMaterial({ color: 0x4ef6e0, transparent: true, opacity: 0.72 }));
+  p1Ring.position.y = 3.2; p1Ring.rotation.x = Math.PI * 0.42;
+  const p1Light = new THREE.PointLight(0x48f0d8, 2.2, 14);
+  p1Light.position.y = 3.3;
+  pylon1.add(p1Base, p1Spire, p1Strip, p1Ring, p1Light);
+  mimicGrp.add(pylon1);
+
+  const pylon1Hit = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.8, 3.4), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  pylon1Hit.position.set(P1_POS.x, 2.1, P1_POS.z);
+  pylon1Hit.userData = { stationId: 'mimic_pylon1', tip: 'HARMONIC PYLON · Inspect Recording [H]' };
+  pylon1Hit.visible = false;
+  grp.add(pylon1Hit);
+
+  // --- Observation Node 2: Echo Reflection Relay at (21.5, 0, 31.5) ---
+  const pylon2 = new THREE.Group();
+  pylon2.position.copy(P2_POS);
+  const p2Base = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.8, 0.52, 6), obsMatteMat);
+  p2Base.position.y = 0.26;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.2, 0.24), obsMat);
+    leg.position.set(Math.cos(a) * 0.78, 1.55, Math.sin(a) * 0.78);
+    leg.rotation.set(Math.sin(a) * 0.28, 0, -Math.cos(a) * 0.28);
+    pylon2.add(leg);
+  }
+  const p2Prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#8e64ff').convertSRGBToLinear(),
+    emissive: new THREE.Color(0x6b32d8), emissiveIntensity: 0.75,
+    roughness: 0.14, metalness: 0.45
+  }));
+  p2Prism.position.y = 3.2;
+  const p2Holo1 = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.03, 8, 32), new THREE.MeshBasicMaterial({ color: 0xb97aff, transparent: true, opacity: 0.65 }));
+  p2Holo1.position.y = 3.2;
+  const p2Holo2 = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.024, 8, 32), new THREE.MeshBasicMaterial({ color: 0x4ef6e0, transparent: true, opacity: 0.42 }));
+  p2Holo2.position.y = 3.2; p2Holo2.rotation.x = Math.PI * 0.35;
+  const p2Light = new THREE.PointLight(0xb26bff, 2.4, 15);
+  p2Light.position.y = 3.3;
+  pylon2.add(p2Base, p2Prism, p2Holo1, p2Holo2, p2Light);
+  mimicGrp.add(pylon2);
+
+  const pylon2Hit = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.8, 3.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  pylon2Hit.position.set(P2_POS.x, 2.1, P2_POS.z);
+  pylon2Hit.userData = { stationId: 'mimic_pylon2', tip: 'ECHO RELAY · Inspect Hull Stamp [H]' };
+  pylon2Hit.visible = false;
+  grp.add(pylon2Hit);
+
+  // --- Observation Node 3: Central 11.5m Crystalline Mimic Monolith at (17.5, 0, 41.0) ---
+  const monoGrp = new THREE.Group();
+  monoGrp.position.copy(MONO_POS);
+
+  // Glowing fractured basalt crater base
+  const mCrater = new THREE.Mesh(new THREE.RingGeometry(2.2, 6.2, 24), new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#13141c').convertSRGBToLinear(), roughness: 0.96, metalness: 0.05
+  }));
+  mCrater.rotation.x = -Math.PI / 2; mCrater.position.y = 0.06;
+  const mGlowRing = new THREE.Mesh(new THREE.RingGeometry(2.35, 2.65, 32), new THREE.MeshBasicMaterial({
+    color: 0x7e6cff, transparent: true, opacity: 0.72, side: THREE.DoubleSide
+  }));
+  mGlowRing.rotation.x = -Math.PI / 2; mGlowRing.position.y = 0.08;
+
+  // Twin tall monolithic obsidian blades framing the exposed prime-echo core!
+  const mLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.35, 11.2, 5), obsMat);
+  mLeft.position.set(-1.35, 5.4, 0); mLeft.rotation.z = -0.06;
+  const mRight = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.35, 11.6, 5), obsMat);
+  mRight.position.set(1.35, 5.6, 0); mRight.rotation.z = 0.06;
+  const mSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.9, 9.8, 4), obsMat);
+  mSpine.position.set(0, 4.8, -1.45); mSpine.rotation.x = 0.08;
+
+  // Counter-rotating containment halo rings around the floating core
+  const mHalo1 = new THREE.Mesh(new THREE.TorusGeometry(2.9, 0.11, 10, 40), obsMat);
+  mHalo1.position.y = 5.1;
+  const mHalo2 = new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.07, 8, 40), new THREE.MeshBasicMaterial({
+    color: 0x56f0dc, transparent: true, opacity: 0.65
+  }));
+  mHalo2.position.y = 5.1; mHalo2.rotation.x = Math.PI * 0.35;
+
+  // Levitating fractured obsidian shards orbiting slowly
+  const mShards = [];
+  for (let i = 0; i < 6; i++) {
+    const sh = new THREE.Mesh(new THREE.TetrahedronGeometry(0.45 + (i % 2) * 0.25, 0), obsMat);
+    const a = (i / 6) * Math.PI * 2;
+    sh.position.set(Math.cos(a) * 3.8, 2.2 + (i % 3) * 2.1, Math.sin(a) * 3.8);
+    monoGrp.add(sh);
+    mShards.push({ mesh: sh, a, r: 3.6 + (i % 2) * 0.9, by: 2.2 + (i % 3) * 2.1, ph: i * 1.1 });
+  }
+
+  // Exposed pulsing Prime-Echo Core + vertical orbital stabilizer beam
+  const mCoreMat = new THREE.MeshBasicMaterial({ color: 0x9b72ff, transparent: true, opacity: 0.92 });
+  const mCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), mCoreMat);
+  mCore.position.y = 5.1;
+  const mCoreGlow = makeGlowSprite('rgba(162,118,255,0.85)', 5.2);
+  mCoreGlow.position.y = 5.1;
+  const mLight = new THREE.PointLight(0x9a6eff, 4.2, 34);
+  mLight.position.y = 5.2;
+  const mSkyBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 1.05, 190, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x6ce8ff, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  mSkyBeam.position.y = 100;
+
+  // 3 Expanding concentric 3D ground echo rings radiating outward across the rock floor!
+  const echoRings = [];
+  for (let i = 0; i < 3; i++) {
+    const r = new THREE.Mesh(
+      new THREE.RingGeometry(0.82, 1.0, 48),
+      new THREE.MeshBasicMaterial({ color: i === 1 ? 0xb87aff : 0x4ef6e0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    r.rotation.x = -Math.PI / 2; r.position.y = 0.14;
+    monoGrp.add(r);
+    echoRings.push({ mesh: r, phase: i / 3 });
+  }
+
+  monoGrp.add(mCrater, mGlowRing, mLeft, mRight, mSpine, mHalo1, mHalo2, mCore, mCoreGlow, mLight, mSkyBeam);
+  mimicGrp.add(monoGrp);
+
+  // Energy tethers linking Pylon 1 & Relay 2 straight into the monolith core!
+  const tether1 = buildTether(new THREE.Vector3(P1_POS.x, 3.2, P1_POS.z), MONO_CORE_POS, 0x4ef6e0);
+  const tether2 = buildTether(new THREE.Vector3(P2_POS.x, 3.2, P2_POS.z), MONO_CORE_POS, 0xb97aff);
+  mimicGrp.add(tether1, tether2);
+
+  // Low indigo atmospheric horizon haze band (creates deep ridge parallax WITHOUT hiding M64 in the sky!)
+  const hazeBand = new THREE.Mesh(
+    new THREE.CylinderGeometry(84, 84, 22, 48, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0x1a1533, transparent: true, opacity: 0.34,
+      side: THREE.BackSide, depthWrite: false, fog: false
+    })
+  );
+  hazeBand.position.set(14, 7.5, 24);
+  mimicGrp.add(hazeBand);
+
+  // Vast translucent hexagonal orbital sky-shield arching over the entire M64 valley!
+  const skyShieldMat = new THREE.MeshBasicMaterial({
+    color: 0x5ad4ff, wireframe: true, transparent: true, opacity: 0.10,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide
+  });
+  const skyShield = new THREE.Mesh(new THREE.SphereGeometry(96, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), skyShieldMat);
+  skyShield.position.set(14, -4, 24);
+  mimicGrp.add(skyShield);
+
+  grp.add(mimicGrp);
+
+  const monoHit = new THREE.Mesh(new THREE.BoxGeometry(5.6, 8.2, 5.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  monoHit.position.set(MONO_POS.x, 3.6, MONO_POS.z);
+  monoHit.userData = { stationId: 'mimic_core', tip: 'MIMIC MONOLITH · Shut Down Core Loop [H]' };
+  monoHit.visible = false;
+  grp.add(monoHit);
+
+  let mimicSynced1 = false, mimicSynced2 = false, mimicCoreState = 'idle', mimicShatterT = 0, mimicAtmo = 0;
+  let mObsMode = false, mObsTX = 10, mObsTZ = 28, mObsLX = 17.5, mObsLZ = 41.0;
 
   // Clickable hitbox on crashed RV-04 so player can inspect the secret cockpit survival shield!
   const wreckHit = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.5, 9.5), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -1342,7 +1585,62 @@ export function buildBigShipExteriorScene(quality = 'high') {
   return {
     grp,
     hazardRocks,
-    clickables: [wreckHit, beaconHit, ventHit, rampHit, probeHit, ...hazardRocks],
+    clickables: [wreckHit, beaconHit, ventHit, rampHit, probeHit, pylon1Hit, pylon2Hit, monoHit, ...hazardRocks],
+    getMimicPositions() {
+      return { pylon1: P1_POS, pylon2: P2_POS, monolith: MONO_POS };
+    },
+    setMimicVisible(vis) {
+      mimicGrp.visible = Boolean(vis);
+      pylon1Hit.visible = Boolean(vis);
+      pylon2Hit.visible = Boolean(vis);
+      monoHit.visible = Boolean(vis);
+      if (vis) {
+        skyShield.visible = true;
+        skyShield.scale.setScalar(1);
+        mCore.visible = true;
+        mCoreGlow.visible = true;
+        mSkyBeam.visible = true;
+      }
+    },
+    setMimicPylonState(idx, synced) {
+      if (idx === 1) {
+        mimicSynced1 = Boolean(synced);
+        tether1.material.opacity = mimicSynced1 ? 0.58 : 0.0;
+        p1Strip.material.color.setHex(mimicSynced1 ? 0x62ffe0 : 0x4ef6e0);
+        p1Light.intensity = mimicSynced1 ? 4.4 : 2.2;
+      } else if (idx === 2) {
+        mimicSynced2 = Boolean(synced);
+        tether2.material.opacity = mimicSynced2 ? 0.58 : 0.0;
+        p2Light.intensity = mimicSynced2 ? 4.8 : 2.4;
+      }
+    },
+    setMimicCoreState(st = 'idle') {
+      mimicCoreState = st;
+      if (st === 'idle') {
+        mimicShatterT = 0;
+        skyShield.visible = true; skyShield.scale.setScalar(1); skyShieldMat.opacity = 0.10; skyShieldMat.color.setHex(0x5ad4ff);
+        mCore.visible = true; mCore.scale.setScalar(1); mCoreGlow.visible = true; mSkyBeam.visible = true;
+        mCoreMat.color.setHex(0x9b72ff); mLight.color.setHex(0x9a6eff); mLight.intensity = 4.2;
+      } else if (st === 'exposed') {
+        skyShieldMat.opacity = 0.24; skyShieldMat.color.setHex(0x90e8ff);
+        mCoreMat.color.setHex(0xffc970); mLight.color.setHex(0xffb458); mLight.intensity = 6.2;
+      } else if (st === 'shattering') {
+        mimicShatterT = 0;
+        mCoreMat.color.setHex(0xffffff); mLight.color.setHex(0x88f4ff); mLight.intensity = 10.0;
+      } else if (st === 'dead') {
+        skyShield.visible = false; mCore.visible = false; mCoreGlow.visible = false; mSkyBeam.visible = false;
+        tether1.material.opacity = 0; tether2.material.opacity = 0;
+        mLight.intensity = 0.25; mGlowRing.material.opacity = 0.12;
+      }
+    },
+    setMimicAtmosphere(level = 0) {
+      mimicAtmo = Math.max(0, Math.min(1, level));
+      skyShieldMat.opacity = mimicCoreState === 'dead' ? 0 : (0.09 + mimicAtmo * 0.22);
+    },
+    setMuqueObserve(active, tx = 10, tz = 28, lx = 17.5, lz = 41.0) {
+      mObsMode = Boolean(active);
+      mObsTX = tx; mObsTZ = tz; mObsLX = lx; mObsLZ = lz;
+    },
     setProbeVisible(vis) {
       probeGrp.visible = Boolean(vis);
     },
@@ -1394,6 +1692,66 @@ export function buildBigShipExteriorScene(quality = 'high') {
       }
     },
     update(t, dt = 0.016, playerX = null, playerZ = null, onStep = null, onMeteor = null) {
+      // Animate Act IV "The Mimic Signal" — pulsing rings, spores, mist, tethers, monolith & shattering sky-shield!
+      if (mimicGrp.visible) {
+        p1Ring.rotation.z = t * (mimicSynced1 ? 2.4 : 0.8);
+        p2Prism.rotation.y = t * (mimicSynced2 ? 2.6 : 0.9);
+        p2Prism.position.y = 3.2 + Math.sin(t * 2.2) * 0.16;
+        p2Holo1.rotation.y = -t * 1.1; p2Holo1.rotation.x = Math.sin(t * 0.7) * 0.4;
+        p2Holo2.rotation.z = t * 1.4;
+        // Mist drifts slowly sideways across the ridge for atmospheric depth
+        mimicMist.forEach(m => {
+          m.sp.position.x = m.bx + Math.sin(t * m.spd + m.ph) * 4.5;
+          m.sp.position.z = m.bz + Math.cos(t * m.spd * 0.8 + m.ph) * 3.0;
+        });
+        // Spores float gently upward toward the sky-shield
+        const spArr = sporeGeo.attributes.position.array;
+        for (let i = 0; i < sporeN; i++) {
+          spArr[3 * i + 1] += dt * 0.65;
+          if (spArr[3 * i + 1] > 14.5) spArr[3 * i + 1] = 0.4;
+        }
+        sporeGeo.attributes.position.needsUpdate = true;
+
+        const isAlive = mimicCoreState !== 'dead';
+        if (isAlive) {
+          mHalo1.rotation.y = t * (mimicCoreState === 'exposed' ? 1.8 : 0.55);
+          mHalo1.rotation.x = Math.sin(t * 0.4) * 0.25;
+          mHalo2.rotation.y = -t * (mimicCoreState === 'exposed' ? 2.2 : 0.75);
+          mCore.rotation.y = t * (mimicCoreState === 'exposed' ? 3.2 : 1.0);
+          mCore.rotation.x = t * 0.7;
+          mCoreGlow.scale.setScalar(4.8 + Math.sin(t * (mimicCoreState === 'exposed' ? 8.0 : 2.6)) * 0.85);
+          mSkyBeam.material.opacity = (mimicSynced1 && mimicSynced2 ? 0.34 : 0.16) + Math.sin(t * 3.5) * 0.06;
+          mShards.forEach(sh => {
+            const ang = sh.a + t * (mimicCoreState === 'exposed' ? 0.85 : 0.24);
+            sh.mesh.position.set(Math.cos(ang) * sh.r, sh.by + Math.sin(t * 1.4 + sh.ph) * 0.42, Math.sin(ang) * sh.r);
+            sh.mesh.rotation.y = t * 0.8 + sh.ph;
+          });
+          // 3 expanding concentric 3D ground echo rings radiating out across the basalt ridge!
+          echoRings.forEach(er => {
+            er.phase = (er.phase + dt * 0.31) % 1.0;
+            const sc = 2.6 + er.phase * 34.0;
+            er.mesh.scale.setScalar(sc);
+            er.mesh.material.opacity = Math.sin(er.phase * Math.PI) * (0.28 + mimicAtmo * 0.22);
+          });
+          if (mimicSynced1) tether1.material.opacity = 0.46 + Math.sin(t * 6.5) * 0.14;
+          if (mimicSynced2) tether2.material.opacity = 0.46 + Math.sin(t * 7.2 + 1.0) * 0.14;
+          skyShield.rotation.y = t * 0.03;
+        }
+        if (mimicCoreState === 'shattering') {
+          mimicShatterT += dt;
+          const k = Math.min(1, mimicShatterT / 3.0);
+          skyShield.scale.setScalar(1 + k * 0.55);
+          skyShieldMat.color.setHex(k < 0.35 ? 0xffffff : 0xff9b5a);
+          skyShieldMat.opacity = Math.max(0, (1 - k) * 0.62);
+          mShards.forEach(sh => {
+            sh.mesh.position.y = Math.max(0.35, sh.by * (1 - k * k));
+          });
+          mSkyBeam.material.opacity = Math.max(0, (1 - k) * 0.58);
+          mCore.scale.setScalar(1 + k * 1.8);
+          mLight.intensity = Math.max(0.3, (1 - k) * 10.0);
+          if (k >= 1) this.setMimicCoreState('dead');
+        }
+      }
       // Animate Fallen Probe pulsing core, smoke wisps & towering orbit distress beam!
       if (probeGrp.visible) {
         pCore.rotation.y = t * (probeBeaconOn ? 3.2 : 1.1);
@@ -1527,6 +1885,33 @@ export function buildBigShipExteriorScene(quality = 'high') {
           muque.update(dt, t, { sprinting: false, speaking: true, showTorch: true });
           muque.armR.rotation.x = -1.25 + Math.sin(t * 8.0) * 0.22; // waving urgently!
           muque.armL.rotation.x = -0.35 + Math.sin(t * 6.5) * 0.12;
+        }
+      } else if (mObsMode) {
+        // Tactical companion follow & observation posture during "The Mimic Signal"!
+        const dx = mObsTX - muque.root.position.x, dz = mObsTZ - muque.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        const lookX = dist > 0.85 ? dx : (mObsLX - muque.root.position.x);
+        const lookZ = dist > 0.85 ? dz : (mObsLZ - muque.root.position.z);
+        const wantRy = Math.atan2(lookX, lookZ);
+        let diff = wantRy - muque.root.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        muque.root.rotation.y += diff * Math.min(1, dt * 5.2);
+        if (dist > 0.85) {
+          const sp = Math.min(dist, dt * 4.8);
+          muque.root.position.x += (dx / dist) * sp;
+          muque.root.position.z += (dz / dist) * sp;
+          muque.root.position.y = Math.abs(Math.sin(t * 8.2)) * 0.06;
+          muque.update(dt, t, { sprinting: false, speaking: false, showTorch: true });
+          mStepAcc += dt;
+          if (mStepAcc > 0.36) { mStepAcc = 0; if (onStep) onStep('stone'); }
+        } else {
+          muque.root.position.y = 0;
+          muque.update(dt, t, { sprinting: false, speaking: false, showTorch: true });
+          // Alert cautious rifle aim / observation stance looking toward the monolith or sky!
+          muque.armR.rotation.x = -0.78 + Math.sin(t * 1.4) * 0.04;
+          muque.head.rotation.y = Math.sin(t * 0.9) * 0.18;
+          muque.head.rotation.x = mimicAtmo > 0.6 ? -0.32 : 0.0;
         }
       } else {
         muque.root.position.y = 0;
