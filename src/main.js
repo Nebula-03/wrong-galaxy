@@ -14,7 +14,7 @@ import { buildCockpit, buildExteriorTug } from './cockpit.js?v=20';
 import { buildBuoy07, buildDerelictWreck, buildIceDustPocket, buildMoatAnomaly, buildOrrin4, buildDeepBlinkingStars, buildDistantStormNebula, buildNebulaCorridor, buildCrashLandingScene } from './world.js?v=29';
 import { buildP2Character } from './p2_character.js?v=3';
 import { loadPlanetGLBIfPresent } from './gltf_loader.js?v=1';
-import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
+import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=2';
 
 // ---------- DOM ----------
 const canvas = document.getElementById('game');
@@ -61,8 +61,8 @@ const hurtEl = document.getElementById('hurt-vignette');
 const flashEl = document.getElementById('flash');
 
 // ---------- Renderer & Two Scenes (Main 3D Space + Interactive Galaxy Chart) ----------
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
@@ -76,7 +76,7 @@ const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 9000);
 camera.rotation.order = 'YXZ';
 
 const ch1Composer = new EffectComposer(renderer);
-ch1Composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+ch1Composer.setPixelRatio(1);
 ch1Composer.addPass(new RenderPass(spaceScene, camera));
 const ch1Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.42, 0.76);
 ch1Bloom.exposure = 1.06;

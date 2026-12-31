@@ -112,7 +112,7 @@ export function buildViewmodelRig() {
   let drinkAnimT = 0;
   let recoil = 0;
   let flashT = 0;
-  let swayX = 0, swayY = 0;
+  let swayX = 0, swayY = 0, aimBlend = 0;
 
   const baseOffsets = {
     rifle: { x: 0.24, y: -0.20, z: -0.36, rx: 0.0, ry: 0.03, rz: 0.0 },
@@ -143,27 +143,30 @@ export function buildViewmodelRig() {
       muzzleSp.rotation.z = Math.random() * Math.PI * 2;
       muzzleLight.intensity = 3.2;
     },
-    update(dt, t, { speedRatio = 0, sprinting = false, crouching = false, lookDX = 0, lookDY = 0, drinking = false } = {}) {
+    update(dt, t, { speedRatio = 0, sprinting = false, crouching = false, lookDX = 0, lookDY = 0, drinking = false, aiming = false } = {}) {
       if (activeTool === 'none') return;
       drawProg = Math.min(1, drawProg + dt * 5.2);
       const drawEase = 1 - Math.pow(1 - drawProg, 3);
+      aimBlend += (((aiming && activeTool === 'rifle') ? 1 : 0) - aimBlend) * Math.min(1, dt * 12);
       recoil *= Math.pow(0.002, dt);
       if (flashT > 0) {
         flashT -= dt;
         if (flashT <= 0) { muzzleSp.visible = false; muzzleLight.intensity = 0; }
       }
 
-      // Smooth inertial mouse-look lag
-      const tgtSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.0009));
-      const tgtSwayY = Math.max(-0.035, Math.min(0.035,  lookDY * 0.0008));
+      // Smooth inertial mouse-look lag (tightened while aiming down sights!)
+      const lagScale = 1 - aimBlend * 0.65;
+      const tgtSwayX = Math.max(-0.045, Math.min(0.045, -lookDX * 0.0009 * lagScale));
+      const tgtSwayY = Math.max(-0.035, Math.min(0.035,  lookDY * 0.0008 * lagScale));
       swayX += (tgtSwayX - swayX) * Math.min(1, dt * 10);
       swayY += (tgtSwayY - swayY) * Math.min(1, dt * 10);
 
       const moveAmt = Math.max(0, Math.min(1, speedRatio));
+      const bobScale = 1 - aimBlend * 0.80;
       const bobFreq = sprinting ? 11.2 : 7.6;
-      const bobAmp = moveAmt * (sprinting ? 0.022 : 0.012);
-      const bx = Math.cos(t * bobFreq * 0.5) * bobAmp + Math.sin(t * 1.4) * 0.0025;
-      const by = Math.abs(Math.sin(t * bobFreq)) * bobAmp * 1.2 + Math.cos(t * 1.6) * 0.0025;
+      const bobAmp = moveAmt * (sprinting ? 0.022 : 0.012) * bobScale;
+      const bx = Math.cos(t * bobFreq * 0.5) * bobAmp + Math.sin(t * 1.4) * 0.002 * bobScale;
+      const by = Math.abs(Math.sin(t * bobFreq)) * bobAmp * 1.2 + Math.cos(t * 1.6) * 0.002 * bobScale;
 
       const off = baseOffsets[activeTool] || baseOffsets.rifle;
       const obj = activeTool === 'rifle' ? rifle : (activeTool === 'vial' ? vial : (activeTool === 'cell' ? cell : patch));
@@ -191,15 +194,18 @@ export function buildViewmodelRig() {
         liquid.scale.y = Math.max(0.08, 1 - Math.max(0, (drinkAnimT - 0.75) / 1.25));
       } else {
         liquid.scale.y = 1;
+        const ax = activeTool === 'rifle' ? off.x + (0.0 - off.x) * aimBlend : off.x;
+        const ay = activeTool === 'rifle' ? off.y + (-0.105 - off.y) * aimBlend : off.y;
+        const az = activeTool === 'rifle' ? off.z + (-0.25 - off.z) * aimBlend : off.z;
         obj.position.set(
-          off.x + bx + swayX,
-          off.y - by + swayY + drawDrop + crouchDrop,
-          off.z + recoil * 0.085
+          ax + bx + swayX,
+          ay - by + swayY + drawDrop + crouchDrop,
+          az + recoil * (0.085 - aimBlend * 0.03)
         );
         obj.rotation.set(
-          off.rx + recoil * 0.16 + (sprinting ? -0.10 : 0),
-          off.ry + swayX * 1.2,
-          off.rz + sprintTilt - bx * 1.4
+          off.rx * (1 - aimBlend) + recoil * (0.14 - aimBlend * 0.05) + (sprinting && aimBlend < 0.2 ? -0.10 : 0),
+          off.ry * (1 - aimBlend) + swayX * 1.2,
+          off.rz * (1 - aimBlend) + sprintTilt * (1 - aimBlend) - bx * 1.4
         );
       }
       if (activeTool === 'vial') {

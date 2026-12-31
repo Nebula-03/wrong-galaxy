@@ -12,9 +12,9 @@ import { Chapter2Audio } from './ch2_audio.js?v=17';
 import { loadSettings, saveSettings, mountSettingsUI, DEFAULT_P1_CUSTOM } from './settings.js?v=6';
 import { mountAuthUI, saveCloudProgress, getPlayerName, hasCh1Access } from './auth.js?v=6';
 import { buildRealM64, buildRealHoagObject } from './galaxies.js';
-import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=41';
-import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=1';
-import { buildViewmodelRig } from './viewmodel.js?v=3';
+import { buildOutpostScene, buildBigShipExteriorScene, buildBigBridgeScene, buildFlightTrialCourse } from './ch2_scenes.js?v=42';
+import { EffectComposer, RenderPass, UnrealBloomPass, buildSciFiEnvMap, enableSoftShadows } from './postfx.js?v=2';
+import { buildViewmodelRig } from './viewmodel.js?v=4';
 import { createP2Inspector } from './p2_inspector.js?v=2';
 import { buildP1Character, SUIT_LOADOUTS } from './p1_character.js?v=12';
 import { createP1Inspector } from './p1_inspector.js?v=12';
@@ -73,6 +73,7 @@ const armHitsEl = document.getElementById('arm-hits');
 const armStateEl = document.getElementById('arm-state');
 const fpsReticle = document.getElementById('fps-reticle');
 const fpsRetCue = document.getElementById('fps-ret-cue');
+const aimPointEl = document.getElementById('aim-point');
 const invBar = document.getElementById('inv-bar');
 const invCellEl = document.getElementById('inv-cell');
 const invRifleEl = document.getElementById('inv-rifle');
@@ -398,9 +399,9 @@ const repBadge = document.getElementById('rep-badge');
 const repHint = document.getElementById('rep-hint');
 const repResume = document.getElementById('rep-resume');
 
-// ---------- Renderer & Scenes (EffectComposer + UnrealBloomPass + PCFSoftShadowMap + PMREMGenerator!) ----------
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+// ---------- Renderer & Scenes (Performance-tuned EffectComposer + half-res Bloom + lightweight shadows!) ----------
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
@@ -418,24 +419,25 @@ camera.rotation.order = 'YXZ';
 const viewmodel = buildViewmodelRig();
 camera.add(viewmodel.root);
 
-// EffectComposer + RenderPass + tuned UnrealBloomPass (glowing CRTs, exhausts & stars without washing out matte slate!)
+// EffectComposer + RenderPass + tuned 3-mip UnrealBloomPass (3x faster, crisp CRT & thruster glow!)
 const ch2Composer = new EffectComposer(renderer);
-ch2Composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+ch2Composer.setPixelRatio(1);
 ch2Composer.addPass(new RenderPass(scene, camera));
-const ch2Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.36, 0.42, 0.76);
+const ch2Bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.34, 0.40, 0.78);
 ch2Bloom.exposure = 1.06;
 ch2Composer.addPass(ch2Bloom);
 window.__wgPostfx = { bloom: ch2Bloom, composer: ch2Composer, shadows: renderer.shadowMap.enabled };
 
 let vmLookDX = 0, vmLookDY = 0, camDipY = 0, vmDrinkT = 0;
-let fpsAccum = 0, fpsFrames = 0;
-function applySoftShadowsToGroup(grp) {
+let fpsAccum = 0, fpsFrames = 0, lowFpsAccum = 0, mimicHudTick = 0, aimCheckTick = 0;
+function applySoftShadowsToGroup(grp, isExterior = false) {
   let keySet = false;
   grp.traverse(o => {
     if (o.isMesh && o.material && o.material.isMeshStandardMaterial && !o.material.transparent) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    } else if (!keySet && (o.isDirectionalLight || o.isPointLight) && o.intensity >= 0.5) {
+      // Skip shadow-casting on massive/distant exterior meshes & tiny greebles for huge FPS gains!
+      o.castShadow = !isExterior && Boolean(o.geometry?.boundingSphere?.radius >= 0.75 && o.geometry.boundingSphere.radius <= 12);
+      o.receiveShadow = !isExterior;
+    } else if (!keySet && (o.isDirectionalLight || o.isPointLight) && o.intensity >= 0.6) {
       enableSoftShadows(renderer, [o]);
       keySet = true;
     }
@@ -453,7 +455,7 @@ scene.add(camera);
 // ---------- Phase 1-3 Adventure State: Inventory, Discoveries & Choice Mods ----------
 const inventory = new Set();     // 'cell' | 'rifle' | 'patch'
 const discoveries = new Set();   // 'rv04' | 'beacon' | 'vent'
-let cellSlotted = false, rifleEquipped = false, flashlightOn = false, isCrouching = false, crouchY = 0;
+let cellSlotted = false, rifleEquipped = false, isAiming = false, flashlightOn = false, isCrouching = false, crouchY = 0;
 let ptrLocked = false, chosenMod = '', rifleCooldown = 0, muzzleT = 0;
 
 function syncInvUI() {
@@ -475,12 +477,27 @@ function toggleFlashlight() {
   syncInvUI();
 }
 
+function toggleAim(force = null) {
+  if (!rifleEquipped || !inventory.has('rifle') || !shipExt.grp.visible) {
+    isAiming = false;
+    aimPointEl?.classList.add('hidden');
+    return false;
+  }
+  const next = typeof force === 'boolean' ? force : !isAiming;
+  isAiming = next;
+  aimPointEl?.classList.toggle('hidden', !isAiming);
+  fpsReticle?.classList.toggle('hidden', isAiming);
+  audio.consoleClick(isAiming ? 980 : 540);
+  return isAiming;
+}
+
 function toggleRifleEquip() {
   if (!inventory.has('rifle')) {
     objLine.textContent = 'Unlock the Gear Locker near the rear door to grab a scout rifle.';
     return;
   }
   rifleEquipped = !rifleEquipped;
+  if (!rifleEquipped) toggleAim(false);
   fpsReticle?.classList.toggle('rifle', rifleEquipped);
   audio.consoleClick(rifleEquipped ? 880 : 440);
   syncInvUI();
@@ -488,21 +505,33 @@ function toggleRifleEquip() {
 
 function fireEquippedRifle() {
   if (!rifleEquipped || !inventory.has('rifle') || rifleCooldown > 0) return false;
-  rifleCooldown = 0.28;
-  muzzleT = 0.08;
+  rifleCooldown = 0.24;
+  muzzleT = 0.075;
   if (muzzleFlashEl) muzzleFlashEl.classList.remove('hidden');
   audio.plasmaShot();
-  viewmodel.triggerRecoil(1.0);
-  camDipY = Math.min(camDipY, -0.025);
-  bridgePitch += 0.025; extPitch += 0.025;
-  // Center raycast hits shatterable glowing boulders during Act V!
+  viewmodel.triggerRecoil(isAiming ? 0.65 : 1.0);
+  camDipY = Math.min(camDipY, isAiming ? -0.015 : -0.025);
+  bridgePitch += isAiming ? 0.014 : 0.024; extPitch += isAiming ? 0.014 : 0.024;
+  // Center raycast hits shatterable boulders AND incoming falling asteroids!
   ndc.set(0, 0);
   raycaster.setFromCamera(ndc, camera);
-  if (shipExt.grp.visible && shipExt.hazardRocks) {
-    const hits = raycaster.intersectObjects(shipExt.hazardRocks.filter(r => r.visible), false);
-    if (hits.length) {
-      shipExt.shatterRock(hits[0].object);
+  if (shipExt.grp.visible) {
+    const dir = raycaster.ray.direction.clone().normalize();
+    const boltOrig = camera.position.clone().addScaledVector(dir, 0.55);
+    boltOrig.y -= isAiming ? 0.08 : 0.14;
+    shipExt.spawnPlayerBolt?.(boltOrig, dir);
+    if (shipExt.hazardRocks) {
+      const hits = raycaster.intersectObjects(shipExt.hazardRocks.filter(r => r.visible), false);
+      if (hits.length) {
+        shipExt.shatterRock(hits[0].object);
+        audio.boulderShatter();
+        finaleShake = Math.max(finaleShake, 0.28);
+        return true;
+      }
+    }
+    if (shipExt.shootAsteroid?.(raycaster)) {
       audio.boulderShatter();
+      finaleShake = Math.max(finaleShake, 0.35);
       return true;
     }
   }
@@ -531,8 +560,8 @@ invPatchEl?.addEventListener('click', () => {
 });
 
 // ---------- Dedicated Interactive 3D Star Map Scene ([4] STAR MAP) ----------
-const smRenderer = new THREE.WebGLRenderer({ canvas: smCanvas, antialias: true, powerPreference: 'high-performance' });
-smRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+const smRenderer = new THREE.WebGLRenderer({ canvas: smCanvas, antialias: false, powerPreference: 'high-performance' });
+smRenderer.setPixelRatio(1);
 smRenderer.outputEncoding = THREE.sRGBEncoding;
 smRenderer.toneMapping = THREE.ACESFilmicToneMapping;
 smRenderer.toneMappingExposure = 1.1;
@@ -632,8 +661,8 @@ function resize() {
 }
 window.addEventListener('resize', resize); resize();
 
-// Giant M64 (The Evil Eye) dominating the sky in every Chapter II scene!
-const m64Sky = buildRealM64(24000);
+// Giant M64 (The Evil Eye) dominating the sky in every Chapter II scene (12k stars = crisp & 2x faster!)
+const m64Sky = buildRealM64(12000);
 m64Sky.grp.scale.setScalar(26);
 m64Sky.grp.position.set(0, 210, -980);
 m64Sky.grp.rotation.set(0.62, -0.18, 0.08);
@@ -648,9 +677,9 @@ const trialCourse = buildFlightTrialCourse();
 shipExt.grp.visible = false;
 bridge.grp.visible = false;
 trialCourse.grp.visible = false;
-applySoftShadowsToGroup(outpost.grp);
-applySoftShadowsToGroup(shipExt.grp);
-applySoftShadowsToGroup(bridge.grp);
+applySoftShadowsToGroup(outpost.grp, false);
+applySoftShadowsToGroup(shipExt.grp, true);
+applySoftShadowsToGroup(bridge.grp, false);
 scene.add(outpost.grp, shipExt.grp, bridge.grp, trialCourse.grp);
 
 function applyCharQuality(q) {
@@ -662,9 +691,9 @@ function applyCharQuality(q) {
   shipExt.setCharQuality?.(next);
   bridge.setCharQuality?.(next);
   rebuildP1(next);
-  applySoftShadowsToGroup(outpost.grp);
-  applySoftShadowsToGroup(shipExt.grp);
-  applySoftShadowsToGroup(bridge.grp);
+  applySoftShadowsToGroup(outpost.grp, false);
+  applySoftShadowsToGroup(shipExt.grp, true);
+  applySoftShadowsToGroup(bridge.grp, false);
   p1Inspector.syncQuality(next);
   p2Inspector.syncQuality(next);
 }
@@ -771,7 +800,7 @@ function handlePasskeyKey(k) {
     passkeyInput += k;
     audio.keypadBeep(740 + passkeyInput.length * 70);
     renderPasskeyUI();
-    if (passkeyInput.length === 4) setTimeout(submitPasskey, 120);
+    if (passkeyInput.length === 4) setTimeout(() => { if (passkeyOpen && passkeyInput.length === 4) submitPasskey(); }, 120);
   }
 }
 document.getElementById('pk-close')?.addEventListener('click', closePasskeyModal);
@@ -1233,7 +1262,7 @@ function startChapter2() {
   p1UnlockPopup?.classList.add('hidden');
   doneStations.clear();
   cmpPlayed = { buoy: false, m64: false, both: false };
-  inventory.clear(); discoveries.clear(); cellSlotted = false; rifleEquipped = false;
+  inventory.clear(); discoveries.clear(); cellSlotted = false; rifleEquipped = false; isAiming = false; aimPointEl?.classList.add('hidden');
   flashlightOn = false; flashlight.intensity = 0; isCrouching = false; crouchY = 0; chosenMod = '';
   fpsReticle?.classList.remove('rifle');
   syncInvUI();
@@ -1378,6 +1407,7 @@ function enterShipExterior() {
 
 function enterBridge() {
   stage = 'bridge';
+  toggleAim(false);
   interactCooldown = 0.75;
   audio.hatchHiss();
   audio.setTension(0.62);
@@ -1910,8 +1940,8 @@ function updateMimicHud(dt, t) {
     audio.mimicPing(prox);
   }
 
-  // Live oscilloscope echo wave: jagged violet far away -> crisp cyan prime-double near target
-  if (mimicWaveCtx) {
+  // Live oscilloscope echo wave (throttled ~20 Hz to save CPU/GPU during the hunt!)
+  if (mimicWaveCtx && (mimicHudTick++ % 3 === 0)) {
     const W = 176, H = 44;
     mimicWaveCtx.fillStyle = '#04060d';
     mimicWaveCtx.fillRect(0, 0, W, H);
@@ -1946,7 +1976,7 @@ function startAct4MimicSignal() {
   trialHud.classList.add('hidden');
   lookBar.classList.remove('hidden');
   ctrlHint.classList.remove('hidden');
-  ctrlHint.innerHTML = '<b>W/A/S/D</b> Move · <b>Tab</b> Mouse Look · <b>Click / H</b> Grab Rifle &amp; Open Bay 02 Gate [7409]';
+  ctrlHint.innerHTML = '<b>W/A/S/D</b> Move · <b>Tab</b> Mouse Look · <b>Click / H</b> Grab Rifle &amp; Check Bay 02 Gate';
   bridge.setFlightMode(false);
   bridge.setPowerLevel(true);
   bridge.setAirlockUnlocked(false);
@@ -1981,6 +2011,7 @@ function startAct4MimicSignal() {
     audio.cellLoad();
     log('MUQUE', "Impossible. Passkey is 7-4-0-9. Grab your rifle and meet me at the Bay 02 gate.", 5.0, true, 'urgent');
     objLine.textContent = 'Grab rifle at Locker → open Bay 02 → enter 7409 at Exterior Blast Gate!';
+    ctrlHint.innerHTML = '<b>W/A/S/D</b> Move · <b>Tab</b> Mouse Look · <b>Click / H</b> Grab Rifle &amp; Open Bay 02 Gate [7409]';
   }, 9400));
 }
 
@@ -2108,6 +2139,10 @@ function advanceFinale() {
     shipExt.setMimicAtmosphere(0.45);
     shipExt.setBlastFX(0);
     shipExt.setMuqueUrgent(false);
+    if (!inventory.has('rifle')) inventory.add('rifle');
+    rifleEquipped = true;
+    fpsReticle?.classList.add('rifle');
+    syncInvUI();
     shipExt.snapMuque(6.0, 23.0, Math.atan2(10.5 - 6.0, 29.0 - 23.0));
     shipExt.setMuqueObserve(true, 6.4, 24.5, 10.5, 29.0);
     scene.fog = null;
@@ -2116,7 +2151,7 @@ function advanceFinale() {
     extYaw = Math.atan2(-(10.5 - 4.0), -(29.0 - 22.0));
     extYawGoal = extYaw; extPitch = 0.04;
     lookBar.classList.add('hidden');
-    ctrlHint.innerHTML = '<b>W/A/S/D</b> Track Radar · <b>Shift</b> Sprint · <b>Click / H</b> Inspect Pylons &amp; Monolith · <b>L</b> Light';
+    ctrlHint.innerHTML = '<b>WASD</b> Move · <b>H</b> Aim · <b>Space</b> Shoot · <b>Click / H</b> Inspect Pylons &amp; Monolith · <b>L</b> Light';
     actLabel.textContent = 'ACT IV · THE MIMIC SIGNAL';
     objLine.textContent = 'Follow the Echo Radar through the fog to Pylon 1!';
     log('KAEL', "The fog's humming. Look at those rings coming off the ridge.", 3.8, true, 'curious');
@@ -2166,6 +2201,7 @@ function advanceFinale() {
     });
   } else if (finaleStep === 'blast3') {
     finaleStep = 'launch';
+    toggleAim(false);
     mimicHud?.classList.add('hidden');
     scene.fog = null;
     setPrompt('');
@@ -2661,7 +2697,16 @@ window.addEventListener('keydown', e => {
   if ((k === 'w' || k === ' ' || k === 'escape') && isRestingOnBunk) { toggleBunkRest(true); return; }
   if (k === 'h') {
     if (triggerHoveredItem()) return;
+    if (shipExt.grp.visible && rifleEquipped && inventory.has('rifle')) {
+      toggleAim();
+      return;
+    }
     handlePrimaryInteract();
+    return;
+  }
+  if (k === ' ' && shipExt.grp.visible && rifleEquipped && inventory.has('rifle')) {
+    e.preventDefault();
+    fireEquippedRifle();
     return;
   }
   if (k === K.interact) {
@@ -2728,9 +2773,10 @@ window.addEventListener('pointermove', e => {
   lastX = e.clientX; lastY = e.clientY;
   if (dragging || ptrLocked) {
     // Completely unrestricted 360° free look (pointer-lock OR drag!)
+    const sens = isAiming ? 0.52 : 1.0;
     if (stage === 'exterior' || (stage === 'finale' && shipExt.grp.visible)) {
-      extYawGoal -= dx * (ptrLocked ? 0.0028 : 0.0058);
-      extPitch = Math.max(-1.35, Math.min(1.35, extPitch - dy * (ptrLocked ? 0.0024 : 0.0042)));
+      extYawGoal -= dx * (ptrLocked ? 0.0028 : 0.0058) * sens;
+      extPitch = Math.max(-1.35, Math.min(1.35, extPitch - dy * (ptrLocked ? 0.0024 : 0.0042) * sens));
     } else if (stage === 'outpost') {
       outYawGoal -= dx * (ptrLocked ? 0.0028 : 0.0058);
       bridgePitch = Math.max(-1.35, Math.min(1.35, bridgePitch - dy * (ptrLocked ? 0.0024 : 0.0042)));
@@ -2773,6 +2819,12 @@ window.addEventListener('pointermove', e => {
   }
 });
 window.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('contextmenu', e => {
+  if (shipExt.grp.visible && rifleEquipped && inventory.has('rifle')) {
+    e.preventDefault();
+    toggleAim();
+  }
+});
 canvas.addEventListener('wheel', e => {
   if (stage === 'exterior') {
     e.preventDefault();
@@ -2854,7 +2906,18 @@ function loop(now) {
   const dt = Math.min((now - last) / 1000, 0.05); last = now;
   const t = now * 0.001;
   fpsFrames++; fpsAccum += dt;
-  if (fpsAccum >= 0.75) { window.__wgFps = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0; }
+  if (fpsAccum >= 0.75) {
+    const curFps = Math.round(fpsFrames / fpsAccum);
+    window.__wgFps = curFps;
+    // Automatic low-FPS safety guard: drop fullscreen bloom smoothly if a GPU struggles!
+    if (curFps < 28 && ch2Composer.enabled) {
+      lowFpsAccum += fpsAccum;
+      if (lowFpsAccum >= 2.5) ch2Composer.enabled = false;
+    } else {
+      lowFpsAccum = 0;
+    }
+    fpsFrames = 0; fpsAccum = 0;
+  }
   if (interactCooldown > 0) interactCooldown = Math.max(0, interactCooldown - dt);
   if (rifleCooldown > 0) rifleCooldown = Math.max(0, rifleCooldown - dt);
   if (muzzleT > 0) { muzzleT -= dt; if (muzzleT <= 0) muzzleFlashEl?.classList.add('hidden'); }
@@ -2875,10 +2938,16 @@ function loop(now) {
   const onFootSprint = keys.has('shift') && Math.hypot(walkVX, walkVZ, extVX, extVZ) > 1.2 && stage !== 'trials';
   const trialBoost = stage === 'trials' ? Math.min(10, trSpeed * 0.09 + (keys.has('shift') ? 4.5 : 0)) : 0;
   const launchBoost = (stage === 'finale' && finaleStep === 'launch' && launchIgnited) ? Math.min(10, finaleLaunchT * 1.4) : 0;
-  const targetFov = 64 + (onFootSprint ? 6.0 : 0) + trialBoost + launchBoost;
+  const targetFov = isAiming ? 42 : (64 + (onFootSprint ? 6.0 : 0) + trialBoost + launchBoost);
   if (Math.abs(camera.fov - targetFov) > 0.04) {
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 5.0);
+    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * (isAiming ? 9.5 : 5.0));
     camera.updateProjectionMatrix();
+  }
+  if (isAiming && shipExt.grp.visible && (aimCheckTick++ % 3 === 0)) {
+    ndc.set(0, 0); raycaster.setFromCamera(ndc, camera);
+    aimPointEl?.classList.toggle('lock', Boolean(shipExt.hasAimTarget?.(raycaster)));
+  } else if (!isAiming && aimPointEl && !aimPointEl.classList.contains('hidden')) {
+    aimPointEl.classList.add('hidden');
   }
 
   // Sync shared P1 rig position, visibility, grounded gait, grab->sip->release IK & smooth 1P/3P camera blend!
@@ -2938,7 +3007,8 @@ function loop(now) {
     crouching: isCrouching,
     lookDX: vmLookDX,
     lookDY: vmLookDY,
-    drinking: vmDrinkT > 0
+    drinking: vmDrinkT > 0,
+    aiming: isAiming
   });
   vmLookDX = 0; vmLookDY = 0;
 

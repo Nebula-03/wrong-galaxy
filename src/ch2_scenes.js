@@ -1163,7 +1163,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
     map: astPBR.map, normalMap: astPBR.normalMap, normalScale: new THREE.Vector2(1.35, 1.35),
     color: 0xa69d92, roughness: 0.94, metalness: 0.04
   });
-  const hazardAstGeo = createCrateredAsteroidGeo(1.0, 3, 511);
+  const hazardAstGeo = createCrateredAsteroidGeo(1.0, 2, 511);
 
   // Act V Shatterable Real Cratered Fallen Asteroids (shoot with Scout Rifle or Exo Shockwave!)
   const hazardRocks = [];
@@ -1197,7 +1197,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
   const meteors = [];
   const metGrp = new THREE.Group();
   metGrp.visible = false;
-  const meteorGeo = createCrateredAsteroidGeo(1.0, 2, 819);
+  const meteorGeo = createCrateredAsteroidGeo(1.0, 1, 819);
   const trailMatBase = new THREE.MeshBasicMaterial({
     color: 0xffc88a, transparent: true, opacity: 0.44, blending: THREE.AdditiveBlending, depthWrite: false
   });
@@ -1239,13 +1239,13 @@ export function buildBigShipExteriorScene(quality = 'high') {
     holder.add(rock, bowShock, trail, smokeWake);
     metGrp.add(holder);
 
-    // Real ground impact FX (expanding dusty ejecta ring + brief amber strike flash + lingering dust plume!)
-    const impRing = new THREE.Mesh(new THREE.RingGeometry(sp.r * 0.8, sp.r * 2.1, 28), impactRingMatBase.clone());
+    // Real ground impact FX (lightweight sprite flash instead of 12 per-pixel PointLights — HUGE FPS boost!)
+    const impRing = new THREE.Mesh(new THREE.RingGeometry(sp.r * 0.8, sp.r * 2.1, 20), impactRingMatBase.clone());
     impRing.rotation.x = -Math.PI / 2; impRing.position.set(sp.tx, 0.14, sp.tz); impRing.visible = false;
     const impPlume = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTrailTex, transparent: true, depthWrite: false, opacity: 0 }));
     impPlume.position.set(sp.tx, sp.r * 1.2, sp.tz); impPlume.visible = false;
-    const impFlash = new THREE.PointLight(0xffbe76, 0, sp.r * 28);
-    impFlash.position.set(sp.tx, sp.r * 1.5, sp.tz);
+    const impFlash = makeGlowSprite('rgba(255,190,118,0.95)', sp.r * 9.0);
+    impFlash.position.set(sp.tx, sp.r * 1.4, sp.tz); impFlash.visible = false;
     metGrp.add(impRing, impPlume, impFlash);
 
     meteors.push({ obj: holder, rock, impRing, impPlume, impFlash, impT: 0, t: sp.phase, period: sp.period, sx: sp.sx, tx: sp.tx, tz: sp.tz, sy: sp.sy, r: sp.r });
@@ -1333,26 +1333,26 @@ export function buildBigShipExteriorScene(quality = 'high') {
     mimicGrp.add(crag);
   }
 
-  // Drifting low-lying indigo-violet ground mist layers (real depth haze!)
+  // Drifting low-lying indigo-violet ground mist layers (7 balanced sprites — huge GPU fill-rate relief!)
   const mistTex = makeSmokeTex([74, 68, 118]);
   const mimicMist = [];
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 7; i++) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: mistTex, transparent: true, depthWrite: false, opacity: 0.20 + (i % 3) * 0.05
+      map: mistTex, transparent: true, depthWrite: false, opacity: 0.22 + (i % 2) * 0.06
     }));
-    const ang = cragRnd() * Math.PI * 2;
-    const rad = 10 + cragRnd() * 34;
+    const ang = (i / 7) * Math.PI * 2 + cragRnd() * 0.3;
+    const rad = 12 + cragRnd() * 24;
     const bx = 16.5 + Math.cos(ang) * rad;
     const bz = 34.0 + Math.sin(ang) * rad;
-    const sc = 16 + cragRnd() * 18;
-    sp.position.set(bx, 1.4 + cragRnd() * 3.0, bz);
-    sp.scale.set(sc, sc * 0.42, 1);
+    const sc = 15 + cragRnd() * 12;
+    sp.position.set(bx, 1.4 + cragRnd() * 2.2, bz);
+    sp.scale.set(sc, sc * 0.38, 1);
     mimicGrp.add(sp);
-    mimicMist.push({ sp, bx, bz, ph: cragRnd() * Math.PI * 2, spd: 0.2 + cragRnd() * 0.28 });
+    mimicMist.push({ sp, bx, bz, ph: cragRnd() * Math.PI * 2, spd: 0.2 + cragRnd() * 0.25 });
   }
 
-  // Rising cyan-violet atmospheric spores orbiting the monolith clearing
-  const sporeN = 140, sporeArr = new Float32Array(sporeN * 3);
+  // Rising cyan-violet atmospheric spores orbiting the monolith clearing (64 lightweight motes)
+  const sporeN = 64, sporeArr = new Float32Array(sporeN * 3);
   for (let i = 0; i < sporeN; i++) {
     const a = cragRnd() * Math.PI * 2, r = 2 + cragRnd() * 24;
     sporeArr[3 * i] = 17.5 + Math.cos(a) * r;
@@ -1396,9 +1396,9 @@ export function buildBigShipExteriorScene(quality = 'high') {
   p1Strip.position.set(0, 2.25, 0.22);
   const p1Ring = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.045, 8, 24), new THREE.MeshBasicMaterial({ color: 0x4ef6e0, transparent: true, opacity: 0.72 }));
   p1Ring.position.y = 3.2; p1Ring.rotation.x = Math.PI * 0.42;
-  const p1Light = new THREE.PointLight(0x48f0d8, 2.2, 14);
-  p1Light.position.y = 3.3;
-  pylon1.add(p1Base, p1Spire, p1Strip, p1Ring, p1Light);
+  const p1Glow = makeGlowSprite('rgba(78,246,224,0.85)', 2.4);
+  p1Glow.position.y = 3.2;
+  pylon1.add(p1Base, p1Spire, p1Strip, p1Ring, p1Glow);
   mimicGrp.add(pylon1);
 
   const pylon1Hit = new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.8, 3.4), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -1429,9 +1429,9 @@ export function buildBigShipExteriorScene(quality = 'high') {
   p2Holo1.position.y = 3.2;
   const p2Holo2 = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.024, 8, 32), new THREE.MeshBasicMaterial({ color: 0x4ef6e0, transparent: true, opacity: 0.42 }));
   p2Holo2.position.y = 3.2; p2Holo2.rotation.x = Math.PI * 0.35;
-  const p2Light = new THREE.PointLight(0xb26bff, 2.4, 15);
-  p2Light.position.y = 3.3;
-  pylon2.add(p2Base, p2Prism, p2Holo1, p2Holo2, p2Light);
+  const p2Glow = makeGlowSprite('rgba(182,112,255,0.88)', 2.6);
+  p2Glow.position.y = 3.2;
+  pylon2.add(p2Base, p2Prism, p2Holo1, p2Holo2, p2Glow);
   mimicGrp.add(pylon2);
 
   const pylon2Hit = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.8, 3.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
@@ -1530,7 +1530,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
     color: 0x5ad4ff, wireframe: true, transparent: true, opacity: 0.10,
     blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide
   });
-  const skyShield = new THREE.Mesh(new THREE.SphereGeometry(96, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), skyShieldMat);
+  const skyShield = new THREE.Mesh(new THREE.SphereGeometry(96, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.48), skyShieldMat);
   skyShield.position.set(14, -4, 24);
   mimicGrp.add(skyShield);
 
@@ -1542,7 +1542,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
   monoHit.visible = false;
   grp.add(monoHit);
 
-  let mimicSynced1 = false, mimicSynced2 = false, mimicCoreState = 'idle', mimicShatterT = 0, mimicAtmo = 0;
+  let mimicSynced1 = false, mimicSynced2 = false, mimicCoreState = 'idle', mimicShatterT = 0, mimicAtmo = 0, mimicSporeTick = 0;
   let mObsMode = false, mObsTX = 10, mObsTZ = 28, mObsLX = 17.5, mObsLZ = 41.0;
 
   // Clickable hitbox on crashed RV-04 so player can inspect the secret cockpit survival shield!
@@ -1575,7 +1575,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
   const boltGeo = new THREE.CylinderGeometry(0.07, 0.12, 2.2, 6);
   const boltMat = new THREE.MeshBasicMaterial({ color: 0x72ffe8, transparent: true, opacity: 0.92 });
   const skyBolts = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 16; i++) {
     const bm = new THREE.Mesh(boltGeo, boltMat);
     bm.visible = false;
     grp.add(bm);
@@ -1607,11 +1607,11 @@ export function buildBigShipExteriorScene(quality = 'high') {
         mimicSynced1 = Boolean(synced);
         tether1.material.opacity = mimicSynced1 ? 0.58 : 0.0;
         p1Strip.material.color.setHex(mimicSynced1 ? 0x62ffe0 : 0x4ef6e0);
-        p1Light.intensity = mimicSynced1 ? 4.4 : 2.2;
+        p1Glow.scale.setScalar(mimicSynced1 ? 3.4 : 2.4);
       } else if (idx === 2) {
         mimicSynced2 = Boolean(synced);
         tether2.material.opacity = mimicSynced2 ? 0.58 : 0.0;
-        p2Light.intensity = mimicSynced2 ? 4.8 : 2.4;
+        p2Glow.scale.setScalar(mimicSynced2 ? 3.8 : 2.6);
       }
     },
     setMimicCoreState(st = 'idle') {
@@ -1670,6 +1670,40 @@ export function buildBigShipExteriorScene(quality = 'high') {
       key.color.setHex(level >= 2 ? 0xff9b5a : 0xfff0d4);
       key.intensity = level >= 2 ? 1.65 : 2.1;
     },
+    spawnPlayerBolt(origin, dir) {
+      const free = skyBolts.find(b => b.life <= 0);
+      if (!free) return;
+      free.mesh.position.copy(origin).addScaledVector(dir, 0.85);
+      free.vx = dir.x * 78; free.vy = dir.y * 78; free.vz = dir.z * 78;
+      free.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      free.life = 1.05;
+      free.mesh.visible = true;
+    },
+    shootAsteroid(raycaster) {
+      if (!metGrp.visible) return false;
+      const targets = meteors.filter(mt => mt.obj.visible).map(mt => mt.rock);
+      if (!targets.length) return false;
+      const hits = raycaster.intersectObjects(targets, false);
+      if (!hits.length) return false;
+      const mt = meteors.find(m => m.rock === hits[0].object);
+      if (!mt) return false;
+      mt.impFlash.position.copy(mt.obj.position);
+      mt.impFlash.visible = true;
+      mt.impT = 1.4;
+      mt.obj.visible = false;
+      mt.t = -2.4; // brief respawn pause!
+      mt.hit = true;
+      return true;
+    },
+    hasAimTarget(raycaster) {
+      const haz = hazardRocks.filter(r => r.visible);
+      if (haz.length && raycaster.intersectObjects(haz, false).length) return true;
+      if (metGrp.visible) {
+        const rocks = meteors.filter(mt => mt.obj.visible).map(mt => mt.rock);
+        if (rocks.length && raycaster.intersectObjects(rocks, false).length) return true;
+      }
+      return false;
+    },
     shatterRock(mesh) {
       if (!mesh || !mesh.userData) return false;
       mesh.userData.hp = 0;
@@ -1708,13 +1742,15 @@ export function buildBigShipExteriorScene(quality = 'high') {
           m.sp.position.x = m.bx + Math.sin(t * m.spd + m.ph) * 4.5;
           m.sp.position.z = m.bz + Math.cos(t * m.spd * 0.8 + m.ph) * 3.0;
         });
-        // Spores float gently upward toward the sky-shield
-        const spArr = sporeGeo.attributes.position.array;
-        for (let i = 0; i < sporeN; i++) {
-          spArr[3 * i + 1] += dt * 0.65;
-          if (spArr[3 * i + 1] > 14.5) spArr[3 * i + 1] = 0.4;
+        // Spores float gently upward toward the sky-shield (upload GPU buffer every 2nd frame!)
+        if ((mimicSporeTick++ & 1) === 0) {
+          const spArr = sporeGeo.attributes.position.array;
+          for (let i = 0; i < sporeN; i++) {
+            spArr[3 * i + 1] += dt * 1.3;
+            if (spArr[3 * i + 1] > 14.5) spArr[3 * i + 1] = 0.4;
+          }
+          sporeGeo.attributes.position.needsUpdate = true;
         }
-        sporeGeo.attributes.position.needsUpdate = true;
 
         const isAlive = mimicCoreState !== 'dead';
         if (isAlive) {
@@ -1795,6 +1831,7 @@ export function buildBigShipExteriorScene(quality = 'high') {
             if (p > 0.96 && !mt.hit) {
               mt.hit = true;
               mt.impT = 3.2;
+              mt.impFlash.position.set(mt.tx, mt.r * 1.4, mt.tz);
               if (onMeteor && playerX !== null && playerZ !== null) {
                 onMeteor(Math.hypot(playerX - mt.tx, playerZ - mt.tz));
               }
@@ -1815,11 +1852,12 @@ export function buildBigShipExteriorScene(quality = 'high') {
             const ps = mt.r * (2.5 + q * 7.0);
             mt.impPlume.scale.set(ps, ps * 1.15, 1);
             mt.impPlume.material.opacity = Math.max(0, (1 - q) * 0.52);
-            mt.impFlash.intensity = q < 0.14 ? (1 - q / 0.14) * 5.2 : 0;
+            mt.impFlash.visible = q < 0.16;
+            if (mt.impFlash.visible) mt.impFlash.scale.setScalar(mt.r * (9.5 - q * 24));
           } else {
             mt.impRing.visible = false;
             mt.impPlume.visible = false;
-            mt.impFlash.intensity = 0;
+            mt.impFlash.visible = false;
           }
         });
       }
@@ -2135,8 +2173,11 @@ export function buildBigBridgeScene(quality = 'high') {
   const bayCeil = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.20, 5.8), trimMat); bayCeil.position.set(0, 3.12, 6.75);
   const bayWallL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), bayMat); bayWallL.position.set(-2.12, 1.56, 6.75);
   const bayWallR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.3, 5.8), bayMat); bayWallR.position.set(2.12, 1.56, 6.75);
-  const bayBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.3, 0.26), bayMat); bayBack.position.set(0, 1.56, 9.55);
-  bay.add(bayFloor, bayCeil, bayWallL, bayWallR, bayBack);
+  // Hollow 3-piece back bulkhead (leaves a REAL open doorway for the Exterior Blast Gate — never blocks the view outside!)
+  const bayBackL = new THREE.Mesh(new THREE.BoxGeometry(1.18, 3.3, 0.26), bayMat); bayBackL.position.set(-1.61, 1.56, 9.55);
+  const bayBackR = new THREE.Mesh(new THREE.BoxGeometry(1.18, 3.3, 0.26), bayMat); bayBackR.position.set(1.61, 1.56, 9.55);
+  const bayBackT = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.56, 0.26), bayMat); bayBackT.position.set(0, 2.94, 9.55);
+  bay.add(bayFloor, bayCeil, bayWallL, bayWallR, bayBackL, bayBackR, bayBackT);
   // Overhead steel ribs & glowing cyan walkway strips leading inside
   [5.0, 6.7, 8.4].forEach(bz => {
     const rib = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.18, 0.22), trimMat);
@@ -2215,8 +2256,12 @@ export function buildBigBridgeScene(quality = 'high') {
   gCore.addColorStop(0, 'rgba(255,222,168,0.92)'); gCore.addColorStop(0.4, 'rgba(218,142,72,0.34)'); gCore.addColorStop(1, 'rgba(0,0,0,0)');
   ex.fillStyle = gCore; ex.fillRect(0, 0, 256, 256);
   const extTex = new THREE.CanvasTexture(extCv); extTex.encoding = THREE.sRGBEncoding;
-  const extBack = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.75), new THREE.MeshBasicMaterial({ map: extTex, side: THREE.DoubleSide }));
-  extBack.position.set(0, 1.35, 9.48);
+  const extBack = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.85), new THREE.MeshBasicMaterial({ map: extTex, side: THREE.DoubleSide }));
+  extBack.position.set(0, 1.38, 9.72);
+  // Real basalt horizon rim silhouette + soft warm exterior light spilling onto the Bay 02 threshold
+  const extSillLight = new THREE.PointLight(0xd99054, 0.0, 5.5);
+  extSillLight.position.set(0, 1.35, 9.35);
+  bay.add(extSillLight);
 
   const gateLeafL = new THREE.Group();
   const gateLeafR = new THREE.Group();
@@ -2664,6 +2709,7 @@ export function buildBigBridgeScene(quality = 'high') {
       exitGateSlide += ((exitGateOpen && exitGateUnlocked ? 1 : 0) - exitGateSlide) * Math.min(1, dt * 2.2);
       gateLeafL.position.x = -exitGateSlide * 0.96;
       gateLeafR.position.x =  exitGateSlide * 0.96;
+      extSillLight.intensity = exitGateSlide * 1.45;
       // Strobing crimson emergency & fire alarm lighting inside MQ-01 during Act V blasts!
       if (alarmOn) {
         const pulse = Math.pow(0.5 + 0.5 * Math.sin(t * 5.8), 2.0);

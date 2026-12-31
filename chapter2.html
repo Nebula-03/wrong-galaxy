@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wrong Galaxy — Chapter II: Two Skies</title>
 <link rel="stylesheet" href="style.css?v=8">
-<link rel="stylesheet" href="ch2.css?v=18">
+<link rel="stylesheet" href="ch2.css?v=19">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -438,6 +438,8 @@
 
 <!-- Center Diegetic FPS Reticle + inline action cue -->
 <div id="fps-reticle" class="hidden"><span id="fps-dot"></span><span id="fps-ret-cue"></span></div>
+<!-- Precision ADS Aiming Point (shows when holding rifle outside & pressing [H] to Aim!) -->
+<div id="aim-point" class="hidden"><div class="ap-ring"></div><div class="ap-dot"></div><span class="ap-tag">[SPACE] SHOOT · [H] LOWER</span></div>
 
 <!-- Diegetic Bottom-Left Inventory & Discovery Tool Belt -->
 <div id="inv-bar" class="hidden">
@@ -497,6 +499,6 @@
 </div>
 
 <script src="three.min.js"></script>
-<script type="module" src="src/ch2_main.js?v=85"></script>
+<script type="module" src="src/ch2_main.js?v=88"></script>
 </body>
 </html>

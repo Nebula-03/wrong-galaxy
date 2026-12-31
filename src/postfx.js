@@ -61,12 +61,10 @@ const COMPOSITE_FRAG = `
   void main() {
     vec3 base = texture2D(tBase, vUv).rgb;
     float f = 1.0;
-    vec3 bloom =
-      texture2D(tBloom0, vUv).rgb * mix(1.0, 0.30, uRadius) +
-      texture2D(tBloom1, vUv).rgb * mix(0.60, 0.55, uRadius) +
-      texture2D(tBloom2, vUv).rgb * mix(0.42, 0.72, uRadius) +
-      texture2D(tBloom3, vUv).rgb * mix(0.26, 0.85, uRadius) +
-      texture2D(tBloom4, vUv).rgb * mix(0.16, 0.95, uRadius);
+  vec3 bloom =
+      texture2D(tBloom0, vUv).rgb * mix(1.0, 0.35, uRadius) +
+      texture2D(tBloom1, vUv).rgb * mix(0.65, 0.62, uRadius) +
+      texture2D(tBloom2, vUv).rgb * mix(0.45, 0.85, uRadius);
     vec3 col = base + bloom * (uStrength * 0.42 * f);
     // Subtle ACES filmic rolloff + clean linear-to-sRGB output
     col = acesFilm(col * uExposure);
@@ -120,7 +118,7 @@ export class UnrealBloomPass {
     this.radius = radius;
     this.threshold = threshold;
     this.exposure = 1.08;
-    this.nMips = 5;
+    this.nMips = 3;
     this.rtType = THREE.UnsignedByteType;
     this.quad = createFSQuad();
     this.rtH = [];
@@ -239,7 +237,7 @@ export class EffectComposer {
   constructor(renderer) {
     this.renderer = renderer;
     this.passes = [];
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, 1.0);
     this.rtType = (renderer.capabilities?.isWebGL2) ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.enabled = true;
     const sz = renderer.getSize(new THREE.Vector2());
@@ -259,7 +257,7 @@ export class EffectComposer {
   }
 
   setPixelRatio(pr) {
-    this.pixelRatio = Math.min(pr || 1, 1.5);
+    this.pixelRatio = Math.min(pr || 1, 1.0);
   }
 
   setSize(w, h) {
@@ -347,8 +345,8 @@ export function enableSoftShadows(renderer, lights = []) {
     if (!l) return;
     l.castShadow = true;
     if (l.shadow) {
-      l.shadow.mapSize.width = 1024;
-      l.shadow.mapSize.height = 1024;
+      l.shadow.mapSize.width = 512;
+      l.shadow.mapSize.height = 512;
       l.shadow.bias = -0.0008;
       l.shadow.normalBias = 0.03;
       if (l.isDirectionalLight && l.shadow.camera) {
